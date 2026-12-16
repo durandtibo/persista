@@ -40,12 +40,12 @@ repos:
       # Flags old-style type comments in favor of real annotations.
       - id: python-use-type-annotations
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.9
+    rev: 0.13.15
     hooks:
       # Fails if uv.lock is out of sync with pyproject.toml.
       - id: uv-lock
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       # Lints and autofixes Python/pyi/Jupyter files (includes import sorting).
       - id: ruff-check
@@ -67,12 +67,12 @@ repos:
         types:
           - python
   - repo: https://github.com/scop/pre-commit-shfmt
-    rev: v3.14.1-1
+    rev: v3.15.0-1
     hooks:
       # Enforces consistent shell script formatting.
       - id: shfmt
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1-1
+    rev: v0.12.0.1
     hooks:
       # Lints shell scripts for bugs and portability issues.
       - id: shellcheck
