@@ -4,7 +4,9 @@ import asyncio
 import inspect
 import math
 from decimal import Decimal
+from pickle import UnpicklingError
 from typing import TYPE_CHECKING, Any
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -51,6 +53,16 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     values = [NOW]
     monkeypatch.setattr("persista.cache.cache.time.time", lambda: values[0])
     return values
+
+
+@pytest.fixture
+def bad_cache() -> Generator[Cache]:
+    r"""A cache with ``auto_purge`` and an entry that cannot be
+    decoded."""
+    store = InMemoryStore(codec=PickleCodec())
+    with Cache(store, auto_purge=True) as cache:
+        store._put_many({"bad": b"x"})
+        yield cache
 
 
 #################################
@@ -1162,11 +1174,38 @@ def test_purge_deletes_expired_entries(clock: list[float]) -> None:
         assert (cache.purge(), sorted(store.keys())) == (2, ["c", "d"])
 
 
-def test_purge_reads_every_batch(clock: list[float]) -> None:
+def test_purge_reads_every_batch(monkeypatch: pytest.MonkeyPatch, clock: list[float]) -> None:
+    monkeypatch.setattr("persista.cache.cache._PURGE_BATCH_SIZE", 2)
     with Cache() as cache:
-        cache.set_many({str(i): i for i in range(70)}, ttl=10)
+        cache.set_many({str(i): i for i in range(5)}, ttl=10)
         clock[0] += 11
-        assert cache.purge() == 70
+        assert cache.purge() == 5
+
+
+def test_purge_reads_256_entries_at_a_time(cache: Cache, monkeypatch: pytest.MonkeyPatch) -> None:
+    iter_batches = MagicMock(return_value=iter([]))
+    monkeypatch.setattr(cache._store, "iter_batches", iter_batches)
+    cache.purge()
+    iter_batches.assert_called_once_with(batch_size=256)
+
+
+async def test_apurge_reads_256_entries_at_a_time(
+    cache: Cache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aiter_batches = MagicMock(return_value=cache._store.aiter_batches())
+    monkeypatch.setattr(cache._store, "aiter_batches", aiter_batches)
+    await cache.apurge()
+    aiter_batches.assert_called_once_with(batch_size=256)
+
+
+def test_purge_entry_that_cannot_be_decoded(bad_cache: Cache) -> None:
+    with pytest.raises(UnpicklingError, match=r"invalid load key"):
+        bad_cache.purge()
+
+
+async def test_apurge_entry_that_cannot_be_decoded(bad_cache: Cache) -> None:
+    with pytest.raises(UnpicklingError, match=r"invalid load key"):
+        await bad_cache.apurge()
 
 
 def test_purge_nothing_expired(cache: Cache) -> None:
@@ -1350,6 +1389,88 @@ def test_auto_purge_disabled_by_default(clock: list[float]) -> None:
         clock[0] += 11
         cache.set("new", 1)
         assert cache._store.count() == 1025
+
+
+def test_auto_purge_failure_keeps_the_write(
+    bad_cache: Cache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
+    bad_cache.set("a", 1)
+    assert bad_cache.get("a") == 1
+
+
+async def test_auto_purge_failure_keeps_the_async_write(
+    bad_cache: Cache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
+    await bad_cache.aset("a", 1)
+    assert await bad_cache.aget("a") == 1
+
+
+def test_auto_purge_failure_logs_one_warning(
+    bad_cache: Cache, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
+    bad_cache.set("a", 1)
+    assert [(record.levelname, record.exc_info[0]) for record in caplog.records] == [
+        ("WARNING", UnpicklingError)
+    ]
+
+
+async def test_auto_purge_failure_logs_one_async_warning(
+    bad_cache: Cache, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
+    await bad_cache.aset("a", 1)
+    assert [(record.levelname, record.exc_info[0]) for record in caplog.records] == [
+        ("WARNING", UnpicklingError)
+    ]
+
+
+def test__purge_after_write_deletes_expired_entries(cache: Cache, clock: list[float]) -> None:
+    cache.set("a", 1, ttl=10)
+    clock[0] += 11
+    cache._purge_after_write()
+    assert list(cache._store.keys()) == []
+
+
+async def test__apurge_after_write_deletes_expired_entries(
+    cache: Cache, clock: list[float]
+) -> None:
+    await cache.aset("a", 1, ttl=10)
+    clock[0] += 11
+    await cache._apurge_after_write()
+    assert list(cache._store.keys()) == []
+
+
+def test__purge_after_write_logs_the_error(
+    cache: Cache, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(cache, "purge", MagicMock(side_effect=OSError("disk failure")))
+    cache._purge_after_write()
+    assert "The automatic purge of the cache failed" in caplog.text
+
+
+async def test__apurge_after_write_logs_the_error(
+    cache: Cache, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(cache, "apurge", AsyncMock(side_effect=OSError("disk failure")))
+    await cache._apurge_after_write()
+    assert "The automatic purge of the cache failed" in caplog.text
+
+
+def test__purge_after_write_keeps_interrupt(cache: Cache, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cache, "purge", MagicMock(side_effect=KeyboardInterrupt("interrupted")))
+    with pytest.raises(KeyboardInterrupt, match=r"interrupted"):
+        cache._purge_after_write()
+
+
+async def test__apurge_after_write_keeps_cancellation(
+    cache: Cache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cache, "apurge", AsyncMock(side_effect=asyncio.CancelledError("cancelled")))
+    with pytest.raises(asyncio.CancelledError, match=r"cancelled"):
+        await cache._apurge_after_write()
 
 
 def test__record_writes_disabled() -> None:

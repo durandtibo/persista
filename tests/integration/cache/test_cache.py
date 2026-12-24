@@ -196,6 +196,42 @@ async def test_cache_apurge(store_factory: Callable[[Codec], BaseStore]) -> None
         assert (await cache.apurge(), await cache.aget("live")) == (70, 1)
 
 
+def test_cache_purge_more_than_one_batch(store_factory: Callable[[Codec], BaseStore]) -> None:
+    r"""Test that ``purge`` deletes the expired entries of more than one
+    batch of 256 entries."""
+    with Cache(store_factory(PickleCodec())) as cache:
+        cache.set_many({f"old-{i}": i for i in range(600)}, ttl=0.001)
+        cache.set_many({f"new-{i}": i for i in range(10)})
+        time.sleep(0.01)
+        assert (cache.purge(), cache._store.count()) == (600, 10)
+
+
+def test_cache_auto_purge_keeps_the_write(
+    store_factory: Callable[[Codec], BaseStore], caplog: pytest.LogCaptureFixture
+) -> None:
+    r"""Test that a write whose automatic purge cannot decode an entry
+    stores its values and logs one warning."""
+    store = store_factory(PickleCodec())
+    with Cache(store, auto_purge=True) as cache:
+        store._put_many({"bad": b"x"})
+        cache.set_many({f"new-{i}": i for i in range(1100)})
+        warnings = [record for record in caplog.records if record.levelname == "WARNING"]
+        assert (len(warnings), cache.get("new-1099")) == (1, 1099)
+
+
+async def test_cache_auto_purge_keeps_the_async_write(
+    store_factory: Callable[[Codec], BaseStore], caplog: pytest.LogCaptureFixture
+) -> None:
+    r"""Test that an async write whose automatic purge cannot decode an
+    entry stores its values and logs one warning."""
+    store = store_factory(PickleCodec())
+    async with Cache(store, auto_purge=True) as cache:
+        store._put_many({"bad": b"x"})
+        await cache.aset_many({f"new-{i}": i for i in range(1100)})
+        warnings = [record for record in caplog.records if record.levelname == "WARNING"]
+        assert (len(warnings), await cache.aget("new-1099")) == (1, 1099)
+
+
 async def test_cache_memoize_shared_between_processes(tmp_path: Path) -> None:
     """Test that processes with different hash seeds share the result of
     a call whose argument is a set."""

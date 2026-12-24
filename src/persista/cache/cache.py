@@ -35,6 +35,14 @@ logger: logging.Logger = logging.getLogger(__name__)
 # that a small cache is not read on every write.
 _MIN_WRITES_BETWEEN_PURGES = 1024
 
+# The number of entries that a purge reads at a time.
+_PURGE_BATCH_SIZE = 256
+
+_PURGE_FAILED_MESSAGE = (
+    "The automatic purge of the cache failed, but the write succeeded. If an entry cannot be "
+    "decoded, it stops every purge until it is deleted, cleared or overwritten"
+)
+
 MISSING: Any = object()
 """Sentinel usable as the ``default`` argument to :meth:`Cache.get` /
 :meth:`Cache.aget` to distinguish a cache miss from a cached
@@ -88,8 +96,11 @@ class Cache(MultilineDisplayMixin):
     that survived it, and at least 1,024. The cost per write is constant
     on average, and the store holds at most about twice the entries that
     have not expired (or 1,024 more). The write that triggers the purge
-    waits for it, and raises what it raises, after its own entries are
-    written.
+    waits for it, after its own entries are written. An error of an
+    automatic purge does not make this write raise: it is logged as a
+    warning. An entry that cannot be decoded stops every purge at that
+    point, until it is removed by :meth:`delete`, :meth:`clear` or an
+    overwrite.
 
     Concurrent misses on the same key can compute the value several
     times.
@@ -417,7 +428,7 @@ class Cache(MultilineDisplayMixin):
             return
         self._store.set_many(self._make_entries(items, ttl))
         if self._record_writes(len(items)):
-            self.purge()
+            self._purge_after_write()
 
     async def aset_many(self, items: Mapping[str, Any], *, ttl: float | None = DEFAULT) -> None:
         """Async equivalent of :meth:`set_many`."""
@@ -428,7 +439,7 @@ class Cache(MultilineDisplayMixin):
             return
         await self._store.aset_many(self._make_entries(items, ttl))
         if self._record_writes(len(items)):
-            await self.apurge()
+            await self._apurge_after_write()
 
     def delete(self, key: str) -> None:
         """Remove a single entry from the cache, if present.
@@ -518,6 +529,8 @@ class Cache(MultilineDisplayMixin):
 
         It reads the whole store, one batch at a time. An entry that
         another writer replaces while its batch is checked can be deleted.
+        An entry that cannot be decoded raises the error of the codec, and
+        the entries that were not read yet are kept.
 
         Returns:
             The number of expired entries that were found and deleted.
@@ -540,7 +553,7 @@ class Cache(MultilineDisplayMixin):
             ```
         """
         count = kept = 0
-        for batch in self._store.iter_batches():
+        for batch in self._store.iter_batches(batch_size=_PURGE_BATCH_SIZE):
             if expired := self._select_expired(batch):
                 self._store.delete_many(expired)
                 count += len(expired)
@@ -551,7 +564,7 @@ class Cache(MultilineDisplayMixin):
     async def apurge(self) -> int:
         """Async equivalent of :meth:`purge`."""
         count = kept = 0
-        async for batch in self._store.aiter_batches():
+        async for batch in self._store.aiter_batches(batch_size=_PURGE_BATCH_SIZE):
             if expired := self._select_expired(batch):
                 await self._store.adelete_many(expired)
                 count += len(expired)
@@ -777,6 +790,21 @@ class Cache(MultilineDisplayMixin):
                 return False
             self._written = 0
             return True
+
+    def _purge_after_write(self) -> None:
+        """Run an automatic purge, and log its error instead of raising
+        it: the caller asked for a write, which succeeded."""
+        try:
+            self.purge()
+        except Exception:
+            logger.warning(_PURGE_FAILED_MESSAGE, exc_info=True)
+
+    async def _apurge_after_write(self) -> None:
+        """Async equivalent of :meth:`_purge_after_write`."""
+        try:
+            await self.apurge()
+        except Exception:
+            logger.warning(_PURGE_FAILED_MESSAGE, exc_info=True)
 
     def _record_purge(self, survivors: int) -> None:
         """Start counting the writes again after a purge.

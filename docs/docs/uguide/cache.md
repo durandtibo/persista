@@ -50,6 +50,7 @@ What a cache guarantees, and where each guarantee stops. The
 | One TTL rule   | `ttl` (else `default_ttl`) is `None` (never expires), `0` (delete) or positive. A negative or `NaN` value raises `ValueError`.                                                                                                                | None.                                                                                                                                                                                                                                                     |
 | Owns its store | `clear` clears the whole store.                                                                                                                                                                                                               | Do not give a cache a store that holds other data: nothing checks it.                                                                                                                                                                                     |
 | Reclaimable    | `purge` removes the expired entries and keeps the others.                                                                                                                                                                                     | It reads the whole store, and can delete an entry that another writer replaces meanwhile. It is automatic only with `auto_purge=True`, as in the default cache.                                                                                           |
+| Housekeeping   | An error of an automatic purge never makes a write that succeeded raise: it is logged as a warning.                                                                                                                                           | An explicit `purge` raises. An entry that cannot be decoded stops every purge at that point, until it is deleted, cleared or overwritten.                                                                                                                 |
 
 ### Not Guaranteed
 
@@ -158,6 +159,12 @@ of entries written since the last purge exceeds the number of entries that survi
 1,024. The cost per write is constant on average, and the store holds at most about twice the entries
 that have not expired (or 1,024 more). The write that triggers the purge waits for it. The default
 cache of `get_cache`, which `cached` uses, has `auto_purge=True`; `Cache()` does not by default.
+
+An error of an automatic purge does not make the write raise: it is logged as a warning, with its
+traceback. An explicit `purge` or `apurge` raises it.
+
+:warning: An entry that cannot be decoded, for example a pickle of a class that no longer exists,
+stops every purge at that point. Remove it with `delete` or `clear`, or overwrite it.
 
 `purge` (or `apurge`) deletes every expired entry and returns how many. It reads the whole store,
 one batch at a time, so call it from time to time if many keys are written. An
