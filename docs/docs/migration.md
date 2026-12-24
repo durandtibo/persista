@@ -58,7 +58,8 @@ between, or use two environments. Make a copy of your data first.
 `rich` got the functions `is_rich_available` and `check_rich`, and `persista.testing.fixtures` the
 marks `rich_available` and `rich_not_available`. The markers of the other libraries did not change:
 `persista.testing.fixtures.lmdb_available` is still a `pytest` mark. Only the decorators of the same
-name in `persista.utils.imports` are gone.
+name in `persista.utils.imports` are gone. The marks `requests_available` and
+`requests_not_available` are removed with the HTTP client that used `requests`.
 
 ```pycon
 >>> from persista.utils.imports import check_duckdb, is_duckdb_available
@@ -152,6 +153,7 @@ The `check_<library>` functions of `persista.utils.imports` keep their names.
 ### Calls That Changed
 
 - `on_conflict` is keyword-only in `set`, `set_many`, `set_batches` and their async twins.
+- `batch_size` is keyword-only in `values`, `iter_batches`, `set_batches` and their async twins.
 - `filter` and `afilter` return a `dict` that maps each key to its value, not a list of values. Use
   `list(store.filter(...).values())` for the old result.
 - The options added to the constructors (`codec`, `read_only`, `namespace`) are keyword-only, as are
@@ -409,6 +411,9 @@ Behaviour changes:
 - A `Record` can be hashed, pickled and copied.
 - `RecordStore.set_many` resolves the records of one list that share an `id` with `on_conflict`.
   `filter` has the [semantics of the stores](#filtering).
+- These arguments are keyword-only: `lower` and `upper` of `filter_by_metadata_range`, `seed` of
+  `generate_fake_records`, `n_sample_values` of `compute_metadata_stats`, and `batch_size` of
+  `RecordStore`.
 - `persista.record.analysis` can be imported without `rich`, which only
   `print_metadata_stats_report` needs.
 - `None` is an absent value for `sort_by_metadata`, which places these records with the ones without

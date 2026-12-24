@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
-from coola.utils.imports import module_available
 
 from persista.testing import fixtures
 from persista.utils.imports import (
@@ -29,7 +27,6 @@ PAIRS = {
     "lmdb": is_lmdb_available,
     "psycopg": is_psycopg_available,
     "redis": is_redis_available,
-    "requests": partial(module_available, "requests"),
     "rich": is_rich_available,
 }
 
