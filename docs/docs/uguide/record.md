@@ -39,9 +39,10 @@ The limits of the [backing store](store.md#limits-of-the-backends) apply to a `R
 
 ## The `Record` Container
 
-A `Record` pairs an `id`, which must be a `str` (`TypeError` otherwise), with a `metadata` mapping. Use `Record.from_metadata` to derive a stable
-UUID `id` from the metadata itself, so two records with [equal metadata](#when-are-two-values-equal)
-get the same `id` regardless of key insertion order:
+A `Record` pairs an `id`, which must be a `str` (`TypeError` otherwise), with a `metadata` mapping.
+Use `Record.from_metadata` to derive a stable UUID `id` from the metadata itself, so two records
+with [equal metadata](#when-are-two-values-equal) get the same `id` regardless of key insertion
+order:
 
 ```pycon
 >>> from persista.record import Record
