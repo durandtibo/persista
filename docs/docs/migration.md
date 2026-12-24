@@ -37,7 +37,7 @@ between, or use two environments. Make a copy of your data first.
   such as `User.json` is not listed, but the file system gives it to the key `user`, which reads it
   and overwrites it. Rename or remove these files before you use the directory.
 - **Mixed versions.** Do not let the two versions write the same data at the same time. In
-  PostgreSQL, their advisory locks differ, so they do not exclude each other.
+  PostgreSQL, the old version takes advisory locks that the new one ignores.
 
 ## Packaging and Utilities
 
@@ -187,8 +187,8 @@ an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-fiel
   `clear` removes the keys that exist when it starts.
 - **PostgreSQL.** A table name has at most 63 characters. A malformed connection string raises
   `ValueError`. `close` raises `RuntimeError` while an async connection is open, also when leaving a
-  sync `with` block after async calls: use `aclose`. Writes and deletes take advisory locks, so a
-  write can wait; a write of more than 64 keys and `clear` block the other writes of the table.
+  sync `with` block after async calls: use `aclose`. `raise`, `skip` and `merge` are atomic against
+  every writer of the table, and run again when another transaction changes one of their keys.
 
 ### URIs
 
