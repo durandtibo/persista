@@ -383,4 +383,9 @@ Behaviour changes:
   original or `transfer-encoding` header.
 - `persista.http.requests`: only `GET` requests are retried, and a status is only retried if it is
   in `retry_status_codes`, also when the response has a `Retry-After` header (413, and unlisted 429
-  or 503, were retried before). `create_session` and `fetch_response` have a `max_delay`.
+  or 503, were retried before). `fetch_response` has a `max_delay`.
+- `create_session`, the `backoff_factor` argument and the `urllib3` extra are removed, with
+  `check_urllib3`, `is_urllib3_available` and the `urllib3` marks. `fetch_response` retries with the
+  delays of the `httpx` clients (1, 2, 4 seconds, previously 0, 2, 4), also with a `session` that you
+  pass, and raises `requests.ReadTimeout` (not `ConnectionError`) when the last attempt times out. To
+  get a session that retries, mount your own `urllib3.Retry` adapter.
