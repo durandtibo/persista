@@ -201,45 +201,6 @@ def test_retry_policy_repr() -> None:
     )
 
 
-def test_retry_policy_replace_nothing() -> None:
-    policy = RetryPolicy()
-
-    assert policy.replace() is policy
-
-
-def test_retry_policy_replace_all() -> None:
-    policy = RetryPolicy(retry_methods=["POST"], max_delay=5).replace(
-        max_retries=0, retry_status_codes=[]
-    )
-
-    assert repr(policy) == (
-        "RetryPolicy(max_retries=0, retry_status_codes=[], retry_methods=['POST'], max_delay=5.0)"
-    )
-
-
-def test_retry_policy_replace_keeps_max_retries() -> None:
-    assert RetryPolicy(max_retries=7).replace(retry_status_codes=[500]).max_retries == 7
-
-
-def test_retry_policy_replace_keeps_retry_status_codes() -> None:
-    policy = RetryPolicy(retry_status_codes=[418]).replace(max_retries=1)
-
-    assert policy.retry_status_codes == {418}
-
-
-def test_retry_policy_replace_does_not_mutate() -> None:
-    policy = RetryPolicy()
-
-    policy.replace(max_retries=9)
-
-    assert policy.max_retries == 3
-
-
-def test_retry_policy_replace_invalid() -> None:
-    with pytest.raises(ValueError, match=r"max_retries must be greater than or equal to 0"):
-        RetryPolicy().replace(max_retries=-1)
-
-
 @pytest.mark.parametrize("method", ["GET", "get", "HEAD", "PUT", "DELETE", "OPTIONS", "TRACE"])
 def test_retry_policy_get_max_retries_idempotent(method: str) -> None:
     assert RetryPolicy(max_retries=5).get_max_retries(method) == 5

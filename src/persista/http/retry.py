@@ -173,39 +173,6 @@ class RetryPolicy:
             f"retry_methods={sorted(self.retry_methods)}, max_delay={self.max_delay})"
         )
 
-    def replace(
-        self,
-        *,
-        max_retries: int | None = None,
-        retry_status_codes: Iterable[int] | None = None,
-    ) -> RetryPolicy:
-        r"""Return a policy that differs from this one by the given
-        values.
-
-        Args:
-            max_retries: The new maximum number of retries, or ``None``
-                to keep the one of this policy.
-            retry_status_codes: The new status codes that are retried, or
-                ``None`` to keep those of this policy.
-
-        Returns:
-            A new policy, or this one if both arguments are ``None``.
-
-        Raises:
-            TypeError: If an argument has a wrong type.
-            ValueError: If an argument has an invalid value.
-        """
-        if max_retries is None and retry_status_codes is None:
-            return self
-        return RetryPolicy(
-            max_retries=self.max_retries if max_retries is None else max_retries,
-            retry_status_codes=(
-                self.retry_status_codes if retry_status_codes is None else retry_status_codes
-            ),
-            retry_methods=self.retry_methods,
-            max_delay=self.max_delay,
-        )
-
     def get_max_retries(self, method: str) -> int:
         r"""Return the maximum number of retries of a request.
 
