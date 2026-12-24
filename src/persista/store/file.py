@@ -48,9 +48,6 @@ _MAX_FILE_NAME_LENGTH = 255
 # An escape of a quoted key (group 1 empty), or an upper-case letter.
 _ESCAPE_OR_UPPER = re.compile(r"%..|([A-Z])")
 
-# A name with an upper-case letter outside the escapes.
-_HAS_UPPER = re.compile(r"(?:%..|[^%A-Z])*[A-Z]")
-
 
 class FileStore(BaseStore, MultilineDisplayMixin):
     r"""A key-value store that keeps each value in its own file of a
@@ -78,11 +75,10 @@ class FileStore(BaseStore, MultilineDisplayMixin):
 
     Only the files whose name is the encoding of a key belong to the
     store: the other files of the directory are never listed, counted or
-    deleted. This includes the files that earlier versions wrote for keys
-    with upper-case letters. On a file system that ignores case, such a
-    file (e.g. ``User.json``) occupies the name of another key
-    (``user``): the store reads that key as missing, and raises
-    ``ValueError`` if it is written.
+    deleted. A file system that ignores case does not distinguish such a
+    file from the file of a key that differs by case only: do not keep a
+    file such as ``User.json`` in the directory, which the methods that
+    take the key ``user`` would use.
 
     Each file is written to a temporary file first, and then renamed, so
     a reader never sees a partial value. A write of several keys is atomic
@@ -157,9 +153,6 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         if self._path.exists() and not self._path.is_dir():
             msg = f"path must be a directory: {self._path}"
             raise NotADirectoryError(msg)
-        # The names that a file of another store occupied when the store
-        # was opened.
-        self._shadowed: set[str] = set()
 
     @property
     def path(self) -> Path:
@@ -204,17 +197,14 @@ class FileStore(BaseStore, MultilineDisplayMixin):
 
     def _open(self) -> None:
         self._path.mkdir(parents=True, exist_ok=True)
-        self._shadowed = _find_shadowed_names(self._path, self._extension)
 
     def _close(self) -> None:
-        self._shadowed = set()
+        pass
 
     def _get_many(self, keys: list[str]) -> dict[str, Payload]:
         payloads: dict[str, Payload] = {}
         # Every name is built, and so checked, before a file is read.
         for key, name in self._file_names(keys).items():
-            if self._is_shadowed(name):
-                continue
             file_path = os.path.join(self._path, name)  # noqa: PTH118
             try:
                 with open(file_path, "rb") as file:  # noqa: PTH123
@@ -226,24 +216,22 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         return payloads
 
     def _put_many(self, items: dict[str, Payload]) -> None:
+        # Every name is built, and so checked, before a file is written.
         names = self._file_names(list(items))
-        self._check_not_shadowed(names)
         for key, payload in items.items():
             _write_file(self._path / names[key], payload)
         logger.debug("Added/replaced %d key-value pair(s)", len(items))
 
     def _update(self, keys: list[str], plan: Plan) -> None:
         # Atomic against this instance only, because the base holds its
-        # lock. The names are checked first, so that a key that cannot be
-        # written is reported before a conflict.
-        self._check_not_shadowed(self._file_names(keys))
+        # lock. _get_many checks the names, so that a key that cannot be a
+        # file name is reported before a conflict.
         if items := plan(self._get_many(keys)):
             self._put_many(items)
 
     def _delete_many(self, keys: list[str]) -> None:
         for name in self._file_names(keys).values():
-            if not self._is_shadowed(name):
-                (self._path / name).unlink(missing_ok=True)
+            (self._path / name).unlink(missing_ok=True)
 
     def _clear(self) -> None:
         for key in self._list_keys():
@@ -253,7 +241,11 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         return len(self._list_keys())
 
     def _contains_many(self, keys: list[str]) -> set[str]:
-        return {key for key, name in self._file_names(keys).items() if self._is_file_of_key(name)}
+        return {
+            key
+            for key, name in self._file_names(keys).items()
+            if os.path.isfile(os.path.join(self._path, name))  # noqa: PTH113, PTH118
+        }
 
     def _iter_batches(self, batch_size: int) -> Iterator[dict[str, Payload]]:
         # A snapshot of the file names: the directory can change between
@@ -301,55 +293,6 @@ class FileStore(BaseStore, MultilineDisplayMixin):
                 if (key := _decode_file_name(entry.name, self._extension)) is not None
                 and entry.is_file()
             ]
-
-    def _is_file_of_key(self, name: str) -> bool:
-        r"""Indicate whether the directory has the file of a key.
-
-        Args:
-            name: The file name of the key.
-
-        Returns:
-            ``True`` if the file exists and belongs to the store.
-        """
-        return os.path.isfile(os.path.join(self._path, name)) and not self._is_shadowed(  # noqa: PTH113, PTH118
-            name
-        )
-
-    def _is_shadowed(self, name: str) -> bool:
-        r"""Indicate whether the file of another store occupies a file
-        name, on a file system that ignores case.
-
-        Args:
-            name: The file name of a key.
-
-        Returns:
-            ``True`` if the name leads to a file that has another name.
-        """
-        # The directory is listed only for the names found by _open.
-        return (
-            name in self._shadowed
-            and (self._path / name).exists()
-            and name not in os.listdir(self._path)  # noqa: PTH208
-        )
-
-    def _check_not_shadowed(self, names: dict[str, str]) -> None:
-        r"""Check that no file of another store occupies the names of
-        some keys.
-
-        Args:
-            names: The file name of each key.
-
-        Raises:
-            ValueError: If a name is occupied.
-        """
-        for key, name in names.items():
-            if self._is_shadowed(name):
-                msg = (
-                    f"The key {key!r} cannot be written: a file of {str(self._path)!r} has the "
-                    f"name {name!r} in another case, which this file system does not "
-                    "distinguish. Rename or delete that file."
-                )
-                raise ValueError(msg)
 
     def _display_fields(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"path": str(self._path), "closed": self.closed}
@@ -421,40 +364,6 @@ def _decode_file_name(name: str, extension: str) -> str | None:
         if _encode_file_name(key, extension) == name:
             return key
     return None
-
-
-def _find_shadowed_names(directory: Path, extension: str) -> set[str]:
-    r"""Find the file names of keys that lead to a file with another
-    name, which only happens on a file system that ignores case.
-
-    Only the files whose name has an upper-case letter outside its escapes
-    are considered, such as the files that earlier versions wrote for keys
-    with upper-case letters.
-
-    Args:
-        directory: The directory of the store.
-        extension: The extension of the files of the store, with its dot.
-
-    Returns:
-        The names that are occupied.
-    """
-    names = set(os.listdir(directory))  # noqa: PTH208
-    shadowed: set[str] = set()
-    for name in names:
-        # The name of the file of a key has no upper-case letter outside
-        # its escapes: this check is cheap, unlike the others.
-        if not name.endswith(extension) or not _HAS_UPPER.match(name.removesuffix(extension)):
-            continue
-        key = unquote(name.removesuffix(extension).lower())
-        with contextlib.suppress(ValueError):
-            other = _encode_file_name(key, extension)
-            if (
-                other.lower() == name.lower()
-                and other not in names
-                and (directory / other).exists()
-            ):
-                shadowed.add(other)
-    return shadowed
 
 
 def _write_file(path: Path, payload: Payload) -> None:
