@@ -388,13 +388,42 @@ def test__iter_batches_empty_store(store: LmdbStore) -> None:
 
 @lmdb_available
 @pytest.mark.parametrize("method", ["_iter_batches", "_iter_key_batches"])
-def test_iteration_skips_keys_deleted_since_the_snapshot(
-    filled_store: LmdbStore, method: str
-) -> None:
+def test_iteration_skips_keys_deleted_meanwhile(filled_store: LmdbStore, method: str) -> None:
     iterator = getattr(filled_store, method)(1)
     next(iterator)
     filled_store._delete_many(["2"])
     assert [list(batch) for batch in iterator] == [["3"]]
+
+
+@lmdb_available
+@pytest.mark.parametrize("method", ["_iter_batches", "_iter_key_batches"])
+def test_iteration_continues_after_a_deleted_last_key(filled_store: LmdbStore, method: str) -> None:
+    iterator = getattr(filled_store, method)(1)
+    next(iterator)
+    filled_store._delete_many(["1"])
+    assert [list(batch) for batch in iterator] == [["2"], ["3"]]
+
+
+@lmdb_available
+@pytest.mark.parametrize("method", ["_iter_batches", "_iter_key_batches"])
+def test_iteration_yields_keys_written_after_its_position(
+    filled_store: LmdbStore, method: str
+) -> None:
+    iterator = getattr(filled_store, method)(1)
+    next(iterator)
+    filled_store._put_many({"4": b"{}"})
+    assert [list(batch) for batch in iterator] == [["2"], ["3"], ["4"]]
+
+
+@lmdb_available
+@pytest.mark.parametrize("method", ["_iter_batches", "_iter_key_batches"])
+def test_iteration_skips_keys_written_before_its_position(
+    filled_store: LmdbStore, method: str
+) -> None:
+    iterator = getattr(filled_store, method)(1)
+    next(iterator)
+    filled_store._put_many({"0": b"{}"})
+    assert [list(batch) for batch in iterator] == [["2"], ["3"]]
 
 
 @lmdb_available
@@ -404,17 +433,6 @@ def test_iteration_does_not_yield_empty_batches(filled_store: LmdbStore, method:
     next(iterator)
     filled_store._clear()
     assert list(iterator) == []
-
-
-@lmdb_available
-@pytest.mark.parametrize("method", ["_iter_batches", "_iter_key_batches"])
-def test_iteration_does_not_yield_keys_written_after_the_snapshot(
-    filled_store: LmdbStore, method: str
-) -> None:
-    iterator = getattr(filled_store, method)(1)
-    next(iterator)
-    filled_store._put_many({"4": b"{}"})
-    assert [list(batch) for batch in iterator] == [["2"], ["3"]]
 
 
 @lmdb_available
@@ -443,11 +461,6 @@ def test__iter_key_batches(
 @lmdb_available
 def test__iter_key_batches_empty_store(store: LmdbStore) -> None:
     assert list(store._iter_key_batches(2)) == []
-
-
-@lmdb_available
-def test__snapshot_keys(filled_store: LmdbStore) -> None:
-    assert filled_store._snapshot_keys() == [b"1", b"2", b"3"]
 
 
 # --- repr ---
@@ -578,3 +591,35 @@ def test_open_checks_the_driver(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     with pytest.raises(RuntimeError, match=r"the driver is missing"):
         store.open()
     assert store.closed
+
+
+################################
+#     Tests for _read_page     #
+################################
+
+
+@lmdb_available
+@pytest.mark.parametrize(
+    ("after", "size", "expected"),
+    [
+        pytest.param(None, 2, [b"1", b"2"], id="first"),
+        pytest.param(b"1", 2, [b"2", b"3"], id="next"),
+        pytest.param(b"15", 1, [b"2"], id="missing-key"),
+        pytest.param(b"3", 2, [], id="last"),
+        pytest.param(b"9", 2, [], id="past-the-end"),
+    ],
+)
+def test__read_page(
+    filled_store: LmdbStore, after: bytes | None, size: int, expected: list[bytes]
+) -> None:
+    assert filled_store._read_page(after, size, values=False) == expected
+
+
+@lmdb_available
+def test__read_page_values(filled_store: LmdbStore) -> None:
+    assert filled_store._read_page(b"2", 5, values=True) == [(b"3", PAYLOADS["3"])]
+
+
+@lmdb_available
+def test__read_page_empty_store(store: LmdbStore) -> None:
+    assert store._read_page(None, 2, values=True) == []

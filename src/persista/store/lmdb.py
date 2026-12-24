@@ -5,10 +5,10 @@ from __future__ import annotations
 __all__ = ["LmdbStore"]
 
 import logging
+from itertools import islice
 from typing import TYPE_CHECKING, Any
 
 from coola.display import MultilineDisplayMixin
-from coola.utils.batching import batchify
 from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
@@ -65,6 +65,12 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
     LMDB cannot open the same path twice in one process: opening a second
     store of a path raises ``lmdb.Error`` while the first one is open.
     Share one store instead.
+
+    An iteration reads one batch after the last key of the previous one,
+    in the order of the bytes of the keys (keyset pagination), so it keeps
+    only one batch in memory. A key that is present during the whole
+    iteration is yielded exactly once; a key written during the iteration
+    after its position is yielded too.
 
     The async methods run in a worker thread of the store.
 
@@ -264,37 +270,47 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
         # No transaction is kept open between two batches: a transaction
         # belongs to its thread, and an old read transaction prevents LMDB
         # from reusing the space of the deleted values.
-        for raw_keys in batchify(self._snapshot_keys(), size=batch_size):
-            with self.environment.begin() as txn:
-                # A key deleted since the snapshot is skipped.
-                batch: dict[str, Payload] = {
-                    raw_key.decode(): payload
-                    for raw_key in raw_keys
-                    if (payload := txn.get(raw_key)) is not None
-                }
-            if batch:
-                yield batch
+        after = None
+        while rows := self._read_page(after, batch_size, values=True):
+            after = rows[-1][0]
+            yield {raw_key.decode(): payload for raw_key, payload in rows}
 
     def _iter_key_batches(self, batch_size: int) -> Iterator[list[str]]:
         # As _iter_batches, without reading the values.
-        for raw_keys in batchify(self._snapshot_keys(), size=batch_size):
-            with self.environment.begin() as txn, txn.cursor() as cursor:
-                batch = [raw_key.decode() for raw_key in raw_keys if cursor.set_key(raw_key)]
-            if batch:
-                yield batch
+        after = None
+        while raw_keys := self._read_page(after, batch_size, values=False):
+            after = raw_keys[-1]
+            yield [raw_key.decode() for raw_key in raw_keys]
 
     ###########################
     #     Template helpers    #
     ###########################
 
-    def _snapshot_keys(self) -> list[bytes]:
-        r"""Read all the keys of the environment.
+    def _read_page(self, after: bytes | None, size: int, *, values: bool) -> list[Any]:
+        r"""Read the entries that follow a key, in the order of the bytes
+        of the keys, in one read transaction.
+
+        Args:
+            after: The last key of the previous page, which can have been
+                deleted since, or ``None`` to start at the first key.
+            size: The maximum number of entries.
+            values: Whether to read the values.
 
         Returns:
-            The keys as LMDB keeps them, in the order of their bytes.
+            The ``(key, payload)`` pairs if ``values``, else the keys, as
+            LMDB keeps them. Empty after the last key.
         """
         with self.environment.begin() as txn, txn.cursor() as cursor:
-            return list(cursor.iternext(values=False))
+            if after is None:
+                found = cursor.first()
+            else:
+                # The first key that is greater than or equal to it.
+                found = cursor.set_range(after)
+                if found and cursor.key() == after:
+                    found = cursor.next()
+            if not found:
+                return []
+            return list(islice(cursor.iternext(values=values), size))
 
     def _location(self) -> dict[str, Any]:
         return {"path": str(self._path)}
