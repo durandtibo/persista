@@ -27,13 +27,13 @@ The `persista.record` package provides:
 What the records guarantee, and where each guarantee stops. The
 [properties of the package](package.md) apply too.
 
-| Property        | Guarantee                                                                                                                           | Limits                                                                                                                                                                                              |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plain value     | A `Record` is an id and a read-only metadata mapping. It can be compared, hashed, pickled and copied.                               | The copy of the metadata is shallow, pickling needs metadata that can be pickled, `==` compares like two `dict` (`1` equals `True`), and `dataclasses.asdict` is not supported.                     |
-| Thin layer      | `RecordStore` converts records and delegates to a `BaseStore`: same method names, conflict strategies, filter semantics and errors. | `filter` returns a list, there is no `to_uri`/`from_uri`, `get_many` needs a list of ids, and records of one list or batch that share an id are resolved by `on_conflict`.                          |
-| One equality    | Filters, id derivation and duplicate analyses agree that `1`, `"1"` and `True` differ, and that `1` and `1.0` are equal.            | They [differ](#when-are-two-values-equal) for a list and a tuple, `NaN` and other types. `filter_by_metadata_range`, `sort_by_metadata` and `find_orphan_references` use the comparisons of Python. |
-| Honest analyses | An analysis that is approximate says so in its name or docstring.                                                                   | `count_approx_duplicate_records` can overcount, and `find_near_duplicate_record_ids` can miss or wrongly group records.                                                                             |
-| No side effect  | The filter, sort and analysis functions do not modify their input, and accept any iterable of records, consumed once.               | Some keep every record or every distinct value in memory.                                                                                                                                           |
+| Property        | Guarantee                                                                                                                           | Limits                                                                                                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plain value     | A `Record` is an id and a read-only metadata mapping. It can be compared, hashed, pickled and copied.                               | The copy of the metadata is shallow, pickling needs metadata that can be pickled, `==` compares like two `dict` (`1` equals `True`), and `dataclasses.asdict` is not supported. |
+| Thin layer      | `RecordStore` converts records and delegates to a `BaseStore`: same method names, conflict strategies, filter semantics and errors. | `filter` returns a list, there is no `to_uri`/`from_uri`, `get_many` needs a list of ids, and records of one list or batch that share an id are resolved by `on_conflict`.      |
+| One equality    | Filters, id derivation and duplicate analyses agree that `1`, `"1"` and `True` differ, and that `1` and `1.0` are equal.            | They [differ](#when-are-two-values-equal) for `NaN` and other types. `filter_by_metadata_range`, `sort_by_metadata` and `find_orphan_references` use the comparisons of Python. |
+| Honest analyses | An analysis that is approximate says so in its name or docstring.                                                                   | `count_approx_duplicate_records` can overcount, and `find_near_duplicate_record_ids` can miss or wrongly group records.                                                         |
+| No side effect  | The filter, sort and analysis functions do not modify their input, and accept any iterable of records, consumed once.               | Some keep every record or every distinct value in memory.                                                                                                                       |
 
 The limits of the [backing store](store.md#limits-of-the-backends) apply to a `RecordStore`.
 
@@ -109,13 +109,14 @@ The ids and the analyses are based on the canonical encoding of
 | ------------------------------------------------------- | ------------------ | ---------------------- |
 | `1`, `"1"`, `True`                                      | different          | different              |
 | `1` and `1.0`, `0.0` and `-0.0`                         | equal              | equal                  |
-| a list and a tuple, a set and a frozenset               | different          | equal (JSON arrays)    |
+| a list and a tuple, a set and a frozenset               | equal              | equal (JSON arrays)    |
 | `NaN`                                                   | raise `ValueError` | matches nothing        |
 | `datetime`, `Decimal`, subclasses, other custom objects | raise `TypeError`  | compared as documented |
 
-A JSON store reads a tuple back as a list. The record keeps its `id`, but the metadata that it
-returns differ from the ones that were written: `Record.from_metadata` derives another `id` from
-them, and `diff_records` reports a change. Use lists, or a `PickleCodec`, to avoid this.
+`Record.__eq__` compares the metadata in the same way, except that a record that holds `NaN` is
+equal to itself. So a record with a tuple that goes through a JSON store, which reads it back as a
+list, stays equal to the one that was written, keeps the `id` that `from_metadata` derives, and
+`diff_records` reports no change.
 
 An id or an analysis only accepts `None`, `bool`, `int`, `float`, `str`, `bytes`, `list`, `tuple`,
 `dict`, `set` and `frozenset`, nested at any depth. Convert another value first (for example a

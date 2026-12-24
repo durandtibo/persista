@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from persista.record.equality import hash_metadata
+from persista.store.predicate import values_equal
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -35,11 +36,11 @@ class Record:
       list, are shared with the caller and are not read-only. Do not
       modify them.
     - Two records are equal if they have the same ``id`` and their
-      metadata are equal with ``==``, like two ``dict`` (so
-      ``{"x": 1}`` equals ``{"x": True}``). The identifiers of
-      :meth:`from_metadata` and the analyses of
-      :mod:`persista.record.analysis` use the stricter equality of
-      :mod:`persista.record.equality`.
+      metadata are equal as
+      :func:`persista.store.predicate.values_equal` compares them, like
+      the filters and the analyses: ``1`` equals ``1.0`` and a list equals
+      a tuple, but ``1`` does not equal ``True``. A record with ``NaN`` is
+      equal to itself only.
     - A record is hashed by its ``id``, so it can be used in a set or as a
       key of a ``dict``, whatever its metadata contains.
     - A record can be pickled and copied (``copy.copy`` and
@@ -75,6 +76,13 @@ class Record:
     def __post_init__(self) -> None:
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
 
+    def __eq__(self, other: object) -> bool:
+        if other is self:
+            return True
+        if not isinstance(other, Record) or other.__class__ is not self.__class__:
+            return NotImplemented
+        return self.id == other.id and values_equal(dict(self.metadata), dict(other.metadata))
+
     def __hash__(self) -> int:
         # The metadata cannot be hashed. Equal records have the same id,
         # so the hash is consistent with the equality.
@@ -101,9 +109,9 @@ class Record:
         the same in any process. Equal metadata give the same ``id``: the
         order of the keys does not matter and ``1`` equals ``1.0``.
         Different metadata give different ids: for example ``1``, ``"1"``
-        and ``True`` differ, and so do a list and a tuple. A JSON store
-        reads a tuple back as a list, so the metadata that it returns
-        for a record with a tuple give another ``id``.
+        and ``True`` differ. A list and a tuple give the same ``id``, so
+        the metadata that a JSON store returns, with lists for the tuples,
+        give the ``id`` of the metadata that were written.
 
         Args:
             metadata: Arbitrary key-value metadata to associate with

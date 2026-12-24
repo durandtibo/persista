@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import math
+import operator
 from collections import OrderedDict
 from dataclasses import FrozenInstanceError, asdict, astuple
 from datetime import UTC, datetime
@@ -147,6 +148,43 @@ def test_record_from_metadata_nested_dict_order_independent() -> None:
     assert record_a.id == record_b.id
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(1, 1.0, id="int-float"),
+        pytest.param([1, {"a": (2,)}], (1, {"a": [2]}), id="list-tuple"),
+        pytest.param({1}, frozenset({1}), id="set-frozenset"),
+    ],
+)
+def test_record_equal_values(first: object, second: object) -> None:
+    assert Record(id="a", metadata={"x": first}) == Record(id="a", metadata={"x": second})
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param({"x": 1}, {"x": True}, id="int-bool"),
+        pytest.param({"x": [0]}, {"x": [False]}, id="nested-bool"),
+        pytest.param({"x": None}, {}, id="none-absent"),
+        pytest.param({"x": math.nan}, {"x": math.nan}, id="nan"),
+    ],
+)
+def test_record_different_values(first: dict, second: dict) -> None:
+    assert Record(id="a", metadata=first) != Record(id="a", metadata=second)
+
+
+def test_record_with_nan_equals_itself() -> None:
+    record = Record(id="a", metadata={"x": math.nan})
+    assert operator.eq(record, record)
+
+
+def test_record_not_equal_to_subclass() -> None:
+    class OtherRecord(Record):
+        pass
+
+    assert Record(id="a") != OtherRecord(id="a")
+
+
 def test_record_not_equal_to_non_record() -> None:
     assert Record(id="abc") != "abc"
 
@@ -159,8 +197,6 @@ def test_record_not_equal_to_non_record() -> None:
     [
         pytest.param(1, "1", id="int-str"),
         pytest.param(1, True, id="int-bool"),
-        pytest.param([1, 2], (1, 2), id="list-tuple"),
-        pytest.param({1}, frozenset({1}), id="set-frozenset"),
     ],
 )
 def test_record_from_metadata_different_types_different_ids(first: object, second: object) -> None:
@@ -173,6 +209,19 @@ def test_record_from_metadata_different_types_different_ids(first: object, secon
 )
 def test_record_from_metadata_equal_numbers_same_id(first: object, second: object) -> None:
     assert Record.from_metadata({"x": first}).id == Record.from_metadata({"x": second}).id
+
+
+@pytest.mark.parametrize(
+    ("metadata", "record_id"),
+    [
+        pytest.param({"x": (1, 2)}, "74e00297-2e14-56ce-8b8a-d88b803d03f1", id="tuple"),
+        pytest.param({"x": [1, 2]}, "74e00297-2e14-56ce-8b8a-d88b803d03f1", id="list"),
+        pytest.param({"x": frozenset({1})}, "934bcc15-498f-5f39-8848-15aeba00b9a5", id="frozenset"),
+        pytest.param({"x": {1}}, "934bcc15-498f-5f39-8848-15aeba00b9a5", id="set"),
+    ],
+)
+def test_record_from_metadata_pinned_collection_id(metadata: dict, record_id: str) -> None:
+    assert Record.from_metadata(metadata).id == record_id
 
 
 def test_record_from_metadata_pinned_id() -> None:

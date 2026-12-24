@@ -73,7 +73,6 @@ def test_find_id_collisions_generator_input() -> None:
         pytest.param(1, "1", id="int-str"),
         pytest.param(1, True, id="int-bool"),
         pytest.param("1", True, id="str-bool"),
-        pytest.param([1, 2], (1, 2), id="list-tuple"),
         pytest.param({"a": None}, {}, id="none-absent"),
     ],
 )
