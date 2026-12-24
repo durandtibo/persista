@@ -44,10 +44,9 @@ logger: logging.Logger = logging.getLogger(__name__)
 # because no codec can have the extension ".lock".
 _LOCK_FILE_NAME = ".persista.lock"
 
-# The endings of the extensions that a codec cannot share: the files of
-# these codecs, the temporary files or the lock file would look like its
-# own.
-_RESERVED_EXTENSIONS = (".json", ".pkl", ".tmp", ".lock")
+# The names of codecs whose extension is taken: pickle files, temporary
+# files and the lock file.
+_RESERVED_NAMES = frozenset({"lock", "pkl", "tmp"})
 
 # The longest file name, in bytes, that the common file systems accept.
 # The names are ASCII, so it is also a number of characters.
@@ -80,6 +79,10 @@ class FileStore(BaseStore, MultilineDisplayMixin):
     only 83 upper-case letters or 41 ``é``, since an encoded byte takes 3
     characters. A key must also be valid Unicode (no lone surrogate). A
     file system with a lower limit raises ``OSError``.
+
+    The extension of a file is what follows its last dot, and a codec
+    name has no dot, so a store never lists or deletes the files of the
+    codec of another name.
 
     Only the files whose name is the encoding of a key belong to the
     store: the other files of the directory are never listed, counted or
@@ -115,8 +118,8 @@ class FileStore(BaseStore, MultilineDisplayMixin):
 
     Raises:
         NotADirectoryError: If ``path`` exists and is not a directory.
-        ValueError: If the name of the codec is invalid, or if its
-            extension ends like that of another codec.
+        ValueError: If the name of the codec is invalid, contains a
+            dot, or is ``lock``, ``pkl`` or ``tmp``.
 
     Example:
         ```pycon
@@ -319,13 +322,17 @@ def _file_extension(name: str) -> str:
         ``".<name>"``.
 
     Raises:
-        ValueError: If the extension ends like the one of another codec or
-            of the temporary files, whose files the store would list.
+        ValueError: If the name contains a dot, so that its extension
+            could end the one of another codec, or if it is ``lock``,
+            ``pkl`` or ``tmp``, whose extensions are taken.
     """
     if name == "pickle":
         return ".pkl"
-    if name != "json" and (extension := f".{name}").endswith(_RESERVED_EXTENSIONS):
-        msg = f"FileStore cannot use a codec named {name!r}: its extension {extension!r} is taken"
+    if "." in name or name in _RESERVED_NAMES:
+        msg = (
+            f"FileStore cannot use a codec named {name!r}: a name cannot contain a dot, "
+            f"or be one of {', '.join(sorted(_RESERVED_NAMES))}"
+        )
         raise ValueError(msg)
     return f".{name}"
 

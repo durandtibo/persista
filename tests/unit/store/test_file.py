@@ -98,8 +98,8 @@ def test_init_custom_codec_gives_the_extension(tmp_path: Path) -> None:
         assert (file_names(store), store.get("a")) == (["a.custom"], {"x": 1})
 
 
-@pytest.mark.parametrize("name", ["pkl", "tmp", "my.json", "lock", "x.lock"])
-def test_init_codec_with_a_taken_extension(tmp_path: Path, name: str) -> None:
+@pytest.mark.parametrize("name", ["a.b", "tar.gz", "lock", "pkl", "tmp"])
+def test_init_codec_with_a_refused_name(tmp_path: Path, name: str) -> None:
     codec = CustomCodec()
     codec.name = name
     with pytest.raises(ValueError, match=r"FileStore cannot use a codec named"):
@@ -111,6 +111,46 @@ def test_codec_gives_the_extension(tmp_path: Path, codec: Codec, name: str) -> N
     with FileStore(tmp_path, codec=codec) as store:
         store.set("a", {})
         assert file_names(store) == [name]
+
+
+@pytest.fixture
+def other_codec_store(tmp_path: Path) -> Generator[FileStore, None, None]:
+    r"""A store of a codec named ``targz``, on the directory of
+    ``gz_store``."""
+    codec = CustomCodec()
+    codec.name = "targz"
+    with FileStore(tmp_path, codec=codec) as store:
+        store.set("k", {"x": 1})
+        yield store
+
+
+@pytest.fixture
+def gz_store(tmp_path: Path) -> Generator[FileStore, None, None]:
+    codec = CustomCodec()
+    codec.name = "gz"
+    with FileStore(tmp_path, codec=codec) as store:
+        yield store
+
+
+@pytest.mark.usefixtures("other_codec_store")
+def test_keys_ignores_the_files_of_a_codec_with_a_name_that_ends_alike(
+    gz_store: FileStore,
+) -> None:
+    assert list(gz_store.keys()) == []
+
+
+@pytest.mark.usefixtures("other_codec_store")
+def test_count_ignores_the_files_of_a_codec_with_a_name_that_ends_alike(
+    gz_store: FileStore,
+) -> None:
+    assert gz_store.count() == 0
+
+
+def test_clear_keeps_the_files_of_a_codec_with_a_name_that_ends_alike(
+    gz_store: FileStore, other_codec_store: FileStore
+) -> None:
+    gz_store.clear()
+    assert other_codec_store.get("k") == {"x": 1}
 
 
 # --- keys and file names ---
@@ -542,15 +582,21 @@ def test__write_file_failure_keeps_the_old_content(
 
 @pytest.mark.parametrize(
     ("name", "extension"),
-    [("json", ".json"), ("pickle", ".pkl"), ("json+gzip", ".json+gzip")],
+    [
+        ("json", ".json"),
+        ("pickle", ".pkl"),
+        ("json+gzip", ".json+gzip"),
+        ("targz", ".targz"),
+        ("pkl2", ".pkl2"),
+    ],
 )
 def test__file_extension(name: str, extension: str) -> None:
     assert _file_extension(name) == extension
 
 
-@pytest.mark.parametrize("name", ["pkl", "tmp", "a.pkl"])
-def test__file_extension_taken(name: str) -> None:
-    with pytest.raises(ValueError, match=r"its extension .* is taken"):
+@pytest.mark.parametrize("name", ["a.b", "tar.gz", "a.pkl", "x.lock", "lock", "pkl", "tmp"])
+def test__file_extension_refused_name(name: str) -> None:
+    with pytest.raises(ValueError, match=r"a name cannot contain a dot, or be one of"):
         _file_extension(name)
 
 
