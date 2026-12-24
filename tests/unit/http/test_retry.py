@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from fractions import Fraction
 from typing import Any
 
@@ -162,12 +163,23 @@ def test_retry_policy_max_delay_is_float() -> None:
     ("kwargs", "error", "match"),
     [
         pytest.param(
-            {"max_retries": -1}, ValueError, r"max_retries must be a non-negative", id="retries"
+            {"max_retries": -1},
+            ValueError,
+            r"max_retries must be greater than or equal to 0",
+            id="retries",
         ),
         pytest.param(
-            {"max_delay": -1}, ValueError, r"max_delay must be a finite non-negative", id="delay"
+            {"max_delay": -1},
+            ValueError,
+            r"max_delay must be (greater than or equal to 0|finite)",
+            id="delay",
         ),
-        pytest.param({"retry_status_codes": [99]}, ValueError, r"between 100 and 599", id="status"),
+        pytest.param(
+            {"retry_status_codes": [99]},
+            ValueError,
+            r"must be one of range\(100, 600\)",
+            id="status",
+        ),
         pytest.param(
             {"retry_methods": "GET"}, TypeError, r"retry_methods must be a collection", id="method"
         ),
@@ -224,7 +236,7 @@ def test_retry_policy_replace_does_not_mutate() -> None:
 
 
 def test_retry_policy_replace_invalid() -> None:
-    with pytest.raises(ValueError, match=r"max_retries must be a non-negative"):
+    with pytest.raises(ValueError, match=r"max_retries must be greater than or equal to 0"):
         RetryPolicy().replace(max_retries=-1)
 
 
@@ -285,7 +297,7 @@ def test_retry_policy_get_delay_huge_attempt_large_maximum() -> None:
 
 @pytest.mark.parametrize("attempt", [0, -1])
 def test_retry_policy_get_delay_invalid_attempt(attempt: int) -> None:
-    with pytest.raises(ValueError, match=r"attempt must be a positive integer"):
+    with pytest.raises(ValueError, match=r"attempt must be greater than 0"):
         RetryPolicy().get_delay(attempt)
 
 
@@ -306,7 +318,7 @@ def test_validate_max_retries_wrong_type(max_retries: Any) -> None:
 
 
 def test_validate_max_retries_negative() -> None:
-    with pytest.raises(ValueError, match=r"max_retries must be a non-negative integer, got -1"):
+    with pytest.raises(ValueError, match=r"max_retries must be greater than or equal to 0, got -1"):
         validate_max_retries(-1)
 
 
@@ -322,13 +334,13 @@ def test_validate_max_delay_valid(max_delay: float) -> None:
 
 @pytest.mark.parametrize("max_delay", ["1", None, True, 1j])
 def test_validate_max_delay_wrong_type(max_delay: Any) -> None:
-    with pytest.raises(TypeError, match=r"max_delay must be a number"):
+    with pytest.raises(TypeError, match=r"max_delay must be a real number"):
         validate_max_delay(max_delay)
 
 
 @pytest.mark.parametrize("max_delay", [-0.1, float("inf"), float("-inf"), float("nan")])
 def test_validate_max_delay_invalid_value(max_delay: float) -> None:
-    with pytest.raises(ValueError, match=r"max_delay must be a finite non-negative number"):
+    with pytest.raises(ValueError, match=r"max_delay must be (greater than or equal to 0|finite)"):
         validate_max_delay(max_delay)
 
 
@@ -358,13 +370,15 @@ def test_normalize_status_codes_not_iterable(codes: Any) -> None:
 
 @pytest.mark.parametrize("codes", ["500", ["500"], [500.0], [True], [None]])
 def test_normalize_status_codes_wrong_item(codes: Any) -> None:
-    with pytest.raises(TypeError, match=r"got the item"):
+    with pytest.raises(TypeError, match=r"retry_status_codes item must be an int"):
         normalize_status_codes(codes)
 
 
 @pytest.mark.parametrize("code", [-1, 0, 99, 600])
 def test_normalize_status_codes_out_of_range(code: int) -> None:
-    with pytest.raises(ValueError, match=r"An HTTP status code must be between 100 and 599"):
+    with pytest.raises(
+        ValueError, match=r"retry_status_codes item must be one of range\(100, 600\)"
+    ):
         normalize_status_codes([code])
 
 
@@ -395,3 +409,23 @@ def test_normalize_methods_not_a_collection(methods: Any) -> None:
 def test_normalize_methods_wrong_item(methods: Any) -> None:
     with pytest.raises(TypeError, match=r"my_methods must be a collection of str, got the item"):
         normalize_methods(methods, name="my_methods")
+
+
+######################################
+#     Tests for integer settings     #
+######################################
+
+
+NOT_INTS = [True, 1.5, math.nan, "1"]
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_retry_policy_max_retries_not_an_int(value: object) -> None:
+    with pytest.raises(TypeError, match=r"max_retries must be an int"):
+        RetryPolicy(max_retries=value)
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_retry_policy_get_delay_attempt_not_an_int(value: object) -> None:
+    with pytest.raises(TypeError, match=r"attempt must be an int"):
+        RetryPolicy().get_delay(value)

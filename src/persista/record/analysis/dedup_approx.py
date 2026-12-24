@@ -3,6 +3,8 @@ regardless of corpus size."""
 
 from __future__ import annotations
 
+from coola.validation import validate_gt, validate_int
+
 __all__ = ["count_approx_duplicate_records"]
 
 from typing import TYPE_CHECKING
@@ -60,7 +62,7 @@ def count_approx_duplicate_records(
         the filter.
 
     Raises:
-        TypeError: If the metadata of a record contains an object that
+        TypeError: If ``expected_record_count`` is not an ``int``, or if the metadata of a record contains an object that
             cannot be compared (see :mod:`persista.record.equality`).
         ValueError: If ``expected_record_count`` is not positive, if
             ``fp_rate`` is not in ``(0, 1)``, or if the metadata of a record
@@ -85,9 +87,8 @@ def count_approx_duplicate_records(
         map to group duplicate ids, with memory usage that grows with
         corpus size but produces exact (non-approximate) results.
     """
-    if expected_record_count <= 0:
-        msg = f"'expected_record_count' must be positive, got {expected_record_count}"
-        raise ValueError(msg)
+    validate_int(expected_record_count, name="expected_record_count")
+    validate_gt(expected_record_count, 0, name="expected_record_count")
     # BloomFilter checks fp_rate.
     bloom = BloomFilter(expected_items=expected_record_count, fp_rate=fp_rate)
     duplicate_count = 0

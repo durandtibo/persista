@@ -6,6 +6,8 @@ __all__ = ["DEFAULT", "validate_ttl"]
 
 from typing import Any
 
+from coola.validation import validate_ge, validate_number
+
 
 class _Default:
     """Represent the type of :data:`DEFAULT`."""
@@ -31,7 +33,7 @@ def validate_ttl(ttl: float | None, *, name: str = "ttl") -> None:
 
     Raises:
         ValueError: If ``ttl`` is negative or ``NaN``.
-        TypeError: If ``ttl`` cannot be compared with a number.
+        TypeError: If ``ttl`` is not a number. A ``bool`` is refused.
 
     Example:
         ```pycon
@@ -41,12 +43,12 @@ def validate_ttl(ttl: float | None, *, name: str = "ttl") -> None:
         >>> validate_ttl(-1)
         Traceback (most recent call last):
             ...
-        ValueError: ttl must be None, 0 or positive, got -1
+        ValueError: ttl must be greater than or equal to 0, got -1
 
         ```
     """
-    # "not ttl >= 0" rather than "ttl < 0": every comparison with NaN is
-    # false.
-    if ttl is not None and not ttl >= 0:
-        msg = f"{name} must be None, 0 or positive, got {ttl}"
-        raise ValueError(msg)
+    if ttl is None:
+        return
+    validate_number(ttl, name=name)
+    # NaN is refused: it is not greater than or equal to anything.
+    validate_ge(ttl, 0, name=name)

@@ -100,7 +100,12 @@ def test_fetch_response_custom_retry_status_codes() -> None:
     [
         pytest.param({"max_retries": -1}, ValueError, r"max_retries must be", id="retries"),
         pytest.param({"max_delay": -1}, ValueError, r"max_delay must be", id="delay"),
-        pytest.param({"retry_status_codes": [99]}, ValueError, r"between 100", id="status"),
+        pytest.param(
+            {"retry_status_codes": [99]},
+            ValueError,
+            r"must be one of range\(100, 600\)",
+            id="status",
+        ),
     ],
 )
 @requests_available

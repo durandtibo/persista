@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from unittest.mock import patch
 
 import pytest
@@ -37,7 +38,7 @@ def test_generate_fake_records_zero_returns_empty_list() -> None:
 
 @faker_available
 def test_generate_fake_records_negative_raises() -> None:
-    with pytest.raises(ValueError, match=r"'n' must be non-negative"):
+    with pytest.raises(ValueError, match=r"n must be greater than or equal to 0"):
         generate_fake_records(n=-1)
 
 
@@ -173,3 +174,18 @@ def test_generate_fake_records_checks_availability_before_validating_n() -> None
         with pytest.raises(RuntimeError, match="missing"):
             generate_fake_records(n=-1)
         mock_check.assert_called_once()
+
+
+#############################################
+#     Tests for generate_fake_records n     #
+#############################################
+
+
+NOT_INTS = [True, 1.5, math.nan, "1"]
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+@faker_available
+def test_generate_fake_records_n_not_an_int(value: object) -> None:
+    with pytest.raises(TypeError, match=r"n must be an int"):
+        generate_fake_records(n=value)

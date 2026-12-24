@@ -3,9 +3,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from coola.utils.singleton import LazySingleton
 
 from persista.cache.cache import Cache
-from persista.cache.interface import _make_default_cache, _state, cached, get_cache, set_cache
+from persista.cache.interface import (
+    _default_cache,
+    _make_default_cache,
+    cached,
+    get_cache,
+    set_cache,
+)
 from persista.cache.memoize import build_key_function
 from persista.store.codec import PickleCodec
 from persista.store.in_memory import InMemoryStore
@@ -32,13 +39,14 @@ def same(x: object) -> object:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_default_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def _isolate_default_cache() -> Iterator[None]:
     # Each test starts without a default cache, and the one it creates is
     # forgotten afterwards.
-    monkeypatch.delitem(_state, "cache", raising=False)
+    _default_cache.reset()
     yield
-    if (cache := _state.get("cache")) is not None:
-        cache.close()
+    if _default_cache.is_built():
+        _default_cache.get().close()
+    _default_cache.reset()
 
 
 @pytest.fixture
@@ -81,8 +89,8 @@ def test_make_default_cache_new_instance() -> None:
 
 
 def test_get_cache_creates_cache_on_first_call() -> None:
-    cache = get_cache()
-    assert _state == {"cache": cache}
+    get_cache()
+    assert _default_cache.is_built()
 
 
 def test_get_cache_returns_open_cache() -> None:
@@ -104,30 +112,10 @@ def test_get_cache_creates_one_default_cache(monkeypatch: pytest.MonkeyPatch) ->
         calls.append(1)
         return _make_default_cache()
 
-    monkeypatch.setattr("persista.cache.interface._make_default_cache", make)
+    monkeypatch.setattr("persista.cache.interface._default_cache", LazySingleton(make))
     get_cache()
     get_cache()
     assert calls == [1]
-
-
-class SetCacheOnEnter:
-    r"""A lock during whose acquisition another thread installs a
-    cache."""
-
-    def __init__(self, cache: Cache) -> None:
-        self.cache = cache
-
-    def __enter__(self) -> None:
-        _state["cache"] = self.cache
-
-    def __exit__(self, *exc_info: object) -> None:
-        pass
-
-
-def test_get_cache_set_while_waiting_for_lock(monkeypatch: pytest.MonkeyPatch) -> None:
-    cache = Cache()
-    monkeypatch.setattr("persista.cache.interface._lock", SetCacheOnEnter(cache))
-    assert get_cache() is cache
 
 
 ###############################
@@ -137,7 +125,9 @@ def test_get_cache_set_while_waiting_for_lock(monkeypatch: pytest.MonkeyPatch) -
 
 def test_set_cache_before_get_cache_creates_no_default(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
-    monkeypatch.setattr("persista.cache.interface._make_default_cache", lambda: calls.append(1))
+    monkeypatch.setattr(
+        "persista.cache.interface._default_cache", LazySingleton(lambda: calls.append(1))
+    )
     set_cache(Cache())
     get_cache()
     assert calls == []
@@ -186,7 +176,7 @@ def test_cached_creates_no_cache_at_decoration() -> None:
     def func() -> None:
         pass
 
-    assert _state == {}
+    assert not _default_cache.is_built()
 
 
 def test_cached_uses_default_cache(cache: Cache) -> None:
@@ -248,7 +238,7 @@ def test_cached_key(cache: Cache) -> None:
 
 @pytest.mark.parametrize("ttl", [-1, float("nan")])
 def test_cached_ttl_invalid(ttl: float) -> None:
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         cached(ttl=ttl)
 
 

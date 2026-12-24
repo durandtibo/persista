@@ -124,7 +124,7 @@ def test_find_near_duplicate_record_ids_not_positive_parameters(
     num_hashes: int, num_bands: int
 ) -> None:
     records = [Record(id="a", metadata={"x": 1})]
-    with pytest.raises(ValueError, match=r"must be positive"):
+    with pytest.raises(ValueError, match=r"must be greater than 0"):
         find_near_duplicate_record_ids(records, num_hashes=num_hashes, num_bands=num_bands)
 
 
@@ -135,7 +135,7 @@ def test_find_near_duplicate_record_ids_more_bands_than_hashes() -> None:
 
 def test_find_near_duplicate_record_ids_invalid_parameter_consumes_nothing() -> None:
     records = iter([Record(id="a")])
-    with pytest.raises(ValueError, match=r"must be positive"):
+    with pytest.raises(ValueError, match=r"must be greater than 0"):
         find_near_duplicate_record_ids(records, num_bands=0)
     assert list(records) == [Record(id="a")]
 
@@ -242,3 +242,23 @@ def test_union_band_ignores_empty_metadata() -> None:
     union_find = _UnionFind(2)
     _union_band([(-1, -1), (-1, -1)], 0, 2, union_find)
     assert [union_find.find(i) for i in range(2)] == [0, 1]
+
+
+########################################
+#     Tests for integer parameters     #
+########################################
+
+
+NOT_INTS = [True, 1.5, math.nan, "1"]
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_find_near_duplicate_record_ids_num_hashes_not_an_int(value: object) -> None:
+    with pytest.raises(TypeError, match=r"num_hashes must be an int"):
+        find_near_duplicate_record_ids([], num_hashes=value)
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_find_near_duplicate_record_ids_num_bands_not_an_int(value: object) -> None:
+    with pytest.raises(TypeError, match=r"num_bands must be an int"):
+        find_near_duplicate_record_ids([], num_bands=value)

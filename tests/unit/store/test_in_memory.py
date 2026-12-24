@@ -384,5 +384,5 @@ async def test_closed_store_with_empty_input_raises_async(
 def test_set_batches_invalid_on_conflict_with_empty_input_raises(
     store: InMemoryStore,
 ) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         store.set_batches([], on_conflict="bogus")

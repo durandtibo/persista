@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING, Any
 
 from coola.display import MultilineDisplayMixin
 from coola.utils.batching import batchify
+from coola.validation import validate_gt, validate_int
 
 from persista.record.record import Record
 from persista.store.plan import collect_items
 from persista.store.validation import (
     check_is_open,
     normalize_on_conflict,
-    validate_batch_size,
     validate_keys,
 )
 
@@ -178,6 +178,7 @@ class RecordStore(MultilineDisplayMixin):
                 ``id`` already exists.
             RuntimeError: If the store is closed, also with an empty
                 input.
+            TypeError: If ``batch_size`` is not an ``int``.
             ValueError: If ``batch_size`` or ``on_conflict`` is
                 invalid.
 
@@ -195,7 +196,8 @@ class RecordStore(MultilineDisplayMixin):
             ```
         """
         check_is_open(self._store)
-        validate_batch_size(batch_size)
+        validate_int(batch_size, name="batch_size")
+        validate_gt(batch_size, 0, name="batch_size")
         on_conflict = normalize_on_conflict(on_conflict)
         for batch in batchify(records, size=batch_size):
             self.set_many(list(batch), on_conflict=on_conflict)
@@ -209,7 +211,8 @@ class RecordStore(MultilineDisplayMixin):
     ) -> None:
         r"""Async equivalent of :meth:`set_batches`."""
         check_is_open(self._store)
-        validate_batch_size(batch_size)
+        validate_int(batch_size, name="batch_size")
+        validate_gt(batch_size, 0, name="batch_size")
         on_conflict = normalize_on_conflict(on_conflict)
         for batch in batchify(records, size=batch_size):
             await self.aset_many(list(batch), on_conflict=on_conflict)

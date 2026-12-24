@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import AsyncIterator, Generator, Iterator
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -391,7 +392,7 @@ def test_set_raise_keeps_existing(store: RecordStore) -> None:
 
 
 def test_set_invalid_on_conflict_raises(store: RecordStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         store.set(Record(id="1"), on_conflict="bogus")
 
 
@@ -442,7 +443,7 @@ async def test_aset_raise_keeps_existing() -> None:
 
 async def test_aset_invalid_on_conflict_raises() -> None:
     async with RecordStore(InMemoryStore()) as store:
-        with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+        with pytest.raises(ValueError, match=r"on_conflict must be one of"):
             await store.aset(Record(id="1"), on_conflict="bogus")
 
 
@@ -508,7 +509,7 @@ def test_set_many_normalizes_on_conflict(store: RecordStore, duplicates: list[Re
 
 @pytest.mark.parametrize("records", [[], [Record(id="1")]])
 def test_set_many_invalid_on_conflict_raises(store: RecordStore, records: list[Record]) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         store.set_many(records, on_conflict="bogus")
 
 
@@ -568,7 +569,7 @@ async def test_aset_many_normalizes_on_conflict(
 async def test_aset_many_invalid_on_conflict_raises(
     store: RecordStore, records: list[Record]
 ) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         await store.aset_many(records, on_conflict="bogus")
 
 
@@ -636,12 +637,12 @@ def test_set_batches_raise_keeps_previous_batches(filled_store: RecordStore) -> 
 
 @pytest.mark.parametrize("batch_size", [0, -1])
 def test_set_batches_invalid_batch_size_raises(store: RecordStore, batch_size: int) -> None:
-    with pytest.raises(ValueError, match=r"batch_size must be a positive integer"):
+    with pytest.raises(ValueError, match=r"batch_size must be greater than 0"):
         store.set_batches([], batch_size=batch_size)
 
 
 def test_set_batches_invalid_on_conflict_raises(store: RecordStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         store.set_batches([Record(id="1")], on_conflict="bogus")
 
 
@@ -668,7 +669,7 @@ def test_set_batches_closed_store_does_not_consume_records(records: list[Record]
 
 
 def test_set_batches_empty_invalid_on_conflict_raises(store: RecordStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         store.set_batches([], on_conflict="bogus")
 
 
@@ -723,12 +724,12 @@ async def test_aset_batches_raise_keeps_previous_batches(filled_store: RecordSto
 
 @pytest.mark.parametrize("batch_size", [0, -1])
 async def test_aset_batches_invalid_batch_size_raises(store: RecordStore, batch_size: int) -> None:
-    with pytest.raises(ValueError, match=r"batch_size must be a positive integer"):
+    with pytest.raises(ValueError, match=r"batch_size must be greater than 0"):
         await store.aset_batches([], batch_size=batch_size)
 
 
 async def test_aset_batches_invalid_on_conflict_raises(store: RecordStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         await store.aset_batches([Record(id="1")], on_conflict="bogus")
 
 
@@ -755,7 +756,7 @@ async def test_aset_batches_closed_store_does_not_consume_records(records: list[
 
 
 async def test_aset_batches_empty_invalid_on_conflict_raises(store: RecordStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         await store.aset_batches([], on_conflict="bogus")
 
 
@@ -986,3 +987,20 @@ def test_display_fields(store: RecordStore) -> None:
     kwargs = store._display_fields()
     assert set(kwargs.keys()) == {"store"}
     assert isinstance(kwargs["store"], BaseStore)
+
+
+##################################################
+#     Tests for batch_size of a record store     #
+##################################################
+
+
+NOT_INTS = [True, 1.5, math.nan, "1"]
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_record_store_set_batches_batch_size_not_an_int(value: object) -> None:
+    with (
+        RecordStore(InMemoryStore()) as store,
+        pytest.raises(TypeError, match=r"batch_size must be an int"),
+    ):
+        store.set_batches([], batch_size=value)

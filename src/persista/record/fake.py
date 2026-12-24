@@ -5,6 +5,8 @@ It is designed to be used for testing and debugging purposes.
 
 from __future__ import annotations
 
+from coola.validation import validate_ge, validate_int
+
 __all__ = ["generate_fake_records"]
 
 from typing import TYPE_CHECKING
@@ -40,6 +42,7 @@ def generate_fake_records(
             and independently generated metadata.
 
     Raises:
+        TypeError: If ``n`` is not an ``int``.
         ValueError: If ``n`` is negative.
         RuntimeError: If the optional ``faker`` dependency is not
             installed.
@@ -57,9 +60,8 @@ def generate_fake_records(
     """
     check_faker()
 
-    if n < 0:
-        msg = f"'n' must be non-negative, got {n}."
-        raise ValueError(msg)
+    validate_int(n, name="n")
+    validate_ge(n, 0, name="n")
 
     fake = faker.Faker()
     if seed is not None:

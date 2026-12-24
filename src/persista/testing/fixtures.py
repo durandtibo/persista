@@ -24,7 +24,9 @@ __all__ = [
     "rich_not_available",
 ]
 
-import pytest
+from typing import TYPE_CHECKING
+
+from coola.testing.marks import requires
 
 from persista.utils.imports import (
     is_duckdb_available,
@@ -37,58 +39,37 @@ from persista.utils.imports import (
     is_rich_available,
 )
 
-duckdb_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_duckdb_available(), reason="Requires duckdb"
-)
-duckdb_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_duckdb_available(), reason="Skip if duckdb is available"
-)
+if TYPE_CHECKING:
+    import pytest
 
-faker_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_faker_available(), reason="Requires faker"
-)
-faker_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_faker_available(), reason="Skip if faker is available"
-)
+duckdb_available: pytest.MarkDecorator
+duckdb_not_available: pytest.MarkDecorator
+duckdb_available, duckdb_not_available = requires(is_duckdb_available(), "duckdb")
 
-httpx_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_httpx_available(), reason="Requires httpx"
-)
-httpx_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_httpx_available(), reason="Skip if httpx is available"
-)
+faker_available: pytest.MarkDecorator
+faker_not_available: pytest.MarkDecorator
+faker_available, faker_not_available = requires(is_faker_available(), "faker")
 
-lmdb_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_lmdb_available(), reason="Requires lmdb"
-)
-lmdb_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_lmdb_available(), reason="Skip if lmdb is available"
-)
+httpx_available: pytest.MarkDecorator
+httpx_not_available: pytest.MarkDecorator
+httpx_available, httpx_not_available = requires(is_httpx_available(), "httpx")
 
-psycopg_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_psycopg_available(), reason="Requires psycopg"
-)
-psycopg_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_psycopg_available(), reason="Skip if psycopg is available"
-)
+lmdb_available: pytest.MarkDecorator
+lmdb_not_available: pytest.MarkDecorator
+lmdb_available, lmdb_not_available = requires(is_lmdb_available(), "lmdb")
 
-redis_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_redis_available(), reason="Requires redis"
-)
-redis_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_redis_available(), reason="Skip if redis is available"
-)
+psycopg_available: pytest.MarkDecorator
+psycopg_not_available: pytest.MarkDecorator
+psycopg_available, psycopg_not_available = requires(is_psycopg_available(), "psycopg")
 
-requests_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_requests_available(), reason="Requires requests"
-)
-requests_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_requests_available(), reason="Skip if requests is available"
-)
+redis_available: pytest.MarkDecorator
+redis_not_available: pytest.MarkDecorator
+redis_available, redis_not_available = requires(is_redis_available(), "redis")
 
-rich_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_rich_available(), reason="Requires rich"
-)
-rich_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_rich_available(), reason="Skip if rich is available"
-)
+requests_available: pytest.MarkDecorator
+requests_not_available: pytest.MarkDecorator
+requests_available, requests_not_available = requires(is_requests_available(), "requests")
+
+rich_available: pytest.MarkDecorator
+rich_not_available: pytest.MarkDecorator
+rich_available, rich_not_available = requires(is_rich_available(), "rich")

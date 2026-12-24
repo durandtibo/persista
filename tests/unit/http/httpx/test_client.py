@@ -1142,14 +1142,20 @@ async def test_async_http_client_closed_client_does_not_read_cache() -> None:
     ("kwargs", "error", "match"),
     [
         pytest.param(
-            {"max_retries": -1}, ValueError, r"max_retries must be a non-negative", id="retries"
+            {"max_retries": -1},
+            ValueError,
+            r"max_retries must be greater than or equal to 0",
+            id="retries",
         ),
         pytest.param(
             {"retry_status_codes": ["500"]}, TypeError, r"retry_status_codes", id="status"
         ),
         pytest.param({"retry_methods": "POST"}, TypeError, r"retry_methods", id="methods"),
         pytest.param(
-            {"max_delay": float("nan")}, ValueError, r"max_delay must be a finite", id="delay"
+            {"max_delay": float("nan")},
+            ValueError,
+            r"max_delay must be (greater than or equal to 0|finite)",
+            id="delay",
         ),
         pytest.param({"cacheable_methods": "GET"}, TypeError, r"cacheable_methods", id="cacheable"),
         pytest.param({"timeout": 1}, TypeError, r"unexpected keyword argument", id="timeout"),
@@ -1171,7 +1177,7 @@ def test_client_invalid_argument_creates_no_client(
     factory = Mock()
     monkeypatch.setattr(httpx, name, factory)
 
-    with pytest.raises(ValueError, match=r"max_delay must be a finite"):
+    with pytest.raises(ValueError, match=r"max_delay must be (greater than or equal to 0|finite)"):
         cls(max_delay=-1)
     factory.assert_not_called()
 
@@ -1360,7 +1366,7 @@ def test_http_client_call_invalid_max_retries_sends_nothing() -> None:
     script = Script(200)
     client = HttpClient(_client(script))
 
-    with pytest.raises(ValueError, match=r"max_retries must be a non-negative"):
+    with pytest.raises(ValueError, match=r"max_retries must be greater than or equal to 0"):
         client.get("https://example.com", max_retries=-1)
     assert script.requests == []
 

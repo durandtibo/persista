@@ -143,7 +143,7 @@ to `None`. The same rule applies to `default_ttl` and to every `ttl` argument:
 ...     cache.set("greeting", "salut", ttl=-1)
 Traceback (most recent call last):
 ...
-ValueError: ttl must be None, 0 or positive, got -1
+ValueError: ttl must be greater than or equal to 0, got -1
 
 ```
 

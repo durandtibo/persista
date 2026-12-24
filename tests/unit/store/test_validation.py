@@ -12,7 +12,6 @@ from persista.store.validation import (
     check_is_open,
     is_valid_field_name,
     normalize_on_conflict,
-    validate_batch_size,
     validate_field_name,
     validate_key,
     validate_keys,
@@ -55,12 +54,12 @@ def test_normalize_on_conflict_strips_whitespace_and_lowercases() -> None:
 
 
 def test_normalize_on_conflict_invalid() -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value: 'bogus'"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of .*, got 'bogus'"):
         normalize_on_conflict("bogus")
 
 
 def test_normalize_on_conflict_empty_string() -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value: ''"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of .*, got ''"):
         normalize_on_conflict("")
 
 
@@ -75,54 +74,27 @@ def test_validate_on_conflict_valid(on_conflict: str) -> None:
 
 
 def test_validate_on_conflict_invalid() -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value: 'bogus'"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of .*, got 'bogus'"):
         validate_on_conflict("bogus")
 
 
 def test_validate_on_conflict_case_sensitive() -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value: 'RAISE'"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of .*, got 'RAISE'"):
         validate_on_conflict("RAISE")
 
 
 def test_validate_on_conflict_does_not_strip_whitespace() -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value: ' skip '"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of .*, got ' skip '"):
         validate_on_conflict(" skip ")
 
 
 def test_validate_on_conflict_error_message_lists_valid_values() -> None:
-    with pytest.raises(ValueError, match=r"Valid values are: \['merge', 'overwrite'"):
+    with pytest.raises(ValueError, match=r"must be one of \['merge', 'overwrite'"):
         validate_on_conflict("bogus")
 
 
 def test_on_conflict_values() -> None:
     assert ON_CONFLICT_VALUES == ["merge", "overwrite", "raise", "skip"]
-
-
-###############################
-#     validate_batch_size     #
-###############################
-
-
-@pytest.mark.parametrize("batch_size", [1, 2, 32, 1000])
-def test_validate_batch_size_valid(batch_size: int) -> None:
-    validate_batch_size(batch_size)
-
-
-def test_validate_batch_size_zero() -> None:
-    with pytest.raises(ValueError, match=r"batch_size must be a positive integer, got 0"):
-        validate_batch_size(0)
-
-
-@pytest.mark.parametrize("batch_size", [-1, -10])
-def test_validate_batch_size_negative(batch_size: int) -> None:
-    with pytest.raises(
-        ValueError, match=rf"batch_size must be a positive integer, got {batch_size}"
-    ):
-        validate_batch_size(batch_size)
-
-
-def test_validate_batch_size_returns_none() -> None:
-    assert validate_batch_size(1) is None
 
 
 ################################

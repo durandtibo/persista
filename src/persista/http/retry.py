@@ -24,7 +24,8 @@ import time
 from collections.abc import Iterable
 from datetime import UTC
 from email.utils import parsedate_to_datetime
-from numbers import Real
+
+from coola.validation import validate_ge, validate_gt, validate_in, validate_int, validate_number
 
 DEFAULT_RETRY_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
 """The HTTP status codes that are retried by default."""
@@ -34,6 +35,9 @@ IDEMPOTENT_METHODS: frozenset[str] = frozenset({"DELETE", "GET", "HEAD", "OPTION
 
 DEFAULT_MAX_DELAY: float = 60.0
 """The default maximum delay between two attempts, in seconds."""
+
+# The values that an HTTP status code can have.
+_STATUS_CODES = range(100, 600)
 
 # The largest exponent of 2 that is a finite float.
 _MAX_EXPONENT = 1023
@@ -219,11 +223,11 @@ class RetryPolicy:
             ``max_delay``. In seconds, never negative.
 
         Raises:
+            TypeError: If ``attempt`` is not an ``int``.
             ValueError: If ``attempt`` is lower than 1.
         """
-        if attempt < 1:
-            msg = f"attempt must be a positive integer, got {attempt}"
-            raise ValueError(msg)
+        validate_int(attempt, name="attempt")
+        validate_gt(attempt, 0, name="attempt")
         delay = parse_retry_after(retry_after)
         if delay is None:
             delay = 2.0 ** min(attempt - 1, _MAX_EXPONENT)
@@ -247,12 +251,8 @@ def validate_max_retries(max_retries: int) -> None:
 
         ```
     """
-    if isinstance(max_retries, bool) or not isinstance(max_retries, int):
-        msg = f"max_retries must be an int, got {type(max_retries).__name__}"
-        raise TypeError(msg)
-    if max_retries < 0:
-        msg = f"max_retries must be a non-negative integer, got {max_retries}"
-        raise ValueError(msg)
+    validate_int(max_retries, name="max_retries")
+    validate_ge(max_retries, 0, name="max_retries")
 
 
 def validate_max_delay(max_delay: float) -> None:
@@ -272,11 +272,10 @@ def validate_max_delay(max_delay: float) -> None:
 
         ```
     """
-    if isinstance(max_delay, bool) or not isinstance(max_delay, Real):
-        msg = f"max_delay must be a number, got {type(max_delay).__name__}"
-        raise TypeError(msg)
-    if not math.isfinite(max_delay) or max_delay < 0:
-        msg = f"max_delay must be a finite non-negative number, got {max_delay}"
+    validate_number(max_delay, name="max_delay")
+    validate_ge(max_delay, 0, name="max_delay")
+    if math.isinf(max_delay):
+        msg = f"max_delay must be finite, got {max_delay}"
         raise ValueError(msg)
 
 
@@ -306,12 +305,8 @@ def normalize_status_codes(status_codes: Iterable[int]) -> frozenset[int]:
         raise TypeError(msg)
     codes = list(status_codes)
     for code in codes:
-        if isinstance(code, bool) or not isinstance(code, int):
-            msg = f"retry_status_codes must be a collection of int, got the item {code!r}"
-            raise TypeError(msg)
-        if not 100 <= code <= 599:
-            msg = f"An HTTP status code must be between 100 and 599, got {code}"
-            raise ValueError(msg)
+        validate_int(code, name="retry_status_codes item")
+        validate_in(code, _STATUS_CODES, name="retry_status_codes item")
     return frozenset(codes)
 
 

@@ -50,7 +50,7 @@ def test_compute_value_frequency_top_k_zero() -> None:
 
 
 def test_compute_value_frequency_negative_top_k() -> None:
-    with pytest.raises(ValueError, match=r"'top_k' must be non-negative, got -1"):
+    with pytest.raises(ValueError, match=r"top_k must be greater than or equal to 0, got -1"):
         compute_value_frequency(records_of("en"), top_k=-1)
 
 
@@ -113,3 +113,17 @@ def test_compute_value_frequency_does_not_modify_input() -> None:
     assert repr(records) == (
         "[Record(id='0', metadata={'x': [1.0]}), Record(id='1', metadata={'x': [1]})]"
     )
+
+
+###########################
+#     Tests for top_k     #
+###########################
+
+
+NOT_INTS = [True, 1.5, math.nan, "1"]
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_compute_value_frequency_top_k_not_an_int(value: object) -> None:
+    with pytest.raises(TypeError, match=r"top_k must be an int"):
+        compute_value_frequency([], top_k=value)

@@ -2,6 +2,8 @@ r"""Per-key value frequency and cardinality."""
 
 from __future__ import annotations
 
+from coola.validation import validate_ge, validate_int
+
 __all__ = ["compute_value_frequency"]
 
 from collections import Counter
@@ -57,7 +59,7 @@ def compute_value_frequency(
             - ``distinct_count``: The number of distinct values of the key.
 
     Raises:
-        TypeError: If a metadata value contains an object that cannot be
+        TypeError: If ``top_k`` is not an ``int``, or if a metadata value contains an object that cannot be
             compared (see :mod:`persista.record.equality`).
         ValueError: If ``top_k`` is negative, or if a metadata value
             contains ``NaN`` or itself.
@@ -76,9 +78,8 @@ def compute_value_frequency(
 
         ```
     """
-    if top_k < 0:
-        msg = f"'top_k' must be non-negative, got {top_k}"
-        raise ValueError(msg)
+    validate_int(top_k, name="top_k")
+    validate_ge(top_k, 0, name="top_k")
     counters: dict[str, Counter[bytes]] = {}
     # For each key, the first value of each encoding.
     values: dict[str, dict[bytes, Any]] = {}
