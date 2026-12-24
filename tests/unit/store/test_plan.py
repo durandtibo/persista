@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from persista.store.codec import JsonCodec, PickleCodec
+from persista.store.codec import DecodeError, JsonCodec, PickleCodec
 from persista.store.plan import build_plan, collect_items
 
 ITEMS = {"a": '{"y": 2}', "b": '{"y": 3}'}
@@ -133,3 +133,9 @@ def test_collect_items_does_not_modify_the_values() -> None:
     first = {"x": 1}
     collect_items([("a", first), ("a", {"y": 2})], "merge")
     assert first == {"x": 1}
+
+
+def test_build_plan_merge_unreadable_existing_raises() -> None:
+    plan = build_plan({"a": "{}", "b": "{}", "c": "{}"}, "merge", JsonCodec())
+    with pytest.raises(DecodeError, match=r"key\(s\): \['a', 'b'\]"):
+        plan({"a": "[1]", "b": "{"})

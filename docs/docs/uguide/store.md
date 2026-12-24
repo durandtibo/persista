@@ -49,6 +49,7 @@ What every store guarantees, and where each guarantee stops. The
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Key domain           | A key is a `str`, compared exactly (case-sensitive). A backend that accepts fewer keys raises `ValueError` before it writes; its limit applies to it only.                                                                    | See [key limits](#key-limits).                                                                                                                                                                                                                            |
 | Value domain         | A value is a `dict` that the codec of the store can encode (`JsonCodec` by default, `PickleCodec` on request).                                                                                                                | `PostgresStore` with a `JsonCodec` rejects a NUL character in a string. The libraries limit the size of a value.                                                                                                                                          |
+| Unreadable is named  | A payload that cannot be turned into a value raises `DecodeError`, which gives its keys, on every backend.                                                                                                                    | A SQL store does not read a row that the query of a `filter` excludes, so it raises no error for it.                                                                                                                                                      |
 | Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`, the same on every backend that uses the same codec. A value that would lose data raises.                                                                              | `JsonCodec` reads a tuple back as a list, and a subclass of a built-in type as that type.                                                                                                                                                                 |
 | Isolation            | Mutating a value that was passed to a store or returned by it never changes the stored value.                                                                                                                                 | None.                                                                                                                                                                                                                                                     |
 | Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                                          | `FileStore`: the lock is [advisory](#file-store). SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                                                    |
@@ -181,7 +182,9 @@ object with four members, and it works with every store:
 
 - `name`: lower-case letters, digits, `+`, `-` and `.`, such as `"json+gzip"`;
 - `binary`: `True` if `encode` returns `bytes`, `False` if it returns `str`;
-- `encode(value)` and `decode(payload)`. A codec that is not binary receives a `str`.
+- `encode(value)` and `decode(payload)`. A codec that is not binary receives a `str`. `decode`
+  returns a `dict`, and raises for any other payload, for example with
+  `persista.store.codec.validate_is_dict`.
 
 ```pycon
 >>> import gzip
@@ -380,6 +383,7 @@ arguments before doing anything, also when there is nothing to do (for example `
 | a single `str` where a list of keys is expected                    | `TypeError`       |
 | an invalid `on_conflict` or `batch_size`                           | `ValueError`      |
 | a key that the backend cannot keep (see [key limits](#key-limits)) | `ValueError`      |
+| a stored payload that cannot be decoded                            | `DecodeError`     |
 
 ```pycon
 >>> from persista.store import InMemoryStore
@@ -388,6 +392,29 @@ arguments before doing anything, also when there is nothing to do (for example `
 Traceback (most recent call last):
     ...
 RuntimeError: InMemoryStore is not open; call open()/aopen() or use it as a context manager.
+
+```
+
+### Unreadable Values
+
+A payload that the codec cannot turn into a value raises `DecodeError`, a `ValueError`: for example
+a payload that another program wrote, or a `pickle` payload of a class that was removed. `get`,
+`get_many`, `filter`, the iterations and a write with `on_conflict="merge"` raise it, chained to the
+error of the codec. Its `keys` are every unreadable key of the batch that was being decoded, so that
+you can delete or overwrite them. Errors of a backend are not rewritten.
+
+```pycon
+>>> from persista.store import DecodeError, SQLiteStore
+>>> with SQLiteStore(":memory:") as store:
+...     store.set_many({"1": {"name": "Alice"}, "2": {"name": "Bob"}})
+...     _ = store.connection.execute("UPDATE store SET value = '[1]' WHERE key = '2'")
+...     try:
+...         store.get_many(["1", "2"])
+...     except DecodeError as error:
+...         store.delete_many(error.keys)
+...     store.get_many(["1", "2"])
+...
+[{'name': 'Alice'}, None]
 
 ```
 

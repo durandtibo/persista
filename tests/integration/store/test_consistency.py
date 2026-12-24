@@ -18,9 +18,10 @@ The contract of the stores that implement the primitives of
 from __future__ import annotations
 
 import copy
+import pickle
 import tempfile
 import uuid
-from collections.abc import AsyncIterator, Generator, Iterator
+from collections.abc import AsyncIterator, Callable, Generator, Iterator
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -31,6 +32,7 @@ from persista.record.analysis import diff_records
 from persista.record.store import RecordStore
 from persista.store import (
     BaseStore,
+    DecodeError,
     DuckDBStore,
     FileStore,
     InMemoryStore,
@@ -40,6 +42,7 @@ from persista.store import (
     RedisStore,
     SQLiteStore,
 )
+from persista.store.file import _encode_file_name
 from persista.testing.fixtures import duckdb_available, lmdb_available
 from tests.integration.store.codec_helpers import GzipJsonCodec, TextJsonCodec
 from tests.integration.store.postgres_helpers import drop_tables, get_postgres_conninfo
@@ -1300,3 +1303,66 @@ def test_round_trip_keeps_the_numbers_and_the_order_of_the_keys(store: BaseStore
     value = {"zebra": -0.0, "a": 1e22, "middle": {"y": 1.0, "b": 1}}
     store.set("1", value)
     assert repr(store.get("1")) == repr(value)
+
+
+########################################
+#     Tests for unreadable entries     #
+########################################
+
+
+def write_raw_payload(store: BaseStore, key: str, payload: str | bytes) -> None:
+    r"""Replace the payload of an existing key with the client of the
+    backend, as another program would."""
+    if isinstance(store, RedisStore):
+        store.client.set(store._value_prefix + key.encode(), payload)
+    elif isinstance(store, LmdbStore):
+        data = payload.encode() if isinstance(payload, str) else payload
+        with store._env.begin(write=True) as txn:
+            txn.put(key.encode(), data)
+    elif isinstance(store, FileStore):
+        data = payload.encode() if isinstance(payload, str) else payload
+        (store._path / _encode_file_name(key, store._extension)).write_bytes(data)
+    else:
+        mark = "%s" if isinstance(store, PostgresStore) else "?"
+        store.connection.execute(
+            f'UPDATE "{store._table}" SET value = {mark} WHERE key = {mark}',  # noqa: S608
+            (payload, key),
+        )
+
+
+@pytest.fixture(
+    params=[param for param in _store_factories() if not param.id.endswith("in_memory")],
+)
+def corrupt_store(request: pytest.FixtureRequest) -> Generator[BaseStore, None, None]:
+    r"""Yield a persistent store whose key ``"2"`` holds a list, written by
+    another program."""
+    with request.param() as s:
+        s.set_many({"1": {"a": 1}, "2": {"a": 2}})
+        if s._codec.name == "pickle":
+            payload = pickle.dumps([1])
+        else:
+            payload = b"[1]" if s._codec.binary else "[1]"
+        write_raw_payload(s, "2", payload)
+        yield s
+        s.clear()
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(lambda s: s.get("2"), id="get"),
+        pytest.param(lambda s: s.get_many(["1", "2"]), id="get_many"),
+        pytest.param(lambda s: s.filter(), id="filter"),
+        pytest.param(lambda s: list(s.iter_batches()), id="iter_batches"),
+        pytest.param(lambda s: s.set("2", {}, on_conflict="merge"), id="merge"),
+    ],
+)
+def test_unreadable_payload_raises_decode_error(
+    corrupt_store: BaseStore, operation: Callable[[BaseStore], Any]
+) -> None:
+    with pytest.raises(DecodeError, match=r"key\(s\): \['2'\]"):
+        operation(corrupt_store)
+
+
+def test_unreadable_payload_keeps_other_keys_readable(corrupt_store: BaseStore) -> None:
+    assert corrupt_store.get("1") == {"a": 1}

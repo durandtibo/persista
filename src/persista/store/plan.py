@@ -7,7 +7,7 @@ __all__ = ["build_plan", "collect_items"]
 
 from typing import TYPE_CHECKING, Any
 
-from persista.store.codec import payload_decoder, validate_is_dict
+from persista.store.codec import decode_items, payload_decoder, validate_is_dict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -35,7 +35,9 @@ def build_plan(items: dict[str, Payload], on_conflict: OnConflict, codec: Codec)
     Returns:
         A function that takes the payloads of the existing keys and
         returns the payloads to write. It raises ``KeyError`` if
-        ``on_conflict`` is ``"raise"`` and a key of ``items`` exists.
+        ``on_conflict`` is ``"raise"`` and a key of ``items`` exists, and
+        :class:`~persista.store.DecodeError` if ``on_conflict`` is
+        ``"merge"`` and a payload cannot be decoded.
 
     Example:
         ```pycon
@@ -61,6 +63,8 @@ def build_plan(items: dict[str, Payload], on_conflict: OnConflict, codec: Codec)
         Raises:
             KeyError: If ``on_conflict`` is ``"raise"`` and a key of
                 ``items`` exists.
+            DecodeError: If ``on_conflict`` is ``"merge"`` and a payload
+                cannot be decoded.
         """
         conflicts = items.keys() & existing.keys()
         if not conflicts or on_conflict == "overwrite":
@@ -71,12 +75,11 @@ def build_plan(items: dict[str, Payload], on_conflict: OnConflict, codec: Codec)
         if on_conflict == "skip":
             return {key: payload for key, payload in items.items() if key not in conflicts}
         decode = payload_decoder(codec)
+        keys = [key for key in items if key in conflicts]
+        old = decode_items(decode, {key: existing[key] for key in keys})
+        new = decode_items(decode, {key: items[key] for key in keys})
         return {
-            key: (
-                codec.encode({**decode(existing[key]), **decode(payload)})
-                if key in conflicts
-                else payload
-            )
+            key: codec.encode({**old[key], **new[key]}) if key in conflicts else payload
             for key, payload in items.items()
         }
 

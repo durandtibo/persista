@@ -5,10 +5,18 @@ import contextvars
 import math
 import threading
 from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
 
 import pytest
 
-from persista.store import BaseStore, InMemoryStore, JsonCodec, NullStore, PickleCodec
+from persista.store import (
+    BaseStore,
+    DecodeError,
+    InMemoryStore,
+    JsonCodec,
+    NullStore,
+    PickleCodec,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -1624,3 +1632,100 @@ def test_batch_size_is_keyword_only(method: str) -> None:
 def test_set_batches_batch_size_is_keyword_only(method: str) -> None:
     with pytest.raises(TypeError, match=r"positional argument"):
         getattr(DictStore(), method)([], 2)
+
+
+#########################################
+#     Tests for unreadable payloads     #
+#########################################
+
+
+@pytest.fixture
+def broken_store() -> Iterator[DictStore]:
+    store = open_store()
+    store.data.update({"1": '{"a": 1}', "2": "[1]", "3": "{"})
+    yield store
+    store.close()
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(lambda s: s.get("2"), id="get"),
+        pytest.param(lambda s: s.get_many(["1", "2", "2"]), id="get_many"),
+        pytest.param(lambda s: s.set("2", {}, on_conflict="merge"), id="merge"),
+    ],
+)
+def test_base_store_unreadable_payload_raises(
+    broken_store: DictStore, operation: Callable[[BaseStore], Any]
+) -> None:
+    with pytest.raises(DecodeError, match=r"key\(s\): \['2'\]") as info:
+        operation(broken_store)
+    assert type(info.value.__cause__) is TypeError
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(lambda s: s.get_many(["1", "2", "missing", "3"]), id="get_many"),
+        pytest.param(lambda s: s.filter(), id="filter"),
+        pytest.param(lambda s: s.filter(a=1), id="filter_field"),
+        pytest.param(lambda s: list(s.values()), id="values"),
+        pytest.param(lambda s: list(s.iter_batches()), id="iter_batches"),
+        pytest.param(
+            lambda s: s.set_many({"2": {}, "3": {}}, on_conflict="merge"), id="merge_many"
+        ),
+    ],
+)
+def test_base_store_unreadable_payloads_raise_with_every_key(
+    broken_store: DictStore, operation: Callable[[BaseStore], Any]
+) -> None:
+    with pytest.raises(DecodeError, match=r"key\(s\): \['2', '3'\]"):
+        operation(broken_store)
+
+
+async def _consume(iterator: Any) -> list[Any]:
+    return [item async for item in iterator]
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(lambda s: s.aget("2"), id="aget"),
+        pytest.param(lambda s: s.aget_many(["2"]), id="aget_many"),
+        pytest.param(lambda s: s.aset("2", {}, on_conflict="merge"), id="amerge"),
+        pytest.param(lambda s: s.afilter(), id="afilter"),
+        pytest.param(lambda s: _consume(s.avalues()), id="avalues"),
+        pytest.param(lambda s: _consume(s.aiter_batches()), id="aiter_batches"),
+    ],
+)
+async def test_base_store_unreadable_payload_raises_async(
+    broken_store: DictStore, operation: Callable[[BaseStore], Any]
+) -> None:
+    with pytest.raises(DecodeError, match=r"'2'"):
+        await operation(broken_store)
+
+
+def test_base_store_unreadable_merge_writes_nothing(broken_store: DictStore) -> None:
+    with pytest.raises(DecodeError, match=r"'2'"):
+        broken_store.set_many({"new": {}, "2": {}}, on_conflict="merge")
+    assert broken_store.data == {"1": '{"a": 1}', "2": "[1]", "3": "{"}
+
+
+def test_base_store_readable_key_next_to_unreadable_one(broken_store: DictStore) -> None:
+    assert broken_store.get("1") == {"a": 1}
+
+
+def test_base_store__decode_many_unreadable(store: DictStore) -> None:
+    with pytest.raises(DecodeError, match=r"key\(s\): \['2'\]"):
+        store._decode_many(["1", "2"], {"2": "[1]"})
+
+
+def test_base_store__decode_many_failure_that_does_not_repeat(store: DictStore) -> None:
+    store._decode = Mock(side_effect=[RuntimeError("once"), {}])
+    with pytest.raises(RuntimeError, match=r"once"):
+        store._decode_many(["1"], {"1": "{}"})
+
+
+def test_base_store__matching_items_unreadable(store: DictStore) -> None:
+    with pytest.raises(DecodeError, match=r"key\(s\): \['1'\]"):
+        store._matching_items({"1": "[1]"}, {"a": 1})

@@ -5,16 +5,20 @@ import json
 import pickle
 from collections import OrderedDict, defaultdict
 from typing import Any, NamedTuple
+from unittest.mock import Mock
 
 import pytest
 
 from persista.store.codec import (
     Codec,
+    DecodeError,
     JsonCodec,
     PickleCodec,
+    _decode_one,
     _decode_text,
     _validate_json_keys,
     _validate_no_surrogate,
+    decode_items,
     payload_decoder,
     validate_codec,
     validate_is_dict,
@@ -516,3 +520,93 @@ def test_pickle_codec_decode_str_raises() -> None:
 
 def test_pickle_codec_display_fields() -> None:
     assert PickleCodec()._display_fields() == {}
+
+
+#################################
+#     Tests for DecodeError     #
+#################################
+
+
+def test_decode_error_is_a_value_error() -> None:
+    assert issubclass(DecodeError, ValueError)
+
+
+def test_decode_error_keys() -> None:
+    assert DecodeError(["1", "2"]).keys == ["1", "2"]
+
+
+def test_decode_error_message() -> None:
+    assert str(DecodeError(["1"])) == "Cannot decode the value of the key(s): ['1']"
+
+
+def test_decode_error_pickle_round_trip() -> None:
+    error = pickle.loads(pickle.dumps(DecodeError(["1"])))  # noqa: S301
+    assert (error.keys, str(error)) == (["1"], "Cannot decode the value of the key(s): ['1']")
+
+
+##################################
+#     Tests for decode_items     #
+##################################
+
+
+def test_decode_items() -> None:
+    result = decode_items(JsonCodec().decode, {"2": '{"a": 2}', "1": "{}"})
+    assert list(result.items()) == [("2", {"a": 2}), ("1", {})]
+
+
+def test_decode_items_empty() -> None:
+    assert decode_items(JsonCodec().decode, {}) == {}
+
+
+def test_decode_items_names_every_unreadable_key() -> None:
+    with pytest.raises(DecodeError, match=r"key\(s\): \['2', '4'\]"):
+        decode_items(JsonCodec().decode, {"1": "{}", "2": "[1]", "3": "{}", "4": "{"})
+
+
+def test_decode_items_chains_the_first_error() -> None:
+    with pytest.raises(DecodeError, match=r"Cannot decode") as info:
+        decode_items(JsonCodec().decode, {"1": "[1]", "2": "{"})
+    assert type(info.value.__cause__) is TypeError
+
+
+def test_decode_items_failure_that_does_not_repeat() -> None:
+    decode = Mock(side_effect=[RuntimeError("once"), {"a": 1}])
+    assert decode_items(decode, {"1": "x"}) == {"1": {"a": 1}}
+
+
+def test_decode_items_does_not_catch_base_exception() -> None:
+    decode = Mock(side_effect=KeyboardInterrupt("interrupted"))
+    with pytest.raises(KeyboardInterrupt, match=r"interrupted"):
+        decode_items(decode, {"1": "x"})
+
+
+#################################
+#     Tests for _decode_one     #
+#################################
+
+
+def test__decode_one() -> None:
+    assert _decode_one(JsonCodec().decode, "1", "{}") == {}
+
+
+def test__decode_one_unreadable() -> None:
+    with pytest.raises(DecodeError, match=r"key\(s\): \['1'\]") as info:
+        _decode_one(JsonCodec().decode, "1", "[1]")
+    assert type(info.value.__cause__) is TypeError
+
+
+########################################
+#     Tests for decoding non-dicts     #
+########################################
+
+
+@pytest.mark.parametrize("payload", ["[1]", b"[1]", "1", '"a"', "null"])
+def test_json_codec_decode_non_dict_raises(payload: str | bytes) -> None:
+    with pytest.raises(TypeError, match=r"A value must be a dict"):
+        JsonCodec().decode(payload)
+
+
+@pytest.mark.parametrize("value", [[1], 1, "a", None])
+def test_pickle_codec_decode_non_dict_raises(value: object) -> None:
+    with pytest.raises(TypeError, match=r"A value must be a dict"):
+        PickleCodec().decode(pickle.dumps(value))

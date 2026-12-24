@@ -5,6 +5,7 @@ from __future__ import annotations
 __all__ = [
     "BaseStore",
     "Codec",
+    "DecodeError",
     "DuckDBStore",
     "FileStore",
     "InMemoryStore",
@@ -23,7 +24,7 @@ from typing import TYPE_CHECKING
 from coola.utils.imports import lazy_exports
 
 from persista.store.base import BaseStore
-from persista.store.codec import Codec, JsonCodec, PickleCodec
+from persista.store.codec import Codec, DecodeError, JsonCodec, PickleCodec
 from persista.store.file import FileStore
 from persista.store.in_memory import InMemoryStore
 from persista.store.null import NullStore

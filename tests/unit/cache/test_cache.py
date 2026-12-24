@@ -4,7 +4,6 @@ import asyncio
 import inspect
 import math
 from decimal import Decimal
-from pickle import UnpicklingError
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -13,7 +12,7 @@ import pytest
 from persista.cache.cache import MISSING, Cache
 from persista.cache.memoize import build_key_function
 from persista.cache.ttl import DEFAULT
-from persista.store.codec import PickleCodec
+from persista.store.codec import DecodeError, PickleCodec
 from persista.store.in_memory import InMemoryStore
 from persista.store.null import NullStore
 from persista.store.sqlite import SQLiteStore
@@ -1199,12 +1198,12 @@ async def test_apurge_reads_256_entries_at_a_time(
 
 
 def test_purge_entry_that_cannot_be_decoded(bad_cache: Cache) -> None:
-    with pytest.raises(UnpicklingError, match=r"invalid load key"):
+    with pytest.raises(DecodeError, match=r"Cannot decode"):
         bad_cache.purge()
 
 
 async def test_apurge_entry_that_cannot_be_decoded(bad_cache: Cache) -> None:
-    with pytest.raises(UnpicklingError, match=r"invalid load key"):
+    with pytest.raises(DecodeError, match=r"Cannot decode"):
         await bad_cache.apurge()
 
 
@@ -1413,7 +1412,7 @@ def test_auto_purge_failure_logs_one_warning(
     monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
     bad_cache.set("a", 1)
     assert [(record.levelname, record.exc_info[0]) for record in caplog.records] == [
-        ("WARNING", UnpicklingError)
+        ("WARNING", DecodeError)
     ]
 
 
@@ -1423,7 +1422,7 @@ async def test_auto_purge_failure_logs_one_async_warning(
     monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
     await bad_cache.aset("a", 1)
     assert [(record.levelname, record.exc_info[0]) for record in caplog.records] == [
-        ("WARNING", UnpicklingError)
+        ("WARNING", DecodeError)
     ]
 
 

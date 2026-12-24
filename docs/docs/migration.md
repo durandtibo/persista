@@ -183,6 +183,11 @@ The `check_<library>` functions of `persista.utils.imports` keep their names.
   not a `dict` raises `TypeError`. `NaN`, infinity, a lone surrogate and a value that contains
   itself raise `ValueError`. A write checks every value before it writes anything.
 - A store never returns or keeps your object: mutating it does not change the stored value.
+- A read, an iteration or a `merge` of a payload that cannot be turned into a value raises
+  `DecodeError`, a `ValueError` with the unreadable `keys`, instead of the error of the codec, which
+  is its `__cause__`. Catch `DecodeError` where you caught the error of `pickle` or `json`.
+- `JsonCodec.decode` and `PickleCodec.decode` refuse a payload that is not a `dict`, such as `[1]`
+  written by another program, which was returned as a value before. A custom codec must do the same.
 
 - A codec needs a `binary` attribute (`True` if `encode` returns `bytes`) in addition to `name`,
   `encode` and `decode`, and a `name` of lower-case letters, digits, `+`, `-` and `.`. A store

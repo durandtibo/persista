@@ -18,7 +18,13 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 from coola.utils.batching import batchify
 from coola.validation import validate_gt, validate_int
 
-from persista.store.codec import JsonCodec, payload_decoder, validate_codec
+from persista.store.codec import (
+    DecodeError,
+    JsonCodec,
+    decode_items,
+    payload_decoder,
+    validate_codec,
+)
 from persista.store.plan import build_plan, collect_items
 from persista.store.predicate import matches_filter
 from persista.store.validation import (
@@ -77,6 +83,13 @@ class BaseStore(ABC):
       each payload back into a value;
     - returns early on an empty input;
     - resolves the write conflicts.
+
+    A payload that the codec cannot turn into a value, for example one
+    that another program wrote, raises
+    :class:`~persista.store.DecodeError` from every operation that
+    decodes it: the reads, the iterations and a write with
+    ``on_conflict="merge"``. Its ``keys`` are the unreadable keys of the
+    batch that was being decoded.
 
     :meth:`filter` matches on the equality of the top-level fields of the
     decoded values, with the types of JSON, in the same way for every
@@ -207,6 +220,7 @@ class BaseStore(ABC):
             key is not found.
 
         Raises:
+            DecodeError: If the stored payload cannot be decoded.
             RuntimeError: If the store is closed.
             TypeError: If ``key`` is not a ``str``.
         """
@@ -216,7 +230,12 @@ class BaseStore(ABC):
             validate_is_open(self)
             key = validate_key(key)
             payload = self._get_many([key]).get(key)
-        return None if payload is None else self._decode(payload)
+        if payload is None:
+            return None
+        try:
+            return self._decode(payload)
+        except Exception as error:
+            raise DecodeError([key]) from error
 
     async def aget(self, key: str) -> dict[str, Any] | None:
         """Async equivalent of :meth:`get`."""
@@ -236,6 +255,7 @@ class BaseStore(ABC):
             ``None`` for keys that are not found.
 
         Raises:
+            DecodeError: If a stored payload cannot be decoded.
             RuntimeError: If the store is closed.
             TypeError: If a key is not a ``str``.
         """
@@ -274,6 +294,8 @@ class BaseStore(ABC):
                   precedence on overlapping keys.
 
         Raises:
+            DecodeError: If ``on_conflict`` is ``"merge"`` and the existing
+                payload cannot be decoded. Nothing is written.
             KeyError: If ``on_conflict`` is ``"raise"`` and ``key``
                 already exists.
             PermissionError: If the store is read-only.
@@ -311,6 +333,8 @@ class BaseStore(ABC):
                 the meaning of each option.
 
         Raises:
+            DecodeError: If ``on_conflict`` is ``"merge"`` and an existing
+                payload cannot be decoded. Nothing is written.
             KeyError: If ``on_conflict`` is ``"raise"`` and any key
                 in ``items`` already exists. Nothing is written.
             PermissionError: If the store is read-only.
@@ -373,6 +397,8 @@ class BaseStore(ABC):
                 offending batch is written, not upfront.
 
         Raises:
+            DecodeError: If ``on_conflict`` is ``"merge"`` and an existing
+                payload cannot be decoded. The batch is not written.
             KeyError: If ``on_conflict`` is ``"raise"`` and any key
                 already exists or appears twice.
             PermissionError: If the store is read-only.
@@ -436,6 +462,8 @@ class BaseStore(ABC):
             order.
 
         Raises:
+            DecodeError: If a payload that is read cannot be decoded. A
+                payload that the query of a backend excludes is not read.
             RuntimeError: If the store is closed.
 
         Example:
@@ -620,6 +648,7 @@ class BaseStore(ABC):
             :meth:`iter_batches`.
 
         Raises:
+            DecodeError: If a stored payload cannot be decoded.
             RuntimeError: If the store is closed.
             TypeError: If ``batch_size`` is not an ``int``.
             ValueError: If ``batch_size`` is invalid.
@@ -657,6 +686,7 @@ class BaseStore(ABC):
             ``batch_size`` entries.
 
         Raises:
+            DecodeError: If a stored payload cannot be decoded.
             RuntimeError: If the store is closed.
             TypeError: If ``batch_size`` is not an ``int``.
             ValueError: If ``batch_size`` is invalid.
@@ -665,7 +695,7 @@ class BaseStore(ABC):
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
         for batch in self._batches(self._iter_batches, batch_size):
-            yield {key: self._decode(payload) for key, payload in batch.items()}
+            yield decode_items(self._decode, batch)
 
     async def aiter_batches(
         self, *, batch_size: int = 32
@@ -676,7 +706,7 @@ class BaseStore(ABC):
         validate_gt(batch_size, 0, name="batch_size")
         async with contextlib.aclosing(self._abatches(self._iter_batches, batch_size)) as batches:
             async for batch in batches:
-                yield {key: self._decode(payload) for key, payload in batch.items()}
+                yield decode_items(self._decode, batch)
 
     def count(self) -> int:
         """Return the total number of key-value pairs in the store.
@@ -1181,9 +1211,19 @@ class BaseStore(ABC):
         Returns:
             One new value per key (also for a repeated key), or ``None``
             for a missing key.
+
+        Raises:
+            DecodeError: If a payload cannot be decoded.
         """
         decode = self._decode
-        return [None if (payload := payloads.get(key)) is None else decode(payload) for key in keys]
+        try:
+            return [
+                None if (payload := payloads.get(key)) is None else decode(payload) for key in keys
+            ]
+        except Exception:
+            # Raises DecodeError with every unreadable key.
+            decode_items(decode, {key: payloads[key] for key in keys if key in payloads})
+            raise
 
     def _matching_items(
         self, batch: Mapping[str, Payload], fields: Mapping[str, Any]
@@ -1198,12 +1238,11 @@ class BaseStore(ABC):
             The decoded values that match the filter (see
             :func:`~persista.store.predicate.matches_filter`), keyed by
             their keys, in the order of the batch.
+
+        Raises:
+            DecodeError: If a payload cannot be decoded.
         """
-        decode = self._decode
+        values = decode_items(self._decode, batch)
         if not fields:
-            return {key: decode(payload) for key, payload in batch.items()}
-        return {
-            key: value
-            for key, payload in batch.items()
-            if matches_filter(value := decode(payload), fields)
-        }
+            return values
+        return {key: value for key, value in values.items() if matches_filter(value, fields)}
