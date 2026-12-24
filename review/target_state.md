@@ -34,16 +34,16 @@ _stronger_ differs from the current guides.
 
 ### 1.1 The package
 
-| Property                                  | Statement                                                                                                                          | Enforced by                       |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| One contract                              | Changing the backend of a store, cache or record store does not change the calling code. Backend limits raise.                     | `BaseStore`, contract tests       |
-| Sync and async parity                     | Every operation that touches a backend has an `a`-prefixed twin with the same arguments, results and errors.                       | `BaseStore`, contract tests       |
-| No silent wrong result (_stronger_)       | An input or option that cannot be honoured raises. It is never ignored, dropped or confused with another.                          | validation in one place           |
-| Explicit lifecycle (_stronger_)           | No constructor and no function that builds an object connects. `open`/`aopen` do. A closed object raises.                          | `BaseStore`                       |
-| Optional libraries stay optional and lazy | Importing any module outside `testing` needs no optional library and imports none (_stronger_: no exception).                      | `lazy_import`, an import test     |
-| Layered                                   | `utils` ← `store` ← `cache` ← `http`; `store` ← `record`. Nothing imports `testing`.                                               | `lint-imports`                    |
-| Secrets stay private                      | A password never appears in a `repr`, a log message or an error of `persista`. `to_uri` is the one exception.                      | the stores' `repr`, tests         |
-| Small extension (_stronger_)              | A new backend implements the primitives and its URI methods. A new codec implements four members and works with **every** backend. | `BaseStore`, the `Codec` protocol |
+| Property                                              | Statement                                                                                                                                                    | Enforced by                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| One contract                                          | Changing the backend of a store, cache or record store does not change the calling code. Backend limits raise.                                               | `BaseStore`, contract tests       |
+| Sync and async parity                                 | Every operation that touches a backend has an `a`-prefixed twin with the same arguments, results and errors.                                                 | `BaseStore`, contract tests       |
+| No silent wrong result (_stronger_)                   | An input or option that cannot be honoured raises. It is never ignored, dropped or confused with another.                                                    | validation in one place           |
+| Explicit lifecycle (_stronger_)                       | No constructor and no function that builds an object connects. `open`/`aopen` do. A closed object raises.                                                    | `BaseStore`                       |
+| Optional libraries stay optional and lazy (_changed_) | Importing a package imports no optional library: the module that needs one imports it when it is used. A missing or broken one raises `MissingPackageError`. | coola's helpers, an import test   |
+| Layered                                               | `utils` ← `store` ← `cache` ← `http`; `store` ← `record`. Nothing imports `testing`.                                                                         | `lint-imports`                    |
+| Secrets stay private                                  | A password never appears in a `repr`, a log message or an error of `persista`. `to_uri` is the one exception.                                                | the stores' `repr`, tests         |
+| Small extension (_stronger_)                          | A new backend implements the primitives and its URI methods. A new codec implements four members and works with **every** backend.                           | `BaseStore`, the `Codec` protocol |
 
 ### 1.2 `persista.store`
 
@@ -122,10 +122,9 @@ cache; HTTP cache headers; safety of `pickle` with untrusted data.
 
 ### 2.3 HTTP
 
-| #   | Finding                                                                                                                                                                                                                                                                                   | Status     |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| H1  | **Two retry implementations.** `http.requests` subclasses `urllib3.Retry` and overrides `increment`, `get_retry_after`, `sleep_for_retry` and `get_backoff_time` to approximate `RetryPolicy`; it still differs (no delay before the first retry, `backoff_factor`, other error classes). | [reading]  |
-| H2  | `http.requests` and `record.fake` import their library when they are imported, the two exceptions in the "lazy" property.                                                                                                                                                                 | [verified] |
+| #   | Finding                                                                                                                                                                                                                                                                                   | Status    |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| H1  | **Two retry implementations.** `http.requests` subclasses `urllib3.Retry` and overrides `increment`, `get_retry_after`, `sleep_for_retry` and `get_backoff_time` to approximate `RetryPolicy`; it still differs (no delay before the first retry, `backoff_factor`, other error classes). | [reading] |
 
 ### 2.4 Records and utils
 
@@ -135,7 +134,20 @@ cache; HTTP cache headers; safety of `pickle` with untrusted data.
 | R2  | **Three equalities.** `Record("a", {"x": 1}) == Record("a", {"x": True})`; filters treat a list and a tuple as equal; ids and analyses do not. A JSON store reads a tuple back as a list, so `diff_records` reports a change for a record that was only written and read. | [verified] |
 | U1  | `utils.path.prepare_store_path` and `store.validation.check_is_closed` are used by no library code.                                                                                                                                                                       | [verified] |
 
-### 2.5 What is right and must not regress
+### 2.5 Optional dependencies
+
+coola 2.0.0 handles them in four parts: (a) `is_<name>_available` uses `module_available`, which
+imports the library, behind `availability_cache`; (b) `check_<name>` raises `MissingPackageError`;
+(c) a module imports its library at module level, or else a stand-in of `coola.utils.fallback`
+that raises when used; (d) a package imports the names of such modules on first use, with
+`lazy_exports`. `persista` only shares (b).
+
+| #   | Finding                                                                                                                                                                                                                                                                                                        | Status                                             |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| O1  | **A broken installation is reported as available.** `is_<name>_available` uses `package_available`, which only finds the module. With a `duckdb` that fails to import, `is_duckdb_available()` is `True`, the test marks do not skip, and `DuckDBStore().open()` raises the bare `ImportError` of the library. | [verified]                                         |
+| O2  | **Two ways to import a library.** Most modules use `persista.utils.lazy`, a module proxy of its own; `http.requests` and `record.fake` import at module level with no stand-in.                                                                                                                                | [verified] for the two modules, [reading] the rest |
+
+### 2.6 What is right and must not regress
 
 The `BaseStore` template (validation, codec, conflict plan, async twins); one class for sync and
 async; constructors that do not connect; the strict `JsonCodec`; one filter predicate with a
@@ -278,26 +290,59 @@ The shadowing code of `FileStore`, `utils/path.py`, `check_is_closed`, and the t
   apart: they use `encode_canonical` without `numbers_by_value`. The differences left are the
   values that `values_equal` compares and the encoding refuses (`datetime`, subclasses, `NaN`).
 
-### 3.8 HTTP and lazy imports (H1, H2)
+### 3.8 HTTP (H1)
 
 `fetch_response` becomes a loop over `RetryPolicy`, like `HttpClient._send` (decision D1).
-`record.fake` uses `lazy_import`.
+
+### 3.9 Optional dependencies, as in coola (O1, O2)
+
+```python
+# persista/utils/imports.py
+@availability_cache
+def is_redis_available() -> bool:
+    return module_available("redis")
+
+
+# persista/store/redis.py
+if TYPE_CHECKING or is_redis_available():
+    import redis
+else:
+    from persista.utils.fallback.redis import redis
+
+
+# persista/store/__init__.py, with the same imports under TYPE_CHECKING for the type checkers
+__getattr__, __dir__ = lazy_exports(__name__, {"RedisStore": "persista.store.redis"}, globals())
+```
+
+- `persista.utils.fallback` gets one stand-in per library, built with
+  `coola.utils.fallback.factory`, with the attributes that `persista` reads.
+- The constructors and functions keep their `check_<name>()` call.
+- `lazy_exports` serves the four optional stores in `persista.store`, the two clients in
+  `persista.http.httpx` and `print_metadata_stats_report` in `persista.record.analysis`. The URI
+  registry names the built-in classes and imports one when its scheme is used.
+- `persista.utils.lazy` (`LazyModule`, `lazy_import`) is deleted.
+- `is_<name>_available` now imports the library, so importing `persista.testing.fixtures` imports
+  every installed one.
+- The rule of `CLAUDE.md` ("do not import them at module level") is rewritten in the same change.
+
+This is a consistency gain, not a size gain: the stand-ins are more code than the proxy.
 
 ## 4. Public API after the change
 
 Only the changes; every other name stays.
 
-| Change                                                           | Breaking                                 |
-| ---------------------------------------------------------------- | ---------------------------------------- |
-| `Codec.binary` is required                                       | custom codecs                            |
-| `_filter_candidates` replaced by `_filter`                       | custom stores that override it           |
-| `from_uri` has no `read_only` parameter of its own               | callers that pass it to the other stores |
-| `store_from_uri` returns a closed store                          | callers that do not use `with` or `open` |
-| `set_batches` applies `on_conflict` inside a batch               | duplicate keys now raise, skip or merge  |
-| `NullStore(codec=...)`, `Cache.purge`, `Cache.apurge`            | no                                       |
-| `memoize` refuses lambdas and closures without `key=`            | yes                                      |
-| `==` of records, ids of metadata with a tuple                    | yes                                      |
-| `create_session`, `backoff_factor`, `urllib3` extra removed (D1) | yes                                      |
+| Change                                                                | Breaking                                 |
+| --------------------------------------------------------------------- | ---------------------------------------- |
+| `Codec.binary` is required                                            | custom codecs                            |
+| `_filter_candidates` replaced by `_filter`                            | custom stores that override it           |
+| `from_uri` has no `read_only` parameter of its own                    | callers that pass it to the other stores |
+| `store_from_uri` returns a closed store                               | callers that do not use `with` or `open` |
+| `set_batches` applies `on_conflict` inside a batch                    | duplicate keys now raise, skip or merge  |
+| `NullStore(codec=...)`, `Cache.purge`, `Cache.apurge`                 | no                                       |
+| `memoize` refuses lambdas and closures without `key=`                 | yes                                      |
+| `persista.utils.lazy` removed; availability checks import the library | yes                                      |
+| `==` of records, ids of metadata with a tuple                         | yes                                      |
+| `create_session`, `backoff_factor`, `urllib3` extra removed (D1)      | yes                                      |
 
 Stored data stays readable. The ids of `Record.from_metadata` change for metadata that contains a
 tuple or a frozenset, and the files that the alpha versions before #374 wrote for keys with
@@ -305,14 +350,15 @@ upper-case letters are no longer detected.
 
 ## 5. Expected effect on the size
 
-| Part                | Expected change  | Why                                                    |
-| ------------------- | ---------------- | ------------------------------------------------------ |
-| `store/postgres.py` | about -200 lines | no advisory locks                                      |
-| `store` filtering   | about -80 lines  | one `_filter` primitive                                |
-| `store/file.py`     | about -90 lines  | no shadowing                                           |
-| `http/requests.py`  | about -150 lines | one retry implementation (D1)                          |
-| `utils`             | about -60 lines  | unused helpers                                         |
-| `cache`, `record`   | about +50 lines  | `purge`, the closure check, shared conflict resolution |
+| Part                  | Expected change  | Why                                                    |
+| --------------------- | ---------------- | ------------------------------------------------------ |
+| `store/postgres.py`   | about -200 lines | no advisory locks                                      |
+| `store` filtering     | about -80 lines  | one `_filter` primitive                                |
+| `store/file.py`       | about -90 lines  | no shadowing                                           |
+| `http/requests.py`    | about -150 lines | one retry implementation (D1)                          |
+| `utils`               | about -60 lines  | unused helpers                                         |
+| optional dependencies | about +100 lines | stand-ins, minus `utils/lazy.py`                       |
+| `cache`, `record`     | about +50 lines  | `purge`, the closure check, shared conflict resolution |
 
 Estimates from the code to delete; the gate is the behaviour, not the size.
 
@@ -331,8 +377,9 @@ and migration entry. Each row leaves `main` releasable. Fixes and deletions come
 | 6    | **Codec** protocol with `binary`; every backend and URI derives from it; contract tests with a third codec. | S1         | yes      |
 | 7    | **Cache**: refuse lambdas and closures, `purge`.                                                            | C1, C3     | yes      |
 | 8    | **Records**: one equality.                                                                                  | R2         | yes      |
-| 9    | **HTTP**: `fetch_response` on `RetryPolicy`; lazy `faker`.                                                  | H1, H2     | yes      |
-| 10   | **Guides**: the Properties tables of section 1, the limits that are gone, the migration page.               | all        | no       |
+| 9    | **HTTP**: `fetch_response` on `RetryPolicy`.                                                                | H1         | yes      |
+| 10   | **Optional dependencies** as in coola: availability checks, stand-ins, `lazy_exports`, `CLAUDE.md`.         | O1, O2     | yes      |
+| 11   | **Guides**: the Properties tables of section 1, the limits that are gone, the migration page.               | all        | no       |
 
 ## 7. Tests and gates
 
@@ -346,6 +393,9 @@ The conventions of `CLAUDE.md` apply. Each finding gets a regression test that f
 - **Cache**: lambda, closure, method with `super()`, local function, async callable, generator;
   `purge` with live, expired and no entries.
 - **Records**: tuple round trip through a JSON store followed by `diff_records`; ids as literals.
+- **Optional dependencies**: a fresh interpreter imports every package and no optional library is
+  in `sys.modules`; a library that fails to import counts as missing; the unit tests pass without
+  the optional libraries installed.
 - **Benchmarks** (`tests/benchmarks/`): add an indexed and an unindexed SQL `filter` on 100,000
   rows, and contended and uncontended PostgreSQL `merge`, before steps 4 and 5. A step that slows
   `get`, `get_many`, `set_many` or an indexed `filter` by more than 10 % on the median is not
