@@ -1309,3 +1309,29 @@ def test_set_batches_duplicate_keys_raise(
         pytest.raises(KeyError, match=r"already exist|appear more than once"),
     ):
         store.set_batches([("a", {}), ("a", {})], batch_size, on_conflict="raise")
+
+
+######################################
+#     Tests for the closed check     #
+######################################
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda store: store.get(1), id="get"),
+        pytest.param(lambda store: store.get_many([1]), id="get_many"),
+        pytest.param(lambda store: store.set(["a"], {}), id="set"),
+        pytest.param(lambda store: store.set_many({1: {}}), id="set_many"),
+        pytest.param(lambda store: store.set_many({}, on_conflict=None), id="on_conflict"),
+        pytest.param(lambda store: store.set_batches([], batch_size=0), id="set_batches"),
+        pytest.param(lambda store: store.delete(1), id="delete"),
+        pytest.param(lambda store: store.contains_many([1]), id="contains_many"),
+        pytest.param(lambda store: next(store.iter_batches(batch_size=0)), id="iter_batches"),
+    ],
+)
+def test_closed_store_raises_before_checking_arguments(
+    unopened_store: BaseStore, call: Callable[[BaseStore], object]
+) -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        call(unopened_store)

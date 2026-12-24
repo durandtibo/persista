@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from coola.validation import validate_isinstance
+
 from persista.record.equality import hash_metadata
 from persista.store.predicate import values_equal
 
@@ -57,6 +59,9 @@ class Record:
             record.  Defaults to an empty mapping.  Copied into a
             read-only view; the original mapping is left untouched.
 
+    Raises:
+        TypeError: If ``id`` is not a ``str``.
+
     Example:
         ```pycon
         >>> import pickle
@@ -74,6 +79,7 @@ class Record:
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        validate_isinstance(self.id, str, name="id")
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
 
     def __eq__(self, other: object) -> bool:

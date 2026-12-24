@@ -179,7 +179,7 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
         try:
             return self.connection.execute(sql, params).fetchall()
         except duckdb.InvalidInputException:
-            _check_unicode_keys(params)
+            _validate_unicode_keys(params)
             raise
 
     def _fetch_batches(
@@ -188,7 +188,7 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
         try:
             result = self.connection.execute(sql, params)
         except duckdb.InvalidInputException:
-            _check_unicode_keys(params)
+            _validate_unicode_keys(params)
             raise
         while rows := result.fetchmany(batch_size):
             yield rows
@@ -197,7 +197,7 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
         try:
             self.connection.execute(sql, params)
         except duckdb.InvalidInputException:
-            _check_unicode_keys(params)
+            _validate_unicode_keys(params)
             raise
 
     def _executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> None:
@@ -205,7 +205,7 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
             self.connection.executemany(sql, rows)
         except duckdb.InvalidInputException:
             # The key is the first parameter of each row.
-            _check_unicode_keys([row[0] for row in rows])
+            _validate_unicode_keys([row[0] for row in rows])
             raise
 
     @contextlib.contextmanager
@@ -245,7 +245,7 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
         return f"{text} = ?", [value]
 
 
-def _check_unicode_keys(params: Sequence[Any]) -> None:
+def _validate_unicode_keys(params: Sequence[Any]) -> None:
     r"""Check that the keys of a statement that failed are valid Unicode.
 
     DuckDB rejects a string with a lone surrogate with its own exception,

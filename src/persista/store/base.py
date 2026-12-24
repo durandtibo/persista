@@ -22,10 +22,10 @@ from persista.store.codec import JsonCodec, payload_decoder, validate_codec
 from persista.store.plan import build_plan, collect_items
 from persista.store.predicate import matches_filter
 from persista.store.validation import (
-    check_is_open,
-    normalize_on_conflict,
+    validate_is_open,
     validate_key,
     validate_keys,
+    validate_on_conflict,
 )
 
 if TYPE_CHECKING:
@@ -211,14 +211,14 @@ class BaseStore(ABC):
         # Same steps as _call, without its second check of the state:
         # this is the shortest path to a value.
         with self._guard:
-            check_is_open(self)
+            validate_is_open(self)
             key = validate_key(key)
             payload = self._get_many([key]).get(key)
         return None if payload is None else self._decode(payload)
 
     async def aget(self, key: str) -> dict[str, Any] | None:
         """Async equivalent of :meth:`get`."""
-        check_is_open(self)
+        validate_is_open(self)
         key = validate_key(key)
         payload = (await self._aget_many([key])).get(key)
         return None if payload is None else self._decode(payload)
@@ -238,7 +238,7 @@ class BaseStore(ABC):
             RuntimeError: If the store is closed.
             TypeError: If a key is not a ``str``.
         """
-        check_is_open(self)
+        validate_is_open(self)
         keys = validate_keys(keys)
         if not keys:
             return []
@@ -246,7 +246,7 @@ class BaseStore(ABC):
 
     async def aget_many(self, keys: list[str]) -> list[dict[str, Any] | None]:
         """Async equivalent of :meth:`get_many`."""
-        check_is_open(self)
+        validate_is_open(self)
         keys = validate_keys(keys)
         if not keys:
             return []
@@ -281,12 +281,14 @@ class BaseStore(ABC):
             ValueError: If ``on_conflict`` is not a valid strategy, or if
                 ``value`` cannot be encoded without losing data.
         """
+        validate_is_open(self)
         self.set_many({key: value}, on_conflict=on_conflict)
 
     async def aset(
         self, key: str, value: dict[str, Any], *, on_conflict: OnConflict = "overwrite"
     ) -> None:
         """Async equivalent of :meth:`set`."""
+        validate_is_open(self)
         await self.aset_many({key: value}, on_conflict=on_conflict)
 
     def set_many(
@@ -315,15 +317,15 @@ class BaseStore(ABC):
             ValueError: If ``on_conflict`` is not a valid strategy, or if
                 a value cannot be encoded without losing data.
         """
-        check_is_open(self)
-        strategy = normalize_on_conflict(on_conflict)
+        validate_is_open(self)
+        validate_on_conflict(on_conflict)
         if not items:
             return
         payloads = self._encode_items(items)
-        if strategy == "overwrite":
+        if on_conflict == "overwrite":
             self._call(self._put_many, payloads)
         else:
-            plan = build_plan(payloads, strategy, self._codec)
+            plan = build_plan(payloads, on_conflict, self._codec)
             self._call(self._update, list(payloads), plan)
 
     async def aset_many(
@@ -333,15 +335,15 @@ class BaseStore(ABC):
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         """Async equivalent of :meth:`set_many`."""
-        check_is_open(self)
-        strategy = normalize_on_conflict(on_conflict)
+        validate_is_open(self)
+        validate_on_conflict(on_conflict)
         if not items:
             return
         payloads = self._encode_items(items)
-        if strategy == "overwrite":
+        if on_conflict == "overwrite":
             await self._aput_many(payloads)
         else:
-            plan = build_plan(payloads, strategy, self._codec)
+            plan = build_plan(payloads, on_conflict, self._codec)
             await self._aupdate(list(payloads), plan)
 
     def set_batches(
@@ -382,12 +384,12 @@ class BaseStore(ABC):
             ValueError: If ``batch_size`` or ``on_conflict`` is
                 invalid.
         """
-        check_is_open(self)
+        validate_is_open(self)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
-        strategy = normalize_on_conflict(on_conflict)
+        validate_on_conflict(on_conflict)
         for batch in batchify(items, size=batch_size):
-            self.set_many(collect_items(batch, strategy), on_conflict=strategy)
+            self.set_many(collect_items(batch, on_conflict), on_conflict=on_conflict)
 
     async def aset_batches(
         self,
@@ -397,12 +399,12 @@ class BaseStore(ABC):
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         """Async equivalent of :meth:`set_batches`."""
-        check_is_open(self)
+        validate_is_open(self)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
-        strategy = normalize_on_conflict(on_conflict)
+        validate_on_conflict(on_conflict)
         for batch in batchify(items, size=batch_size):
-            await self.aset_many(collect_items(batch, strategy), on_conflict=strategy)
+            await self.aset_many(collect_items(batch, on_conflict), on_conflict=on_conflict)
 
     def filter(self, /, **field_filters: Any) -> dict[str, dict[str, Any]]:
         r"""Retrieve the values whose fields match all the provided
@@ -450,12 +452,12 @@ class BaseStore(ABC):
 
             ```
         """
-        check_is_open(self)
+        validate_is_open(self)
         return self._filter(field_filters, partial(self._matching_items, fields=field_filters))
 
     async def afilter(self, /, **field_filters: Any) -> dict[str, dict[str, Any]]:
         r"""Async equivalent of :meth:`filter`."""
-        check_is_open(self)
+        validate_is_open(self)
         return await self._afilter(
             field_filters, partial(self._matching_items, fields=field_filters)
         )
@@ -472,12 +474,12 @@ class BaseStore(ABC):
             RuntimeError: If the store is closed.
             TypeError: If ``key`` is not a ``str``.
         """
-        check_is_open(self)
+        validate_is_open(self)
         self._call(self._delete_many, [validate_key(key)])
 
     async def adelete(self, key: str) -> None:
         """Async equivalent of :meth:`delete`."""
-        check_is_open(self)
+        validate_is_open(self)
         await self._adelete_many([validate_key(key)])
 
     def delete_many(self, keys: list[str]) -> None:
@@ -492,14 +494,14 @@ class BaseStore(ABC):
             RuntimeError: If the store is closed.
             TypeError: If a key is not a ``str``. Nothing is deleted.
         """
-        check_is_open(self)
+        validate_is_open(self)
         keys = validate_keys(keys)
         if keys:
             self._call(self._delete_many, keys)
 
     async def adelete_many(self, keys: list[str]) -> None:
         """Async equivalent of :meth:`delete_many`."""
-        check_is_open(self)
+        validate_is_open(self)
         keys = validate_keys(keys)
         if keys:
             await self._adelete_many(keys)
@@ -513,12 +515,12 @@ class BaseStore(ABC):
         Raises:
             RuntimeError: If the store is closed.
         """
-        check_is_open(self)
+        validate_is_open(self)
         self._call(self._clear)
 
     async def aclear(self) -> None:
         """Async equivalent of :meth:`clear`."""
-        check_is_open(self)
+        validate_is_open(self)
         await self._aclear()
 
     def contains(self, key: str) -> bool:
@@ -534,13 +536,13 @@ class BaseStore(ABC):
             RuntimeError: If the store is closed.
             TypeError: If ``key`` is not a ``str``.
         """
-        check_is_open(self)
+        validate_is_open(self)
         key = validate_key(key)
         return key in self._call(self._contains_many, [key])
 
     async def acontains(self, key: str) -> bool:
         """Async equivalent of :meth:`contains`."""
-        check_is_open(self)
+        validate_is_open(self)
         key = validate_key(key)
         return key in await self._acontains_many([key])
 
@@ -559,7 +561,7 @@ class BaseStore(ABC):
             RuntimeError: If the store is closed.
             TypeError: If a key is not a ``str``.
         """
-        check_is_open(self)
+        validate_is_open(self)
         keys = validate_keys(keys)
         if not keys:
             return []
@@ -568,7 +570,7 @@ class BaseStore(ABC):
 
     async def acontains_many(self, keys: list[str]) -> list[bool]:
         """Async equivalent of :meth:`contains_many`."""
-        check_is_open(self)
+        validate_is_open(self)
         keys = validate_keys(keys)
         if not keys:
             return []
@@ -586,13 +588,13 @@ class BaseStore(ABC):
         Raises:
             RuntimeError: If the store is closed.
         """
-        check_is_open(self)
+        validate_is_open(self)
         for batch in self._batches(self._iter_key_batches, _SCAN_BATCH_SIZE):
             yield from batch
 
     async def akeys(self) -> AsyncIterator[str]:
         """Async equivalent of :meth:`keys`."""
-        check_is_open(self)
+        validate_is_open(self)
         async with contextlib.aclosing(self._aiter_key_batches(_SCAN_BATCH_SIZE)) as batches:
             async for batch in batches:
                 for key in batch:
@@ -654,7 +656,7 @@ class BaseStore(ABC):
             TypeError: If ``batch_size`` is not an ``int``.
             ValueError: If ``batch_size`` is invalid.
         """
-        check_is_open(self)
+        validate_is_open(self)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
         for batch in self._batches(self._iter_batches, batch_size):
@@ -662,7 +664,7 @@ class BaseStore(ABC):
 
     async def aiter_batches(self, batch_size: int = 32) -> AsyncIterator[dict[str, dict[str, Any]]]:
         """Async equivalent of :meth:`iter_batches`."""
-        check_is_open(self)
+        validate_is_open(self)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
         async with contextlib.aclosing(self._aiter_batches(batch_size)) as batches:
@@ -678,12 +680,12 @@ class BaseStore(ABC):
         Raises:
             RuntimeError: If the store is closed.
         """
-        check_is_open(self)
+        validate_is_open(self)
         return self._call(self._count)
 
     async def acount(self) -> int:
         """Async equivalent of :meth:`count`."""
-        check_is_open(self)
+        validate_is_open(self)
         return await self._acount()
 
     def open(self) -> None:
@@ -1164,7 +1166,7 @@ class BaseStore(ABC):
         with self._guard:
             # Checked again here: the store may have been closed while
             # the call was waiting.
-            check_is_open(self)
+            validate_is_open(self)
             return func(*args)
 
     async def _run_in_thread(self, func: Callable[..., T], *args: Any) -> T:

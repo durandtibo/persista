@@ -19,8 +19,8 @@ from coola.display import MultilineDisplayMixin
 
 from persista.store.base import BaseStore
 from persista.store.loop_clients import LoopClients
-from persista.store.sql import build_where, can_push_down, check_table_layout
-from persista.store.validation import check_is_open, validate_field_name, validate_table_name
+from persista.store.sql import build_where, can_push_down, validate_table_layout
+from persista.store.validation import validate_field_name, validate_is_open, validate_table_name
 from persista.utils.imports import check_psycopg, is_psycopg_available
 
 if TYPE_CHECKING:
@@ -285,7 +285,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         if separator and scheme.lower() in _URL_SCHEMES:
             return self._conninfo
         # The errors of the client library can quote the password.
-        _check_conninfo(self._conninfo)
+        _validate_conninfo(self._conninfo)
         return _conninfo_to_uri(self._conninfo)
 
     @classmethod
@@ -313,7 +313,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
 
     def _open(self) -> None:
         check_psycopg()
-        _check_conninfo(self._conninfo)
+        _validate_conninfo(self._conninfo)
         self._build_queries()
         self._conn = self._connect()
         self._init_schema()
@@ -326,17 +326,17 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         self._conn = None
 
     def _get_many(self, keys: list[str]) -> dict[str, Payload]:
-        _check_keys(keys)
+        _validate_keys(keys)
         return dict(self._fetch(*self._read_statement(keys)))
 
     def _put_many(self, items: dict[str, Payload]) -> None:
-        _check_keys(list(items))
+        _validate_keys(list(items))
         statement = self._upsert_statement(items)
         self._run_until_no_conflict(lambda: self.connection.execute(*statement))
         logger.debug("Added/replaced %d key-value pair(s)", len(items))
 
     def _update(self, keys: list[str], plan: Plan) -> None:
-        _check_keys(keys)
+        _validate_keys(keys)
 
         def transaction() -> None:
             connection = self.connection
@@ -349,7 +349,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         self._run_until_no_conflict(transaction)
 
     def _delete_many(self, keys: list[str]) -> None:
-        _check_keys(keys)
+        _validate_keys(keys)
         self._run_until_no_conflict(lambda: self.connection.execute(self._delete, (sorted(keys),)))
 
     def _clear(self) -> None:
@@ -359,7 +359,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         return self._fetch(self._select_count)[0][0]
 
     def _contains_many(self, keys: list[str]) -> set[str]:
-        _check_keys(keys)
+        _validate_keys(keys)
         return {row[0] for row in self._fetch(self._select_keys, (keys,))}
 
     def _iter_batches(self, batch_size: int) -> Iterator[dict[str, Payload]]:
@@ -388,7 +388,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
     ) -> dict[str, dict[str, Any]]:
         matches: dict[str, dict[str, Any]] = {}
         with self._guard:
-            check_is_open(self)
+            validate_is_open(self)
             query, params = self._filter_statement(fields)
             connection = self.connection
             # A server-side cursor only exists in a transaction.
@@ -403,11 +403,11 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
     ############################
 
     async def _aget_many(self, keys: list[str]) -> dict[str, Payload]:
-        _check_keys(keys)
+        _validate_keys(keys)
         return dict(await self._afetch(*self._read_statement(keys)))
 
     async def _aput_many(self, items: dict[str, Payload]) -> None:
-        _check_keys(list(items))
+        _validate_keys(list(items))
         statement = self._upsert_statement(items)
 
         async def upsert() -> None:
@@ -418,7 +418,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         logger.debug("Added/replaced %d key-value pair(s)", len(items))
 
     async def _aupdate(self, keys: list[str], plan: Plan) -> None:
-        _check_keys(keys)
+        _validate_keys(keys)
 
         async def transaction() -> None:
             async with self._async_connection() as connection, connection.transaction():
@@ -431,7 +431,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         await self._arun_until_no_conflict(transaction)
 
     async def _adelete_many(self, keys: list[str]) -> None:
-        _check_keys(keys)
+        _validate_keys(keys)
 
         async def delete() -> None:
             async with self._async_connection() as connection:
@@ -450,7 +450,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         return (await self._afetch(self._select_count))[0][0]
 
     async def _acontains_many(self, keys: list[str]) -> set[str]:
-        _check_keys(keys)
+        _validate_keys(keys)
         return {row[0] for row in await self._afetch(self._select_keys, (keys,))}
 
     async def _aiter_batches(self, batch_size: int) -> AsyncGenerator[dict[str, Payload]]:
@@ -458,7 +458,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         while rows:
             yield dict(rows)
             # The store may have been closed while the caller had the batch.
-            check_is_open(self)
+            validate_is_open(self)
             if len(rows) < batch_size:
                 return
             rows = await self._afetch(self._select_next_batch, (rows[-1][0], batch_size))
@@ -467,7 +467,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         rows = await self._afetch(self._select_first_keys, (batch_size,))
         while rows:
             yield [row[0] for row in rows]
-            check_is_open(self)
+            validate_is_open(self)
             if len(rows) < batch_size:
                 return
             rows = await self._afetch(self._select_next_keys, (rows[-1][0], batch_size))
@@ -581,7 +581,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
                 )
                 self.connection.execute(self._create_table)
             columns = self._table_columns()
-        check_table_layout(
+        validate_table_layout(
             columns,
             codec=self._codec,
             key_type="TEXT",
@@ -683,7 +683,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         if self._value_type == "JSONB":
             values = map(_to_jsonb, values)
         elif self._value_type == "TEXT":
-            values = map(_check_text, values)
+            values = map(_validate_text, values)
         return keys, list(values)
 
     def _upsert_statement(self, items: Mapping[str, Payload]) -> tuple[sql.Composed, _Params]:
@@ -820,11 +820,11 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         Raises:
             RuntimeError: If the store is closed or being closed.
         """
-        check_is_open(self)
+        validate_is_open(self)
         with await self._aclients.get() as client:
             async with client.exclusive() as connection:
                 # The store may have been closed while the call was waiting.
-                check_is_open(self)
+                validate_is_open(self)
                 yield connection
 
     def _create_async_connection(self) -> _AsyncConnection:
@@ -983,7 +983,7 @@ def _retry_delay(attempt: int) -> float:
     return secrets.randbelow(limit * 1000 + 1) / 1_000_000
 
 
-def _check_keys(keys: list[str]) -> None:
+def _validate_keys(keys: list[str]) -> None:
     r"""Check that the table can keep some keys.
 
     Args:
@@ -1028,7 +1028,7 @@ def _value_column_type(codec: Codec) -> str:
     return "BYTEA" if codec.binary else "TEXT"
 
 
-def _check_text(payload: Payload) -> Payload:
+def _validate_text(payload: Payload) -> Payload:
     r"""Check that a ``TEXT`` column can keep a payload.
 
     Args:
@@ -1121,7 +1121,7 @@ def _parse_location(conninfo: str, kwargs: Mapping[str, Any]) -> tuple[str, str,
     return host, port, dbname
 
 
-def _check_conninfo(conninfo: str) -> None:
+def _validate_conninfo(conninfo: str) -> None:
     r"""Check that a connection string can be read and gives a plausible
     location.
 

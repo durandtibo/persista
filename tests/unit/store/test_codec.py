@@ -12,13 +12,13 @@ from persista.store.codec import (
     Codec,
     JsonCodec,
     PickleCodec,
-    _check_json_keys,
-    _check_no_surrogate,
     _decode_text,
-    check_is_dict,
-    check_json_content,
+    _validate_json_keys,
+    _validate_no_surrogate,
     payload_decoder,
     validate_codec,
+    validate_is_dict,
+    validate_json_content,
 )
 
 HIGH_SURROGATE = chr(0xD800)
@@ -97,91 +97,91 @@ SURROGATE_VALUES = [
 ]
 
 
-###################################
-#     Tests for check_is_dict     #
-###################################
+######################################
+#     Tests for validate_is_dict     #
+######################################
 
 
 @pytest.mark.parametrize("value", [{}, {"a": 1}, OrderedDict(a=1)])
-def test_check_is_dict(value: Any) -> None:
-    check_is_dict(value)
+def test_validate_is_dict(value: Any) -> None:
+    validate_is_dict(value)
 
 
 @pytest.mark.parametrize("value", [None, 1, "a", [], (), {1}])
-def test_check_is_dict_not_a_dict_raises(value: Any) -> None:
+def test_validate_is_dict_not_a_dict_raises(value: Any) -> None:
     with pytest.raises(TypeError, match=r"A value must be a dict, not"):
-        check_is_dict(value)
+        validate_is_dict(value)
 
 
-########################################
-#     Tests for check_json_content     #
-########################################
+###########################################
+#     Tests for validate_json_content     #
+###########################################
 
 
 @pytest.mark.parametrize("value", JSON_VALUES)
-def test_check_json_content(value: dict[str, Any]) -> None:
-    check_json_content(value)
+def test_validate_json_content(value: dict[str, Any]) -> None:
+    validate_json_content(value)
 
 
 @pytest.mark.parametrize(("value", "type_name"), NON_STR_KEY_VALUES)
-def test_check_json_content_non_str_key_raises(value: dict[Any, Any], type_name: str) -> None:
+def test_validate_json_content_non_str_key_raises(value: dict[Any, Any], type_name: str) -> None:
     with pytest.raises(TypeError, match=rf"dict keys must be str, not {type_name}"):
-        check_json_content(value)
+        validate_json_content(value)
 
 
 @pytest.mark.parametrize("value", SURROGATE_VALUES)
-def test_check_json_content_surrogate_raises(value: dict[str, Any]) -> None:
+def test_validate_json_content_surrogate_raises(value: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match=r"lone surrogate"):
-        check_json_content(value)
+        validate_json_content(value)
 
 
-def test_check_json_content_deeply_nested() -> None:
+def test_validate_json_content_deeply_nested() -> None:
     value: dict[Any, Any] = {1: "a"}
     for _ in range(500):
         value = {"a": [value]}
     with pytest.raises(TypeError, match=r"dict keys must be str"):
-        check_json_content(value)
+        validate_json_content(value)
 
 
-def test_check_json_content_does_not_mutate_value() -> None:
+def test_validate_json_content_does_not_mutate_value() -> None:
     value = {"a": (1, [2]), "b": {"c": Color.RED}}
-    check_json_content(value)
+    validate_json_content(value)
     assert value == {"a": (1, [2]), "b": {"c": Color.RED}}
 
 
-######################################
-#     Tests for _check_json_keys     #
-######################################
+#########################################
+#     Tests for _validate_json_keys     #
+#########################################
 
 
 @pytest.mark.parametrize("mapping", [{}, {"a": 1, "é": 2}, {Color.RED: 1, "blue": 2}])
-def test__check_json_keys(mapping: dict[Any, Any]) -> None:
-    _check_json_keys(mapping)
+def test__validate_json_keys(mapping: dict[Any, Any]) -> None:
+    _validate_json_keys(mapping)
 
 
-def test__check_json_keys_non_str_raises() -> None:
+def test__validate_json_keys_non_str_raises() -> None:
     with pytest.raises(TypeError, match=r"dict keys must be str, not tuple: \(1,\)"):
-        _check_json_keys({(1,): 1})
+        _validate_json_keys({(1,): 1})
 
 
-def test__check_json_keys_same_string_twice_raises() -> None:
+def test__validate_json_keys_same_string_twice_raises() -> None:
     with pytest.raises(ValueError, match=r"dict keys must be different JSON strings"):
-        _check_json_keys({"a": 1, IdentityStr("a"): 2})
+        _validate_json_keys({"a": 1, IdentityStr("a"): 2})
 
 
-def test__check_json_keys_surrogate_raises() -> None:
+def test__validate_json_keys_surrogate_raises() -> None:
     with pytest.raises(ValueError, match=r"lone surrogate"):
-        _check_json_keys({HIGH_SURROGATE: 1})
+        _validate_json_keys({HIGH_SURROGATE: 1})
 
 
-#########################################
-#     Tests for _check_no_surrogate     #
-#########################################
+############################################
+#     Tests for _validate_no_surrogate     #
+############################################
 
 
 @pytest.mark.parametrize("text", ["", "a", "é", "🎉"])
-def test__check_no_surrogate(text: str) -> None:
-    _check_no_surrogate(text)
+def test__validate_no_surrogate(text: str) -> None:
+    _validate_no_surrogate(text)
 
 
 @pytest.mark.parametrize(
@@ -192,9 +192,9 @@ def test__check_no_surrogate(text: str) -> None:
         pytest.param(chr(0xD83C) + chr(0xDF89), id="pair"),
     ],
 )
-def test__check_no_surrogate_raises(text: str) -> None:
+def test__validate_no_surrogate_raises(text: str) -> None:
     with pytest.raises(ValueError, match=r"lone surrogate"):
-        _check_no_surrogate(text)
+        _validate_no_surrogate(text)
 
 
 ####################################

@@ -16,7 +16,7 @@ from persista.cache.memoize import memoize_with
 from persista.cache.ttl import DEFAULT, validate_ttl
 from persista.store.codec import PickleCodec
 from persista.store.in_memory import InMemoryStore
-from persista.store.validation import validate_keys
+from persista.store.validation import validate_is_open, validate_keys
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Collection, Mapping
@@ -269,11 +269,13 @@ class Cache(MultilineDisplayMixin):
 
             ```
         """
+        validate_is_open(self._store)
         keys = validate_keys(keys)
         return self._select_hits(keys, self._store.get_many(keys))
 
     async def aget_many(self, keys: list[str]) -> dict[str, Any]:
         """Async equivalent of :meth:`get_many`."""
+        validate_is_open(self._store)
         keys = validate_keys(keys)
         return self._select_hits(keys, await self._store.aget_many(keys))
 
@@ -350,10 +352,12 @@ class Cache(MultilineDisplayMixin):
 
             ```
         """
+        validate_is_open(self._store)
         self.set_many({key: value}, ttl=ttl)
 
     async def aset(self, key: str, value: Any, *, ttl: float | None = DEFAULT) -> None:
         """Async equivalent of :meth:`set`."""
+        validate_is_open(self._store)
         await self.aset_many({key: value}, ttl=ttl)
 
     def set_many(self, items: Mapping[str, Any], *, ttl: float | None = DEFAULT) -> None:
@@ -384,6 +388,7 @@ class Cache(MultilineDisplayMixin):
 
             ```
         """
+        validate_is_open(self._store)
         ttl = self._resolve_ttl(ttl)
         if ttl == 0:
             self._store.delete_many(list(items))
@@ -392,6 +397,7 @@ class Cache(MultilineDisplayMixin):
 
     async def aset_many(self, items: Mapping[str, Any], *, ttl: float | None = DEFAULT) -> None:
         """Async equivalent of :meth:`set_many`."""
+        validate_is_open(self._store)
         ttl = self._resolve_ttl(ttl)
         if ttl == 0:
             await self._store.adelete_many(list(items))
@@ -572,6 +578,7 @@ class Cache(MultilineDisplayMixin):
         """
         # Checked here too, so that an invalid ttl raises on a hit, and
         # before fn is called.
+        validate_is_open(self._store)
         self._resolve_ttl(ttl)
         value = self.get(key, MISSING)
         if value is MISSING:
@@ -609,6 +616,7 @@ class Cache(MultilineDisplayMixin):
 
             ```
         """
+        validate_is_open(self._store)
         self._resolve_ttl(ttl)
         value = await self.aget(key, MISSING)
         if value is MISSING:

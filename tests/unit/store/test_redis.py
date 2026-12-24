@@ -11,13 +11,13 @@ import pytest
 from persista.store import JsonCodec, PickleCodec, RedisStore
 from persista.store.plan import build_plan
 from persista.store.redis import (
-    _check_url,
     _decode_keys,
     _encode_key,
     _encode_keys,
     _encode_members,
     _present,
     _redact_url,
+    _validate_url,
 )
 from persista.testing.fixtures import redis_available, redis_not_available
 from persista.utils.imports import is_redis_available
@@ -1183,9 +1183,9 @@ def test__present_different_lengths() -> None:
         _present(["a"], [])
 
 
-################################
-#     Tests for _check_url     #
-################################
+###################################
+#     Tests for _validate_url     #
+###################################
 
 
 @pytest.mark.parametrize(
@@ -1197,8 +1197,8 @@ def test__present_different_lengths() -> None:
         "redis://[::1]:6379",
     ],
 )
-def test__check_url(url: str) -> None:
-    _check_url(url)
+def test__validate_url(url: str) -> None:
+    _validate_url(url)
 
 
 @pytest.mark.parametrize(
@@ -1210,9 +1210,9 @@ def test__check_url(url: str) -> None:
         pytest.param("redis://:s3cret@[::1", id="ipv6"),
     ],
 )
-def test__check_url_invalid(url: str) -> None:
+def test__validate_url_invalid(url: str) -> None:
     with pytest.raises(ValueError, match=r"Invalid Redis URL") as exc_info:
-        _check_url(url)
+        _validate_url(url)
     assert (exc_info.value.__suppress_context__, "s3cret" in str(exc_info.value)) == (True, False)
 
 

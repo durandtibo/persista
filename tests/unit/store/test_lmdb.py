@@ -8,10 +8,10 @@ import pytest
 
 from persista.store import JsonCodec, LmdbStore, PickleCodec
 from persista.store.lmdb import (
-    _check_environment_files,
     _encode_key,
     _encode_keys,
     _encode_payload,
+    _validate_environment_files,
 )
 from persista.store.plan import build_plan
 from persista.testing.fixtures import lmdb_available, lmdb_not_available
@@ -591,9 +591,9 @@ def test__encode_payload(payload: str | bytes) -> None:
     assert _encode_payload(payload) == "é".encode()
 
 
-##############################################
-#     Tests for _check_environment_files     #
-##############################################
+#################################################
+#     Tests for _validate_environment_files     #
+#################################################
 
 
 @pytest.mark.parametrize(
@@ -605,27 +605,27 @@ def test__encode_payload(payload: str | bytes) -> None:
         pytest.param(["db"], False, False, id="file_without_lock"),
     ],
 )
-def test__check_environment_files(
+def test__validate_environment_files(
     tmp_path: Path, names: list[str], subdir: bool, lock: bool
 ) -> None:
     for name in names:
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).touch()
-    assert _check_environment_files(tmp_path / "db", subdir=subdir, lock=lock) is None
+    assert _validate_environment_files(tmp_path / "db", subdir=subdir, lock=lock) is None
 
 
 @pytest.mark.parametrize("subdir", [True, False])
-def test__check_environment_files_no_data_file(tmp_path: Path, subdir: bool) -> None:
+def test__validate_environment_files_no_data_file(tmp_path: Path, subdir: bool) -> None:
     with pytest.raises(FileNotFoundError, match=r"No LMDB environment to read"):
-        _check_environment_files(tmp_path / "db", subdir=subdir, lock=False)
+        _validate_environment_files(tmp_path / "db", subdir=subdir, lock=False)
 
 
 @pytest.mark.parametrize(("name", "subdir"), [("db/data.mdb", True), ("db", False)])
-def test__check_environment_files_no_lock_file(tmp_path: Path, name: str, subdir: bool) -> None:
+def test__validate_environment_files_no_lock_file(tmp_path: Path, name: str, subdir: bool) -> None:
     (tmp_path / name).parent.mkdir(exist_ok=True)
     (tmp_path / name).touch()
     with pytest.raises(FileNotFoundError, match=r"lock file .* does not exist"):
-        _check_environment_files(tmp_path / "db", subdir=subdir, lock=True)
+        _validate_environment_files(tmp_path / "db", subdir=subdir, lock=True)
 
 
 @lmdb_available

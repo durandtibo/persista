@@ -167,7 +167,7 @@ def _entry_to_response(entry: dict[str, Any], request: httpx.Request) -> httpx.R
     )
 
 
-def _check_client_is_open(client: httpx.Client | httpx.AsyncClient) -> None:
+def _validate_client_is_open(client: httpx.Client | httpx.AsyncClient) -> None:
     """Check that a client can send requests.
 
     A response must not be served from the cache by a closed client.
@@ -444,7 +444,7 @@ class HttpClient:
             httpx.TransportError: If the last attempt did not get a
                 response (e.g. unreachable host or timeout).
         """
-        _check_client_is_open(self._client)
+        _validate_client_is_open(self._client)
         method = method.upper()
         policy = self._policy.replace(
             max_retries=max_retries, retry_status_codes=retry_status_codes
@@ -680,7 +680,7 @@ class AsyncHttpClient:
 
         See :meth:`HttpClient.request`.
         """
-        _check_client_is_open(self._client)
+        _validate_client_is_open(self._client)
         method = method.upper()
         policy = self._policy.replace(
             max_retries=max_retries, retry_status_codes=retry_status_codes

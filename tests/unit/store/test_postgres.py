@@ -21,15 +21,15 @@ from persista.store.postgres import (
     _JSON_STRING_OR_LARGE_NUMBER,
     MAX_KEY_BYTES,
     _AsyncConnection,
-    _check_conninfo,
-    _check_keys,
-    _check_text,
     _conninfo_to_uri,
     _expand_number,
     _parse_location,
     _redact_conninfo,
     _retry_delay,
     _to_jsonb,
+    _validate_conninfo,
+    _validate_keys,
+    _validate_text,
     _value_column_type,
 )
 from persista.testing.fixtures import psycopg_available, psycopg_not_available
@@ -1274,24 +1274,24 @@ def test__retry_delay_minimum(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _retry_delay(5) == 0.0
 
 
-##################################
-#     Tests for _check_keys      #
-##################################
+#####################################
+#     Tests for _validate_keys      #
+#####################################
 
 
 @pytest.mark.parametrize(
     "key",
     ["", "a", "é" * (MAX_KEY_BYTES // 2), "a" * MAX_KEY_BYTES, BACKSLASH + "0", "🎉"],
 )
-def test__check_keys(key: str) -> None:
+def test__validate_keys(key: str) -> None:
     keys = [key]
-    _check_keys(keys)
+    _validate_keys(keys)
     assert keys == [key]
 
 
-def test__check_keys_empty() -> None:
+def test__validate_keys_empty() -> None:
     keys: list[str] = []
-    _check_keys(keys)
+    _validate_keys(keys)
     assert keys == []
 
 
@@ -1305,9 +1305,9 @@ def test__check_keys_empty() -> None:
         pytest.param("é" * (MAX_KEY_BYTES // 2 + 1), r"has 2694 bytes", id="too_long_utf8"),
     ],
 )
-def test__check_keys_rejected(key: str, match: str) -> None:
+def test__validate_keys_rejected(key: str, match: str) -> None:
     with pytest.raises(ValueError, match=match):
-        _check_keys(["a", key])
+        _validate_keys(["a", key])
 
 
 #################################
@@ -1421,15 +1421,15 @@ def test__parse_location_invalid(conninfo: str) -> None:
     assert _parse_location(conninfo, {}) is None
 
 
-######################################
-#     Tests for _check_conninfo      #
-######################################
+#########################################
+#     Tests for _validate_conninfo      #
+#########################################
 
 
 @psycopg_available
-def test__check_conninfo() -> None:
+def test__validate_conninfo() -> None:
     conninfo = "postgresql://u:p%40ss@localhost/db"
-    _check_conninfo(conninfo)
+    _validate_conninfo(conninfo)
     assert _parse_location(conninfo, {}) == ("localhost", "", "db")
 
 
@@ -1444,9 +1444,9 @@ def test__check_conninfo() -> None:
         "postgresx://u:s3cret@h/db",
     ],
 )
-def test__check_conninfo_invalid_hides_the_password(conninfo: str) -> None:
+def test__validate_conninfo_invalid_hides_the_password(conninfo: str) -> None:
     with pytest.raises(ValueError, match=r"Invalid PostgreSQL connection string") as info:
-        _check_conninfo(conninfo)
+        _validate_conninfo(conninfo)
     assert ("cret" in str(info.value), info.value.__suppress_context__) == (False, False)
 
 
@@ -1598,16 +1598,16 @@ def test__value_column_type(name: str, binary: bool, expected: str) -> None:
     assert _value_column_type(codec) == expected
 
 
-#################################
-#     Tests for _check_text     #
-#################################
+####################################
+#     Tests for _validate_text     #
+####################################
 
 
 @pytest.mark.parametrize("payload", ["", "abc", "é"])
-def test__check_text(payload: str) -> None:
-    assert _check_text(payload) == payload
+def test__validate_text(payload: str) -> None:
+    assert _validate_text(payload) == payload
 
 
-def test__check_text_nul() -> None:
+def test__validate_text_nul() -> None:
     with pytest.raises(ValueError, match=r"cannot keep a NUL character"):
-        _check_text(f"a{chr(0)}")
+        _validate_text(f"a{chr(0)}")

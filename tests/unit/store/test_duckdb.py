@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from persista.store import DuckDBStore, PickleCodec
-from persista.store.duckdb import _check_unicode_keys, _get_database_lock
+from persista.store.duckdb import _get_database_lock, _validate_unicode_keys
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -538,20 +538,20 @@ def test_repr(store: DuckDBStore) -> None:
     assert repr(store) == ("DuckDBStore(\n  (database): :memory:\n  (closed): False\n)")
 
 
-#########################################
-#     Tests for _check_unicode_keys     #
-#########################################
+############################################
+#     Tests for _validate_unicode_keys     #
+############################################
 
 
 @pytest.mark.parametrize("params", [[], ["a", "é", ""], [1, None, b"a"]])
-def test__check_unicode_keys_valid(params: list[Any]) -> None:
-    _check_unicode_keys(params)
+def test__validate_unicode_keys_valid(params: list[Any]) -> None:
+    _validate_unicode_keys(params)
 
 
 @pytest.mark.parametrize("params", [[chr(0xD800)], ["a", 1, "b" + chr(0xDFFF)]])
-def test__check_unicode_keys_surrogate(params: list[Any]) -> None:
+def test__validate_unicode_keys_surrogate(params: list[Any]) -> None:
     with pytest.raises(ValueError, match=r"lone surrogate"):
-        _check_unicode_keys(params)
+        _validate_unicode_keys(params)
 
 
 ########################################

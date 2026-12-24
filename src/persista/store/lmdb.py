@@ -215,7 +215,7 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
         check_lmdb()
         kwargs: dict[str, Any] = dict(self._kwargs)
         if self._read_only:
-            _check_environment_files(
+            _validate_environment_files(
                 self._path, subdir=kwargs.get("subdir", True), lock=kwargs.get("lock", True)
             )
             kwargs |= {"readonly": True, "create": False}
@@ -398,7 +398,7 @@ def _encode_payload(payload: Payload) -> bytes:
     return payload.encode() if isinstance(payload, str) else payload
 
 
-def _check_environment_files(path: Path, *, subdir: bool, lock: bool) -> None:
+def _validate_environment_files(path: Path, *, subdir: bool, lock: bool) -> None:
     r"""Check that opening an LMDB environment would create no file.
 
     LMDB creates a missing lock file, even for a read-only environment.

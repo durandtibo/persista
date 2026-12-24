@@ -12,7 +12,7 @@ from persista.record.store import RecordStore
 from persista.store import BaseStore, InMemoryStore, NullStore, PickleCodec, SQLiteStore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
 
     from persista.store import OnConflict
 
@@ -502,9 +502,10 @@ def test_set_many_raise_duplicate_ids_writes_nothing(
     assert store.count() == 0
 
 
-def test_set_many_normalizes_on_conflict(store: RecordStore, duplicates: list[Record]) -> None:
-    store.set_many(duplicates, on_conflict=" Skip ")
-    assert store.get("1") == Record(id="1", metadata={"a": 1, "b": 1})
+def test_set_many_inexact_on_conflict_raises(store: RecordStore, duplicates: list[Record]) -> None:
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
+        store.set_many(duplicates, on_conflict=" Skip ")
+    assert store.count() == 0
 
 
 @pytest.mark.parametrize("records", [[], [Record(id="1")]])
@@ -558,11 +559,11 @@ async def test_aset_many_raise_duplicate_ids_writes_nothing(
     assert await store.acount() == 0
 
 
-async def test_aset_many_normalizes_on_conflict(
-    store: RecordStore, duplicates: list[Record]
-) -> None:
-    await store.aset_many(duplicates, on_conflict=" Skip ")
-    assert await store.aget("1") == Record(id="1", metadata={"a": 1, "b": 1})
+async def test_aset_many_inexact_on_conflict_raises() -> None:
+    async with RecordStore(InMemoryStore()) as store:
+        with pytest.raises(ValueError, match=r"on_conflict must be one of"):
+            await store.aset_many([Record(id="1")], on_conflict=" Skip ")
+        assert await store.acount() == 0
 
 
 @pytest.mark.parametrize("records", [[], [Record(id="1")]])
@@ -1004,3 +1005,39 @@ def test_record_store_set_batches_batch_size_not_an_int(value: object) -> None:
         pytest.raises(TypeError, match=r"batch_size must be an int"),
     ):
         store.set_batches([], batch_size=value)
+
+
+#############################################
+#     Tests for the order of the checks     #
+#############################################
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda store: store.get_many([1]), id="get_many"),
+        pytest.param(lambda store: store.set("1"), id="set"),
+        pytest.param(lambda store: store.set_many([1]), id="set_many"),
+        pytest.param(lambda store: store.set_many([], on_conflict="bogus"), id="on_conflict"),
+    ],
+)
+def test_closed_store_raises_before_checking_arguments(
+    call: Callable[[RecordStore], object],
+) -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        call(RecordStore(InMemoryStore()))
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda store: store.aget_many([1]), id="aget_many"),
+        pytest.param(lambda store: store.aset("1"), id="aset"),
+        pytest.param(lambda store: store.aset_many([1]), id="aset_many"),
+    ],
+)
+async def test_closed_store_raises_before_checking_arguments_async(
+    call: Callable[[RecordStore], Awaitable[object]],
+) -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        await call(RecordStore(InMemoryStore()))

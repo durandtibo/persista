@@ -1286,3 +1286,38 @@ def test_memoize_async_generator(cache: Cache) -> None:
 
     with pytest.raises(TypeError, match=r"a generator cannot be cached"):
         cache.memoize()(numbers)
+
+
+#############################################
+#     Tests for the order of the checks     #
+#############################################
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda cache: cache.get_many([1]), id="get_many"),
+        pytest.param(lambda cache: cache.set(["a"], 1), id="set"),
+        pytest.param(lambda cache: cache.set_many({"a": 1}, ttl=-1), id="set_many"),
+        pytest.param(lambda cache: cache.get_or_compute("a", int, ttl=-1), id="get_or_compute"),
+    ],
+)
+def test_closed_cache_raises_before_checking_arguments(call: Callable[[Cache], object]) -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        call(Cache())
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda cache: cache.aget_many([1]), id="aget_many"),
+        pytest.param(lambda cache: cache.aset(["a"], 1), id="aset"),
+        pytest.param(lambda cache: cache.aset_many({"a": 1}, ttl=-1), id="aset_many"),
+        pytest.param(lambda cache: cache.aget_or_compute("a", int, ttl=-1), id="aget_or_compute"),
+    ],
+)
+async def test_closed_cache_raises_before_checking_arguments_async(
+    call: Callable[[Cache], Any],
+) -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        await call(Cache())
