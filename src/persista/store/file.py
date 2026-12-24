@@ -5,6 +5,10 @@ The name of a file is the key, percent-encoded, followed by the
 extension of the codec. The upper-case letters of a key are also
 percent-encoded, so two keys never differ only by the case of their file
 names, which some file systems ignore.
+
+Every write takes an exclusive lock (``fcntl.flock``) on the file
+``.persista.lock`` of the directory, except on Windows, which has no
+``fcntl``.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ import contextlib
 import logging
 import os
 import re
+import sys
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, unquote
 from uuid import uuid4
@@ -25,8 +30,11 @@ from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
 
+if sys.platform != "win32":
+    import fcntl
+
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator, Iterator
     from os import PathLike
     from pathlib import Path
 
@@ -35,9 +43,14 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger(__name__)
 
+# The file of the lock of a directory. It is not the file of a key,
+# because no codec can have the extension ".lock".
+_LOCK_FILE_NAME = ".persista.lock"
+
 # The endings of the extensions that a codec cannot share: the files of
-# these codecs, or the temporary files, would look like its own.
-_RESERVED_EXTENSIONS = (".json", ".pkl", ".tmp")
+# these codecs, the temporary files or the lock file would look like its
+# own.
+_RESERVED_EXTENSIONS = (".json", ".pkl", ".tmp", ".lock")
 
 # The longest file name, in bytes, that the common file systems accept.
 # The names are ASCII, so it is also a number of characters.
@@ -80,10 +93,16 @@ class FileStore(BaseStore, MultilineDisplayMixin):
 
     Each file is written to a temporary file first, and then renamed, so
     a reader never sees a partial value. A write of several keys is atomic
-    per file only. A write with ``on_conflict`` set to ``"raise"``,
-    ``"skip"`` or ``"merge"`` is atomic against the other calls on the
-    same instance only: not against another instance or process that
-    writes the same directory.
+    per file only.
+
+    Every write holds an exclusive ``fcntl.flock`` on the file
+    ``.persista.lock`` of the directory, so ``on_conflict`` set to
+    ``"raise"``, ``"skip"`` or ``"merge"`` is atomic against the other
+    instances and processes that write the directory with a
+    ``FileStore``. Reads take no lock. The lock is advisory: it does not
+    stop other programs. It is not reliable on every network file system,
+    and there is none on Windows, where these writes are atomic within
+    one instance only.
 
     The async methods run in a worker thread of the store.
 
@@ -195,26 +214,28 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         return payloads
 
     def _put_many(self, items: dict[str, Payload]) -> None:
-        # Every name is built, and so checked, before a file is written.
+        # Every name is built, and so checked, before anything is written.
         names = self._file_names(list(items))
-        for key, payload in items.items():
-            _write_file(self._path / names[key], payload)
-        logger.debug("Added/replaced %d key-value pair(s)", len(items))
+        with _lock_directory(self._path):
+            self._write_files(names, items)
 
     def _update(self, keys: list[str], plan: Plan) -> None:
-        # Atomic against this instance only, because the base holds its
-        # lock. _get_many checks the names, so that a key that cannot be a
-        # file name is reported before a conflict.
-        if items := plan(self._get_many(keys)):
-            self._put_many(items)
+        # _get_many checks the names, so that a key that cannot be a file
+        # name is reported before a conflict.
+        with _lock_directory(self._path):
+            if items := plan(self._get_many(keys)):
+                self._write_files(self._file_names(list(items)), items)
 
     def _delete_many(self, keys: list[str]) -> None:
-        for name in self._file_names(keys).values():
-            (self._path / name).unlink(missing_ok=True)
+        names = self._file_names(keys)
+        with _lock_directory(self._path):
+            for name in names.values():
+                (self._path / name).unlink(missing_ok=True)
 
     def _clear(self) -> None:
-        for key in self._list_keys():
-            (self._path / _encode_file_name(key, self._extension)).unlink(missing_ok=True)
+        with _lock_directory(self._path):
+            for key in self._list_keys():
+                (self._path / _encode_file_name(key, self._extension)).unlink(missing_ok=True)
 
     def _count(self) -> int:
         return len(self._list_keys())
@@ -258,6 +279,21 @@ class FileStore(BaseStore, MultilineDisplayMixin):
             ValueError: If a key cannot be a file name.
         """
         return {key: _encode_file_name(key, self._extension) for key in keys}
+
+    def _write_files(self, names: dict[str, str], items: dict[str, Payload]) -> None:
+        r"""Write the files of some keys, with the lock of the directory
+        held by the caller.
+
+        Args:
+            names: The file name of each key of ``items``.
+            items: The payload of each key.
+
+        Raises:
+            OSError: If a file cannot be written.
+        """
+        for key, payload in items.items():
+            _write_file(self._path / names[key], payload)
+        logger.debug("Added/replaced %d key-value pair(s)", len(items))
 
     def _list_keys(self) -> list[str]:
         r"""List the keys of the files of the directory.
@@ -367,6 +403,42 @@ def _decode_file_name(name: str, extension: str) -> str | None:
         if _encode_file_name(key, extension) == name:
             return key
     return None
+
+
+@contextlib.contextmanager
+def _lock_directory(path: Path) -> Generator[None]:
+    r"""Hold an exclusive lock on a directory, against the other holders
+    of this lock: threads, instances and processes.
+
+    The lock is an ``fcntl.flock`` on the file ``.persista.lock`` of the
+    directory, which is created if needed and never removed. It is not
+    reentrant. On Windows, no lock is taken.
+
+    Args:
+        path: The directory.
+
+    Yields:
+        Nothing, once the lock is held.
+
+    Raises:
+        OSError: If the lock file cannot be opened or locked, for example
+            if the directory does not exist.
+    """
+    if sys.platform == "win32":
+        yield
+        return
+    lock_path = path / _LOCK_FILE_NAME
+    try:
+        descriptor = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o666)
+    except PermissionError:
+        # The lock file of another user: locking it needs no write access.
+        descriptor = os.open(lock_path, os.O_RDONLY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        # Closing the file releases the lock.
+        os.close(descriptor)
 
 
 def _write_file(path: Path, payload: Payload) -> None:
