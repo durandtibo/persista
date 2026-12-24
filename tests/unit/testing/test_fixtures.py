@@ -14,7 +14,6 @@ from persista.utils.imports import (
     is_redis_available,
     is_requests_available,
     is_rich_available,
-    is_urllib3_available,
 )
 
 if TYPE_CHECKING:
@@ -31,7 +30,6 @@ PAIRS = {
     "redis": is_redis_available,
     "requests": is_requests_available,
     "rich": is_rich_available,
-    "urllib3": is_urllib3_available,
 }
 
 

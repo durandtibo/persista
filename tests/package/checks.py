@@ -59,7 +59,6 @@ EXTRA_MODULES = {
     "redis": "redis",
     "requests": "requests",
     "rich": "rich",
-    "urllib3": "urllib3",
 }
 
 # ``persista.testing`` imports ``pytest``, which no extra installs.

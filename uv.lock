@@ -1318,9 +1318,6 @@ requests = [
 rich = [
     { name = "rich" },
 ]
-urllib3 = [
-    { name = "urllib3" },
-]
 
 [package.dev-dependencies]
 dev = [
@@ -1364,9 +1361,8 @@ requires-dist = [
     { name = "redis", extras = ["hiredis"], marker = "extra == 'redis'", specifier = ">=8.2.1,<9.0" },
     { name = "requests", marker = "extra == 'requests'", specifier = ">=2.32,<3.0" },
     { name = "rich", marker = "extra == 'rich'", specifier = ">=15.0,<16.0" },
-    { name = "urllib3", marker = "extra == 'urllib3'", specifier = ">=2.4,<3.0" },
 ]
-provides-extras = ["duckdb", "faker", "httpx", "lmdb", "psycopg", "redis", "requests", "rich", "urllib3"]
+provides-extras = ["duckdb", "faker", "httpx", "lmdb", "psycopg", "redis", "requests", "rich"]
 
 [package.metadata.requires-dev]
 dev = [

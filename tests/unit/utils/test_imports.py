@@ -23,7 +23,6 @@ LIBRARIES = [
     ("redis", "redis"),
     ("requests", "requests"),
     ("rich", "rich"),
-    ("urllib3", "urllib3"),
 ]
 NAMES = [name for name, _ in LIBRARIES]
 
