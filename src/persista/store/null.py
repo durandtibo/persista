@@ -13,7 +13,6 @@ from persista.store.base import BaseStore
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import Self
 
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
@@ -71,14 +70,6 @@ class NullStore(BaseStore, InlineDisplayMixin):
 
     def __init__(self, *, codec: Codec | None = None, read_only: bool = False) -> None:
         super().__init__(codec=codec, read_only=read_only)
-
-    def to_uri(self) -> str:
-        return "null://"
-
-    @classmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
-        del uri
-        return cls(**kwargs)
 
     def _open(self) -> None:
         pass

@@ -219,31 +219,6 @@ def test_read_only_database_without_table(tmp_path: Path) -> None:
         DuckDBStore(path, read_only=True).open()
 
 
-# --- URIs ---
-
-
-@pytest.mark.parametrize(
-    ("codec", "uri"),
-    [(None, "duckdb:%3Amemory%3A"), (PickleCodec(), "duckdb+pickle:%3Amemory%3A")],
-)
-def test_to_uri(codec: PickleCodec | None, uri: str) -> None:
-    assert DuckDBStore(codec=codec).to_uri() == uri
-
-
-def test_from_uri_pickle_codec() -> None:
-    assert isinstance(DuckDBStore.from_uri("duckdb+pickle::memory:")._codec, PickleCodec)
-
-
-def test_from_uri_passes_kwargs() -> None:
-    store = DuckDBStore.from_uri("duckdb::memory:", config={"threads": 1})
-    assert store._kwargs == {"config": {"threads": 1}}
-
-
-def test_uri_of_path_reconnects(path: Path) -> None:
-    with DuckDBStore.from_uri(DuckDBStore(path).to_uri(), read_only=True) as store:
-        assert store.get("1") == {"a": 1}
-
-
 # --- connection ---
 
 

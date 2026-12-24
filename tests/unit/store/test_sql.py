@@ -13,8 +13,6 @@ from persista.store.sql import (
     _is_unicode,
     build_where,
     can_push_down,
-    decode_sql_uri,
-    encode_sql_uri,
     select_push_down_fields,
     validate_table_layout,
     value_column_type,
@@ -323,53 +321,6 @@ def test_build_where_condition_error() -> None:
         build_where({"a": 1}, failing)
 
 
-####################################
-#     Tests for encode_sql_uri     #
-####################################
-
-
-@pytest.mark.parametrize(
-    ("codec", "expected"),
-    [(JsonCodec(), "sqlite:/data/a%20b.db"), (PickleCodec(), "sqlite+pickle:/data/a%20b.db")],
-)
-def test_encode_sql_uri(codec: Codec, expected: str) -> None:
-    assert encode_sql_uri("sqlite", "/data/a b.db", codec) == expected
-
-
-####################################
-#     Tests for decode_sql_uri     #
-####################################
-
-
-@pytest.mark.parametrize(
-    ("uri", "codec_type"),
-    [("sqlite:/data/a%20b.db", JsonCodec), ("sqlite+pickle:/data/a%20b.db", PickleCodec)],
-)
-def test_decode_sql_uri(uri: str, codec_type: type) -> None:
-    database, codec = decode_sql_uri(uri, scheme="sqlite")
-    assert (database, type(codec)) == ("/data/a b.db", codec_type)
-
-
-def test_decode_sql_uri_keeps_given_codec() -> None:
-    codec = CustomJsonCodec()
-    assert decode_sql_uri("sqlite:data.db", scheme="sqlite", codec=codec)[1] is codec
-
-
-@pytest.mark.parametrize("uri", ["duckdb:data.db", "sqlite+json:data.db", "data.db"])
-def test_decode_sql_uri_other_scheme(uri: str) -> None:
-    with pytest.raises(ValueError, match=r"Invalid scheme"):
-        decode_sql_uri(uri, scheme="sqlite")
-
-
-@pytest.mark.parametrize(
-    ("uri", "codec"),
-    [("sqlite:data.db", PickleCodec()), ("sqlite+pickle:data.db", JsonCodec())],
-)
-def test_decode_sql_uri_codec_mismatch(uri: str, codec: Codec) -> None:
-    with pytest.raises(ValueError, match=r"does not match the scheme"):
-        decode_sql_uri(uri, scheme="sqlite", codec=codec)
-
-
 ##############################
 #     Tests for SQLStore     #
 ##############################
@@ -387,51 +338,6 @@ def test_sql_store_custom_codec() -> None:
     with SQLiteStore(codec=OtherCodec()) as store:
         store.set("a", {"x": 1})
         assert store.get("a") == {"x": 1}
-
-
-# --- URI ---
-
-
-def test_to_uri(tmp_path: Path) -> None:
-    path = tmp_path / "data.sqlite"
-    assert SQLiteStore(path).to_uri() == encode_sql_uri("sqlite", path.resolve(), JsonCodec())
-
-
-def test_to_uri_pickle_codec() -> None:
-    assert SQLiteStore(codec=PickleCodec()).to_uri() == "sqlite+pickle:%3Amemory%3A"
-
-
-@pytest.mark.parametrize("codec", [JsonCodec(), PickleCodec()])
-def test_from_uri_keeps_codec(codec: Codec) -> None:
-    store = SQLiteStore.from_uri(SQLiteStore(codec=codec).to_uri())
-    assert type(store._codec) is type(codec)
-
-
-def test_from_uri_returns_closed_store() -> None:
-    assert SQLiteStore.from_uri("sqlite::memory:").closed
-
-
-def test_from_uri_passes_kwargs() -> None:
-    assert SQLiteStore.from_uri("sqlite::memory:", timeout=1.0)._kwargs == {"timeout": 1.0}
-
-
-def test_from_uri_passes_codec() -> None:
-    codec = PickleCodec()
-    assert SQLiteStore.from_uri("sqlite+pickle::memory:", codec=codec)._codec is codec
-
-
-def test_from_uri_codec_mismatch() -> None:
-    with pytest.raises(ValueError, match=r"does not match the scheme"):
-        SQLiteStore.from_uri("sqlite::memory:", codec=PickleCodec())
-
-
-def test_from_uri_read_only(tmp_path: Path) -> None:
-    store = SQLiteStore.from_uri(SQLiteStore(tmp_path / "a.db").to_uri(), read_only=True)
-    assert store._read_only
-
-
-def test__uri_kwargs() -> None:
-    assert SQLStore._uri_kwargs("data.db") == {}
 
 
 # --- _init_schema ---
@@ -814,14 +720,6 @@ def test__display_fields_options(tmp_path: Path) -> None:
         "codec": codec,
         "read_only": True,
     }
-
-
-def test_from_uri_of_a_memory_database_gives_a_private_empty_database(
-    filled_store: SQLiteStore,
-) -> None:
-    with SQLiteStore.from_uri(filled_store.to_uri()) as restored:
-        restored.set("new", {})
-        assert (restored.count(), filled_store.count()) == (1, 3)
 
 
 @pytest.mark.parametrize(("size", "expected"), [(99, 99), (100, 100), (101, 100), (2000, 100)])

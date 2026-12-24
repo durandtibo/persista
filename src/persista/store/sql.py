@@ -12,8 +12,6 @@ __all__ = [
     "SQLStore",
     "build_where",
     "can_push_down",
-    "decode_sql_uri",
-    "encode_sql_uri",
     "select_push_down_fields",
     "validate_table_layout",
     "value_column_type",
@@ -27,13 +25,11 @@ from coola.utils.batching import batchify
 
 from persista.store.base import BaseStore
 from persista.store.codec import JsonCodec
-from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
 from persista.store.validation import is_valid_field_name, validate_table_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
     from pathlib import Path
-    from typing import Self
 
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
@@ -262,60 +258,6 @@ def build_where(
     return " AND ".join(conditions), params
 
 
-def encode_sql_uri(scheme: str, database: Path | str, codec: Codec) -> str:
-    r"""Encode the location of a SQL store as a URI that carries its
-    codec.
-
-    Args:
-        scheme: The URI scheme of the backend, such as ``"sqlite"``. The
-            suffix ``+<name>`` is added for a codec that is not named
-            ``"json"``.
-        database: The database of the store.
-        codec: The codec of the store.
-
-    Returns:
-        The URI.
-
-    Example:
-        ```pycon
-        >>> from persista.store import PickleCodec
-        >>> from persista.store.sql import encode_sql_uri
-        >>> encode_sql_uri("sqlite", "/tmp/data.db", PickleCodec())
-        'sqlite+pickle:/tmp/data.db'
-
-        ```
-    """
-    return encode_path_uri(codec_uri_scheme(codec, scheme), str(database))
-
-
-def decode_sql_uri(uri: str, *, scheme: str, codec: Codec | None = None) -> tuple[str, Codec]:
-    r"""Decode a URI produced by :func:`encode_sql_uri`.
-
-    Args:
-        uri: The URI to decode.
-        scheme: The URI scheme of the backend, without suffix.
-        codec: The codec of the store. It must have the name of the scheme
-            of ``uri``, and is required for a codec that is not built in.
-
-    Returns:
-        The database and the codec.
-
-    Raises:
-        ValueError: If the scheme of ``uri`` is neither ``scheme`` nor
-            ``scheme+<name>``, if the name of ``codec`` does not match the
-            scheme, or if ``codec`` is needed and not given.
-
-    Example:
-        ```pycon
-        >>> from persista.store.sql import decode_sql_uri
-        >>> decode_sql_uri("sqlite+pickle:/tmp/data.db", scheme="sqlite")
-        ('/tmp/data.db', PickleCodec())
-
-        ```
-    """
-    return decode_codec_uri(uri, prefix=scheme, codec=codec)
-
-
 class SQLStore(BaseStore):
     r"""Define a base class for the stores that keep their values in a
     SQL table.
@@ -324,8 +266,8 @@ class SQLStore(BaseStore):
     with SQL statements. A subclass implements ``_open`` and ``_close``,
     the methods that run a statement (``_fetch``, ``_execute``,
     ``_executemany``, ``_fetch_batches`` and ``_transaction``),
-    ``_table_columns`` and ``_filter_condition``, and sets ``_scheme``
-    and ``_key_type``. It also sets ``_marker`` if the parameter marker of
+    ``_table_columns`` and ``_filter_condition``, and sets
+    ``_key_type``. It also sets ``_marker`` if the parameter marker of
     its driver is not ``?``.
 
     With a :class:`~persista.store.JsonCodec`, the candidates of
@@ -364,9 +306,6 @@ class SQLStore(BaseStore):
         ```
     """
 
-    #: URI scheme of the backend, without the suffix of the codec.
-    _scheme: ClassVar[str]
-
     #: Type of the key column.
     _key_type: ClassVar[str]
 
@@ -394,50 +333,6 @@ class SQLStore(BaseStore):
         # not isolate the writers of one database.
         self._write_lock: contextlib.AbstractContextManager[Any] = contextlib.nullcontext()
         self._build_queries()
-
-    def to_uri(self) -> str:
-        return encode_sql_uri(self._scheme, self._database, self._codec)
-
-    @classmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
-        r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
-
-        The scheme of the URI gives the codec. The other arguments of the
-        constructor, such as the arguments of the driver, are not part of
-        the URI: pass them again. The URI of a ``":memory:"`` database gives
-        a new, empty database. A database file is an absolute path, so its
-        URI is only valid on a machine with the same files (a SQLite
-        ``file:`` URI is kept as it was given).
-
-        Args:
-            uri: A URI produced by :meth:`to_uri`.
-            **kwargs: The keyword arguments of the constructor, such
-                as ``read_only``. A ``codec`` must have the name of the codec of the scheme.
-
-        Returns:
-            A new store instance, not opened.
-
-        Raises:
-            ValueError: If the scheme of ``uri`` is not one of this class,
-                or if ``codec`` does not match it.
-        """
-        database, codec = decode_sql_uri(uri, scheme=cls._scheme, codec=kwargs.pop("codec", None))
-        kwargs = {**cls._uri_kwargs(database), **kwargs}
-        return cls(database, codec=codec, **kwargs)
-
-    @classmethod
-    def _uri_kwargs(cls, database: str) -> dict[str, Any]:
-        r"""Return the keyword arguments that the constructor needs to
-        use the database of a URI.
-
-        Args:
-            database: The database decoded from the URI.
-
-        Returns:
-            The keyword arguments. The default is none.
-        """
-        del database
-        return {}
 
     ##########################
     #     Backend access     #

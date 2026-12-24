@@ -39,7 +39,6 @@ from persista.store import (
     PostgresStore,
     RedisStore,
     SQLiteStore,
-    store_from_uri,
 )
 from persista.testing.fixtures import duckdb_available, lmdb_available
 from tests.integration.store.codec_helpers import GzipJsonCodec, TextJsonCodec
@@ -1259,27 +1258,6 @@ async def test_record_store_aset_batches(record_store: RecordStore, records: lis
     await record_store.aset_batches(records, batch_size=3)
     result = [record async for record in record_store.avalues()]
     assert sorted(result, key=lambda record: record.id) == records
-
-
-@pytest.mark.parametrize("codec", [PickleCodec(), GzipJsonCodec(), TextJsonCodec()])
-@pytest.mark.parametrize(
-    "store_cls",
-    [
-        pytest.param(FileStore, id="file"),
-        pytest.param(SQLiteStore, id="sqlite"),
-        pytest.param(DuckDBStore, id="duckdb", marks=duckdb_available),
-        pytest.param(LmdbStore, id="lmdb", marks=lmdb_available),
-    ],
-)
-def test_uri_round_trip_with_codec(
-    tmp_path: Path, store_cls: type[BaseStore], codec: Codec
-) -> None:
-    r"""Test that the URI of a store reopens its data with its codec."""
-    with store_cls(tmp_path / "data", codec=codec) as store:
-        store.set("a", {"x": 1})
-        uri = store.to_uri()
-    with store_from_uri(uri, codec=codec) as reopened:
-        assert reopened.get("a") == {"x": 1}
 
 
 def test_record_store_tuple_round_trip(store: BaseStore) -> None:

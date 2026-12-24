@@ -24,13 +24,11 @@ from coola.utils.batching import batchify
 from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
-from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from os import PathLike
     from pathlib import Path
-    from typing import Self
 
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
@@ -157,7 +155,6 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         read_only: bool = False,
     ) -> None:
         super().__init__(codec=codec, read_only=read_only)
-        self._scheme = codec_uri_scheme(self._codec, "file", json_suffix=True)
         self._extension = _file_extension(self._codec.name)
         self._path = sanitize_path(path)
         if self._path.exists() and not self._path.is_dir():
@@ -168,33 +165,6 @@ class FileStore(BaseStore, MultilineDisplayMixin):
     def path(self) -> Path:
         r"""The directory where the files are kept."""
         return self._path
-
-    def to_uri(self) -> str:
-        return encode_path_uri(self._scheme, str(self._path))
-
-    @classmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
-        r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
-
-        The scheme of the URI gives the codec. The path is absolute, so
-        the URI is only valid on a machine with the same files.
-
-        Args:
-            uri: A URI produced by :meth:`to_uri`.
-            **kwargs: The keyword arguments of the constructor. A
-                ``codec`` must have the name of the codec of the scheme.
-
-        Returns:
-            A new store instance, not opened.
-
-        Raises:
-            ValueError: If the scheme of ``uri`` is not one of this class,
-                or if ``codec`` does not match it.
-        """
-        path, codec = decode_codec_uri(
-            uri, prefix="file", json_suffix=True, codec=kwargs.pop("codec", None)
-        )
-        return cls(path, codec=codec, **kwargs)
 
     ######################
     #     Primitives     #

@@ -66,17 +66,6 @@ def test_set_value_of_the_codec() -> None:
         assert store.get("1") is None
 
 
-# --- URI ---
-
-
-def test_to_uri(store: NullStore) -> None:
-    assert store.to_uri() == "null://"
-
-
-def test_from_uri_returns_closed_store() -> None:
-    assert NullStore.from_uri("null://").closed
-
-
 # --- everything written is forgotten ---
 
 

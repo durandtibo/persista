@@ -42,7 +42,6 @@ from persista.store import (
     PostgresStore,
     RedisStore,
     SQLiteStore,
-    store_from_uri,
 )
 from persista.testing.fixtures import (
     duckdb_available,
@@ -77,29 +76,21 @@ REDIS_PREFIX = f"persista-contract-{uuid.uuid4().hex}"
 POSTGRES_PREFIX = f"contract_{uuid.uuid4().hex[:12]}_"
 
 
-def postgres_store(codec: Codec, path: Path) -> BaseStore:
+def postgres_store(codec: Codec, path: Path, **kwargs: Any) -> BaseStore:
     r"""Return a PostgreSQL store with one table per directory, as the
     backends that use files."""
     table = POSTGRES_PREFIX + hashlib.sha256(str(path).encode()).hexdigest()[:24]
-    return PostgresStore(get_postgres_conninfo() or "", codec=codec, table=table)
+    return PostgresStore(get_postgres_conninfo() or "", codec=codec, table=table, **kwargs)
 
 
 class PrimitivesOnlyStore(BaseStore):
-    r"""A store that implements nothing but the primitives and the URI
-    methods, as a custom backend does."""
+    r"""A store that implements nothing but the primitives as a custom
+    backend does."""
 
     def __init__(self, *, codec: Codec | None = None, read_only: bool = False) -> None:
         super().__init__(codec=codec, read_only=read_only)
         self.data: dict[str, Payload] = {}
         self.closed_iterators = 0
-
-    def to_uri(self) -> str:
-        return "primitives://"
-
-    @classmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> PrimitivesOnlyStore:
-        del uri
-        return cls(**kwargs)
 
     def _open(self) -> None:
         pass
@@ -161,19 +152,26 @@ class BlockingStore(PrimitivesOnlyStore):
 
 
 # The backends that implement the primitives and keep data. Each factory
-# takes the codec and a directory for the data.
-BACKENDS: dict[str, Callable[[Codec, Path], BaseStore]] = {
-    "in_memory": lambda codec, _path: InMemoryStore(codec=codec),
-    "primitives_only": lambda codec, _path: PrimitivesOnlyStore(codec=codec),
-    "sqlite": lambda codec, path: SQLiteStore(path / "data.sqlite", codec=codec),
-    "sqlite_memory": lambda codec, _path: SQLiteStore(codec=codec),
-    "duckdb": lambda codec, path: DuckDBStore(path / "data.duckdb", codec=codec),
-    "duckdb_memory": lambda codec, _path: DuckDBStore(codec=codec),
-    "file": lambda codec, path: FileStore(path / "files", codec=codec),
-    "lmdb": lambda codec, path: LmdbStore(path / "lmdb", codec=codec, map_size=2**26),
+# takes the codec, a directory for the data and the other options of the
+# constructor. Two stores of the same directory share their data.
+BACKENDS: dict[str, Callable[..., BaseStore]] = {
+    "in_memory": lambda codec, _path, **kwargs: InMemoryStore(codec=codec, **kwargs),
+    "primitives_only": lambda codec, _path, **kwargs: PrimitivesOnlyStore(codec=codec, **kwargs),
+    "sqlite": lambda codec, path, **kwargs: SQLiteStore(
+        path / "data.sqlite", codec=codec, **kwargs
+    ),
+    "sqlite_memory": lambda codec, _path, **kwargs: SQLiteStore(codec=codec, **kwargs),
+    "duckdb": lambda codec, path, **kwargs: DuckDBStore(
+        path / "data.duckdb", codec=codec, **kwargs
+    ),
+    "duckdb_memory": lambda codec, _path, **kwargs: DuckDBStore(codec=codec, **kwargs),
+    "file": lambda codec, path, **kwargs: FileStore(path / "files", codec=codec, **kwargs),
+    "lmdb": lambda codec, path, **kwargs: LmdbStore(
+        path / "lmdb", codec=codec, map_size=2**26, **kwargs
+    ),
     # One namespace per directory, as the backends that use files.
-    "redis": lambda codec, path: RedisStore(
-        REDIS_URL, codec=codec, namespace=f"{REDIS_PREFIX}:{path}"
+    "redis": lambda codec, path, **kwargs: RedisStore(
+        REDIS_URL, codec=codec, namespace=f"{REDIS_PREFIX}:{path}", **kwargs
     ),
     "postgres": postgres_store,
 }
@@ -1017,46 +1015,19 @@ def test_other_threads_can_write_between_two_batches(store: BaseStore) -> None:
 ###########################
 
 
-def uri_options(store: BaseStore) -> dict[str, Any]:
-    r"""Return the arguments of the constructor that the URI of a store
-    does not describe, and that ``from_uri`` needs to read its data."""
-    if isinstance(store, RedisStore):
-        return {"codec": store._codec, "namespace": store.namespace}
-    if isinstance(store, PostgresStore):
-        return {"codec": store._codec, "table": store._table}
-    return {}
-
-
 @pytest.mark.parametrize("backend", backend_params(PERSISTENT))
-def test_uri_reconnects_to_the_data(backend: str, codec: Codec, tmp_path: Path) -> None:
+def test_new_store_reads_the_data(backend: str, codec: Codec, tmp_path: Path) -> None:
     with BACKENDS[backend](codec, tmp_path) as store:
         store.set("a", {"v": 1})
-    with store.from_uri(store.to_uri(), **uri_options(store)) as restored:
+    with BACKENDS[backend](codec, tmp_path) as restored:
         assert restored.get("a") == {"v": 1}
-
-
-@pytest.mark.parametrize("backend", backend_params(["file", "sqlite", "duckdb", "lmdb"]))
-def test_store_from_uri_reads_the_data_of_a_local_store(
-    backend: str, codec: Codec, tmp_path: Path
-) -> None:
-    with BACKENDS[backend](codec, tmp_path) as store:
-        store.set("a", {"v": 1})
-    with store_from_uri(store.to_uri()) as restored:
-        assert restored.get("a") == {"v": 1}
-
-
-@pytest.mark.parametrize("backend", backend_params([*BACKENDS]))
-def test_from_uri_accepts_the_codec(backend: str, codec: Codec, tmp_path: Path) -> None:
-    store = BACKENDS[backend](codec, tmp_path)
-    restored = store.from_uri(store.to_uri(), codec=codec)
-    assert restored._codec is codec
 
 
 @pytest.mark.parametrize("backend", backend_params(PERSISTENT))
 def test_read_only_store_reads_the_data(backend: str, codec: Codec, tmp_path: Path) -> None:
     with BACKENDS[backend](codec, tmp_path) as store:
         store.set("a", {"v": 1})
-    with store.from_uri(store.to_uri(), read_only=True, **uri_options(store)) as restored:
+    with BACKENDS[backend](codec, tmp_path, read_only=True) as restored:
         assert restored.get("a") == {"v": 1}
 
 
@@ -1064,12 +1035,11 @@ def test_read_only_store_reads_the_data(backend: str, codec: Codec, tmp_path: Pa
 def test_read_only_store_does_not_create_anything(
     backend: str, codec: Codec, tmp_path: Path
 ) -> None:
-    missing = BACKENDS[backend](codec, tmp_path / "missing")
-    restored = missing.from_uri(missing.to_uri(), read_only=True)
+    store = BACKENDS[backend](codec, tmp_path / "missing", read_only=True)
     # Each driver has its own error for a database that does not exist.
     errors = r"unable to open database|database does not exist|No LMDB environment|No FileStore directory"
     with pytest.raises(Exception, match=errors):
-        restored.open()
+        store.open()
     assert list(tmp_path.iterdir()) == []
 
 
@@ -1095,7 +1065,7 @@ def read_only_store(backend: str, codec: Codec, path: Path) -> BaseStore:
         return PrimitivesOnlyStore(codec=codec, read_only=True)
     with BACKENDS[backend](codec, path) as store:
         store.set("a", {"v": 1})
-    return store.from_uri(store.to_uri(), read_only=True, **uri_options(store))
+    return BACKENDS[backend](codec, path, read_only=True)
 
 
 WRITES: dict[str, Callable[[BaseStore], object]] = {
@@ -1256,11 +1226,6 @@ def test_repr_does_not_show_the_number_of_values(any_store: BaseStore) -> None:
 
 def test_constructor_does_not_open(any_store: BaseStore) -> None:
     assert any_store.closed
-
-
-def test_uri_gives_a_closed_store_of_the_same_class(any_store: BaseStore) -> None:
-    restored = any_store.from_uri(any_store.to_uri())
-    assert (type(restored), restored.closed) == (type(any_store), True)
 
 
 #########################

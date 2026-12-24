@@ -30,7 +30,7 @@ What the records guarantee, and where each guarantee stops. The
 | Property        | Guarantee                                                                                                                                        | Limits                                                                                                                                                                          |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Plain value     | A `Record` is an id and a read-only metadata mapping. It can be compared, hashed, pickled and copied.                                            | The copy of the metadata is shallow, pickling needs metadata that can be pickled, a record that holds `NaN` is equal to itself only, and `dataclasses.asdict` is not supported. |
-| Thin layer      | `RecordStore` converts records and delegates to a `BaseStore`: same method names, conflict strategies, filter semantics and errors.              | `filter` returns a list, there is no `to_uri`/`from_uri`, `get_many` needs a list of ids, and records of one list or batch that share an id are resolved by `on_conflict`.      |
+| Thin layer      | `RecordStore` converts records and delegates to a `BaseStore`: same method names, conflict strategies, filter semantics and errors.              | `filter` returns a list, `get_many` needs a list of ids, and records of one list or batch that share an id are resolved by `on_conflict`.                                       |
 | One equality    | `==`, filters, id derivation and duplicate analyses agree: `1`, `"1"` and `True` differ, `1` and `1.0` are equal, and so are a list and a tuple. | They [differ](#when-are-two-values-equal) for `NaN` and other types. `filter_by_metadata_range`, `sort_by_metadata` and `find_orphan_references` use the comparisons of Python. |
 | Honest analyses | An analysis that is approximate says so in its name or docstring.                                                                                | `count_approx_duplicate_records` can overcount, and `find_near_duplicate_record_ids` can miss or wrongly group records.                                                         |
 | No side effect  | The filter, sort and analysis functions do not modify their input, and accept any iterable of records, consumed once.                            | Some keep every record or every distinct value in memory.                                                                                                                       |
@@ -222,9 +222,6 @@ The metadata of a record is stored as a value of the underlying store, so the
 [codec of the store](store.md#values-and-codecs) decides which metadata it accepts. For example,
 `RecordStore(InMemoryStore())` only accepts metadata that JSON can represent, and returns a tuple
 as a list; use `RecordStore(InMemoryStore(codec=PickleCodec()))` to keep Python types.
-
-A [store URI](store.md#store-uris) belongs to the underlying store: use
-`record_store.store.to_uri()`, and `RecordStore(store_from_uri(uri))` to reconnect.
 
 ### Handling Conflicts
 

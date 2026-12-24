@@ -8,7 +8,6 @@ the database to do. What a real server does with it is tested in
 from __future__ import annotations
 
 import logging
-import traceback
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -18,7 +17,6 @@ from persista.store import JsonCodec, PickleCodec, PostgresStore
 from persista.store.plan import build_plan
 from persista.store.postgres import (
     MAX_KEY_BYTES,
-    _conninfo_to_uri,
     _parse_location,
     _redact_conninfo,
     _retry_delay,
@@ -196,40 +194,6 @@ def test_connection(store: PostgresStore, connection: MagicMock) -> None:
 def test_connection_closed_store() -> None:
     with pytest.raises(RuntimeError, match=r"PostgresStore is not open"):
         _ = PostgresStore(URL).connection
-
-
-# --- URI ---
-
-
-@psycopg_available
-@pytest.mark.parametrize("scheme", ["postgresql", "postgres"])
-def test_to_uri_keeps_a_uri(scheme: str) -> None:
-    uri = f"{scheme}://user:secret@localhost/db?sslmode=require"
-    assert PostgresStore(uri, table="t", codec=PickleCodec()).to_uri() == uri
-
-
-@psycopg_available
-def test_to_uri_converts_a_connection_string() -> None:
-    store = PostgresStore("host=localhost port=5433 dbname=db user=ann")
-    assert store.to_uri() == "postgresql://ann@localhost:5433/db"
-
-
-@psycopg_available
-def test_from_uri_read_only() -> None:
-    assert PostgresStore.from_uri(URL, read_only=True).read_only
-
-
-@psycopg_available
-def test_from_uri() -> None:
-    store = PostgresStore.from_uri(URL)
-    assert (store.to_uri(), store.closed) == (URL, True)
-
-
-@psycopg_available
-def test_from_uri_passes_the_arguments() -> None:
-    codec = PickleCodec()
-    store = PostgresStore.from_uri(URL, codec=codec, table="t", connect_timeout=3)
-    assert (store._codec, store._table, store._kwargs) == (codec, "t", {"connect_timeout": 3})
 
 
 # --- _open ---
@@ -1067,61 +1031,6 @@ def test__redact_conninfo_kwargs() -> None:
     assert _redact_conninfo(URL, {"dbname": "other"}) == "postgresql://localhost:5432/other"
 
 
-######################################
-#     Tests for _conninfo_to_uri     #
-######################################
-
-
-@psycopg_available
-@pytest.mark.parametrize(
-    ("conninfo", "uri"),
-    [
-        pytest.param("dbname=db", "postgresql:///db", id="dbname"),
-        pytest.param(
-            "host=h port=1 dbname=d user=u password=p",
-            "postgresql://u:p@h:1/d",
-            id="all",
-        ),
-        pytest.param(
-            "host=h dbname=d user=u password='p@s:s/w?d#'",
-            "postgresql://u:p%40s%3As%2Fw%3Fd%23@h/d",
-            id="special_password",
-        ),
-        pytest.param("host=/var/run/pg dbname=d", "postgresql://%2Fvar%2Frun%2Fpg/d", id="socket"),
-        pytest.param("host=::1 dbname=d", "postgresql://[::1]/d", id="ipv6"),
-        pytest.param(
-            "host=a,b port=1,2 dbname=d",
-            "postgresql:///d?host=a%2Cb&port=1%2C2",
-            id="several_servers",
-        ),
-        pytest.param("host=h password=p", "postgresql://:p@h/", id="password_only"),
-        pytest.param(
-            "host=h options='-c a=b'",
-            "postgresql://h/?options=-c%20a%3Db",
-            id="option_with_space",
-        ),
-    ],
-)
-def test__conninfo_to_uri(conninfo: str, uri: str) -> None:
-    assert _conninfo_to_uri(conninfo) == uri
-
-
-@psycopg_available
-@pytest.mark.parametrize(
-    "conninfo",
-    [
-        "host=h dbname=d user=u password='p@s:s/w?d#%'",
-        "host=/var/run/pg dbname='a b' user='a@b'",
-        "host=::1 port=5432 dbname=d",
-        "host=a,b port=1,2 dbname=d",
-        "host=h password=p options='-c a=b'",
-    ],
-)
-def test__conninfo_to_uri_keeps_the_options(conninfo: str) -> None:
-    parse = psycopg.conninfo.conninfo_to_dict
-    assert parse(_conninfo_to_uri(conninfo)) == parse(conninfo)
-
-
 @psycopg_available
 def test_open_checks_the_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     store = PostgresStore(URL)
@@ -1130,29 +1039,6 @@ def test_open_checks_the_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(RuntimeError, match=r"the driver is missing"):
         store.open()
     assert store.closed
-
-
-@psycopg_available
-@pytest.mark.parametrize(
-    "conninfo",
-    [
-        "redis://user:s3cret@localhost:1/0",
-        "user:s3cret@localhost",
-        "host=localhost password=s3cret bogus",
-        "password=s3cret host='unterminated",
-    ],
-)
-def test_to_uri_malformed_string_hides_the_password(conninfo: str) -> None:
-    store = PostgresStore(conninfo)
-    with pytest.raises(ValueError, match=r"Invalid PostgreSQL connection string") as info:
-        store.to_uri()
-    assert "s3cret" not in "".join(traceback.format_exception(info.value))
-
-
-@psycopg_available
-def test_to_uri_does_not_parse_a_uri_with_invalid_characters() -> None:
-    uri = f"postgresql://user:s3cret@ho{chr(0x2100)}st/db"
-    assert PostgresStore(uri).to_uri() == uri
 
 
 @psycopg_available

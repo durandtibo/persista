@@ -22,7 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 import pytest
 
 from persista.cache import Cache
-from persista.store import PickleCodec, RedisStore, store_from_uri
+from persista.store import PickleCodec, RedisStore
 from persista.testing.fixtures import httpx_available, redis_available
 from persista.utils.imports import is_httpx_available, is_redis_available
 from tests.integration.store.redis_helpers import (
@@ -332,23 +332,6 @@ async def test_protocols(namespace: str, protocol: int) -> None:
 def test_client_returns_the_stored_bytes(store: RedisStore, namespace: str) -> None:
     store.set("1", {"a": 1})
     assert store.client.get(f"{namespace}:v:1") == b'{"a": 1}'
-
-
-# --- URI ---
-
-
-def test_from_uri_with_the_options_reads_the_data(namespace: str) -> None:
-    codec = PickleCodec()
-    with RedisStore(REDIS_URL, codec=codec, namespace=namespace) as store:
-        store.set("1", {"tags": {"a"}})
-        uri = store.to_uri()
-    with RedisStore.from_uri(uri, codec=codec, namespace=namespace) as restored:
-        assert restored.get("1") == {"tags": {"a"}}
-
-
-def test_store_from_uri_uses_the_default_options() -> None:
-    with store_from_uri(REDIS_URL) as restored:
-        assert (type(restored), restored.namespace) == (RedisStore, "persista")
 
 
 # --- secrets ---

@@ -36,8 +36,7 @@ _JSON_ENCODER = json.JSONEncoder(allow_nan=False)
 # The first byte of a JSON object in UTF-8.
 _OPEN_BRACE = ord("{")
 
-# The names that a codec can have: they are used in URI schemes and in
-# file extensions.
+# The names that a codec can have: they are used in file extensions.
 _CODEC_NAME = re.compile(r"[a-z0-9+.-]+")
 
 
@@ -252,7 +251,7 @@ class Codec(Protocol):
 
     #: Name of the codec, such as ``"json"``, ``"pickle"`` or
     #: ``"json+gzip"``: lower-case letters, digits, ``+``, ``-`` and ``.``.
-    #: It is part of the URI of a store, of the file extension of a
+    #: It is part of the file extension of a
     #: ``FileStore`` and, for ``"json"``, selects the type of the value
     #: column of a SQL store.
     name: str

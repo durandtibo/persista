@@ -17,6 +17,7 @@ from persista.store.redis import (
     _encode_members,
     _present,
     _redact_url,
+    _split_url,
     _validate_url,
 )
 from persista.testing.fixtures import redis_available, redis_not_available
@@ -94,7 +95,7 @@ def test_init_without_redis() -> None:
 @redis_available
 def test_init_defaults() -> None:
     store = RedisStore()
-    assert (store.to_uri(), store.namespace, store.closed) == (URL, "persista", True)
+    assert (store._url, store.namespace, store.closed) == (URL, "persista", True)
 
 
 @redis_available
@@ -597,41 +598,6 @@ def test_close_after_a_loop_closed_without_shutdown(store: RedisStore) -> None:
     assert store.closed
 
 
-# --- URI ---
-
-
-@redis_available
-def test_to_uri() -> None:
-    uri = "redis://user:secret@localhost:6379/1"
-    assert RedisStore(uri, namespace="app", codec=PickleCodec()).to_uri() == uri
-
-
-@redis_available
-def test_from_uri_read_only() -> None:
-    assert RedisStore.from_uri(URL, read_only=True).read_only
-
-
-@redis_available
-def test_from_uri() -> None:
-    store = RedisStore.from_uri(URL)
-    assert (store.to_uri(), store.namespace, store.closed) == (URL, "persista", True)
-
-
-@redis_available
-def test_from_uri_passes_the_codec_and_the_namespace() -> None:
-    codec = PickleCodec()
-    store = RedisStore.from_uri(URL, codec=codec, namespace="app")
-    assert (store._codec, store.namespace) == (codec, "app")
-
-
-@redis_available
-def test_from_uri_passes_the_connection_options(monkeypatch: pytest.MonkeyPatch) -> None:
-    from_url = MagicMock()
-    monkeypatch.setattr(f"{MODULE}.redis.Redis.from_url", from_url)
-    RedisStore.from_uri(URL, socket_timeout=5.0).open()
-    from_url.assert_called_once_with(URL, socket_timeout=5.0)
-
-
 # --- repr ---
 
 
@@ -897,7 +863,7 @@ def test_open_checks_the_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_init_invalid_url_hides_the_password(url: str) -> None:
-    with pytest.raises(ValueError, match=r"Invalid URI: it cannot be parsed") as info:
+    with pytest.raises(ValueError, match=r"Invalid Redis URL: it cannot be parsed") as info:
         RedisStore(url)
     assert "s3cret" not in "".join(traceback.format_exception(info.value))
 
@@ -905,3 +871,18 @@ def test_init_invalid_url_hides_the_password(url: str) -> None:
 @redis_available
 def test_repr_read_only() -> None:
     assert "read_only" in repr(RedisStore(URL, read_only=True))
+
+
+################################
+#     Tests for _split_url     #
+################################
+
+
+def test__split_url() -> None:
+    assert _split_url("redis://localhost:6379/1").path == "/1"
+
+
+def test__split_url_invalid_hides_the_password() -> None:
+    with pytest.raises(ValueError, match=r"Invalid Redis URL: it cannot be parsed") as info:
+        _split_url("redis://user:s3cret@[localhost/0")
+    assert "s3cret" not in str(info.value)

@@ -294,35 +294,6 @@ def test_read_only_sqlite_uri_does_not_create_file(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-# --- URIs ---
-
-
-def test_uri_of_memory_database_gives_a_private_database(store: SQLiteStore) -> None:
-    store.set("1", {})
-    with SQLiteStore.from_uri(store.to_uri()) as other:
-        assert other.count() == 0
-
-
-def test_uri_of_sqlite_uri_reconnects() -> None:
-    with SQLiteStore("file:uri_test?mode=memory&cache=shared", uri=True) as store:
-        store.set("1", {})
-        with SQLiteStore.from_uri(store.to_uri()) as other:
-            assert other.count() == 1
-
-
-def test_uri_of_path_reconnects(path: Path) -> None:
-    with SQLiteStore.from_uri(SQLiteStore(path).to_uri()) as store:
-        assert store.get("1") == {"a": 1}
-
-
-@pytest.mark.parametrize(
-    ("database", "expected"),
-    [(SHARED_MEMORY, {"uri": True}), (":memory:", {}), ("/data/store.db", {})],
-)
-def test__uri_kwargs(database: str, expected: dict[str, bool]) -> None:
-    assert SQLiteStore._uri_kwargs(database) == expected
-
-
 # --- connection ---
 
 

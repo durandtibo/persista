@@ -90,8 +90,7 @@ class BaseStore(ABC):
     a list, and a value that would lose data raises.
 
     To implement a custom store, subclass :class:`BaseStore`, call
-    ``super().__init__``, and implement :meth:`to_uri`,
-    :meth:`from_uri` and the primitives. Do not override the other public
+    ``super().__init__``, and implement the primitives. Do not override the other public
     methods: they are written once, in this class, so that every store
     behaves the same. The primitives are:
 
@@ -778,54 +777,6 @@ class BaseStore(ABC):
             closed, ``False`` if it is open and ready to use.
         """
         return self._closed
-
-    @abstractmethod
-    def to_uri(self) -> str:
-        """Return a URI that identifies where this store's data lives.
-
-        Returns:
-            A URI. For a store backed by a file/database, passing
-            this URI to :meth:`from_uri` reconnects to the same
-            data. For a process-local store, the URI carries no
-            reconnection information and :meth:`from_uri` returns a
-            fresh, empty store.
-        """
-
-    @classmethod
-    @abstractmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
-        """Reconstruct a store from a URI produced by :meth:`to_uri`.
-
-        A URI says where the data is, not how the store was configured:
-
-        - the other arguments of the constructor (such as ``table``,
-          ``namespace``, ``read_only``, ``map_size`` or the arguments of
-          a driver) are not in the URI: pass them again in ``kwargs``;
-        - the scheme of the URI of a local store carries its codec, but
-          ``redis://`` and ``postgresql://`` URIs do not: pass
-          ``codec=`` again;
-        - the URI of an in-memory store, of a
-          :class:`~persista.store.NullStore` or of a ``":memory:"``
-          database gives a new, empty store;
-        - the URI of a server store contains its password: treat it as a
-          secret;
-        - a local path is absolute, so the URI is only valid on a machine
-          with the same files. A SQLite ``file:`` URI is kept as it was
-          given.
-
-        Args:
-            uri: A URI produced by :meth:`to_uri` (of a store of this
-                same class).
-            **kwargs: The keyword arguments of the constructor.
-
-        Returns:
-            A new store instance, not opened.
-
-        Raises:
-            TypeError: If an argument of ``kwargs`` is not an option of
-                the store, such as ``map_size`` for a
-                :class:`~persista.store.FileStore`.
-        """
 
     def __enter__(self) -> Self:
         self.open()

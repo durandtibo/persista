@@ -203,7 +203,6 @@ def check_imports() -> None:
         "persista.cache.Cache",
         "persista.store.BaseStore",
         "persista.store.InMemoryStore",
-        "persista.store.store_from_uri",
     ]
     for a in objects_to_import:
         module_path, name = a.rsplit(".", maxsplit=1)

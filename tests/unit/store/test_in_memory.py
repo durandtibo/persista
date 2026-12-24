@@ -88,22 +88,6 @@ def test_repr_after_close(store: InMemoryStore) -> None:
     assert repr(store) == "InMemoryStore(closed=True)"
 
 
-# --- URI ---
-
-
-def test_to_uri(store: InMemoryStore) -> None:
-    assert store.to_uri() == "memory://"
-
-
-def test_from_uri_returns_closed_store() -> None:
-    assert InMemoryStore.from_uri("memory://").closed
-
-
-def test_from_uri_does_not_carry_data(filled_store: InMemoryStore) -> None:
-    with InMemoryStore.from_uri(filled_store.to_uri()) as restored:
-        assert restored.count() == 0
-
-
 # --- lifecycle ---
 
 
