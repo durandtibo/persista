@@ -238,8 +238,11 @@ an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-fiel
   `store_from_uri` forwards them too.
 - `store_from_uri` returns a store that is **not open**: use it in a `with` block, or call `open`
   or `aopen`.
-- `from_uri` no longer has a `read_only` parameter of its own: it is an option of the stores that
-  have a read-only mode (SQLite, DuckDB, LMDB), and the other stores raise `TypeError`.
+- `from_uri` no longer has a `read_only` parameter of its own: it is an option of the
+  constructors.
+- `read_only` is an option of every store, and a write to a read-only store raises
+  `PermissionError`, not `sqlite3.OperationalError`, `duckdb.InvalidInputException` or
+  `lmdb.ReadonlyError`. A custom store passes `read_only` to `BaseStore.__init__`.
 - The scheme given to `register_scheme` ignores its case, and the errors no longer quote the URI.
 
 ### Custom Stores

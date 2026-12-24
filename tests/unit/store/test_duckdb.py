@@ -192,9 +192,17 @@ def test_read_only_reads_existing_values(path: Path) -> None:
 def test_read_only_rejects_writes(path: Path, write: Any) -> None:
     with (
         DuckDBStore(path, read_only=True) as store,
-        pytest.raises(duckdb.Error, match=r"read-only"),
+        pytest.raises(PermissionError, match=r"DuckDBStore is read-only"),
     ):
         write(store)
+
+
+def test_read_only_connection_is_read_only(path: Path) -> None:
+    with (
+        DuckDBStore(path, read_only=True) as store,
+        pytest.raises(duckdb.Error, match=r"read-only"),
+    ):
+        store.connection.execute("DELETE FROM store")
 
 
 @pytest.mark.parametrize("name", ["data.duckdb", "nested/data.duckdb"])

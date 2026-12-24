@@ -57,6 +57,7 @@ What every store guarantees, and where each guarantee stops. The
 | Bounded reads        | An iteration holds at most `batch_size` values, and a `filter` its matches and one batch.                                                                                                                                                              | Some backends keep [all the keys](#iterating-over-a-store) in memory.                                                                                                                                                                                     |
 | Stable iteration     | A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted.                                                                                                                                             | Some backends keep [all the keys](#iterating-over-a-store) in memory. `filter` is not an iteration: it returns all the matches. `FileStore`: if another instance or process writes while the directory is listed, the file system decides what is listed. |
 | Durable              | No TTL: a value stays until it is deleted or the store is cleared.                                                                                                                                                                                     | `InMemoryStore` and `NullStore` are not persistent. A Redis server can evict or lose keys, depending on its configuration. `FileStore` does not flush its files to the disk (`fsync`), so a power failure can lose recent writes.                         |
+| Read only            | With `read_only=True`, every write raises `PermissionError` on every backend, and nothing is changed or created.                                                                                                                                       | It applies to the store object: other programs can still write the data.                                                                                                                                                                                  |
 | Owned data           | A store only reads, counts and clears the data under its own path, table or namespace.                                                                                                                                                                 | Two stores with the same location share their data. A SQL database file always uses the table `store`.                                                                                                                                                    |
 | Small extension      | A new backend implements the primitives (about ten methods) and its two URI methods, and inherits validation, codec, conflicts, filtering and the async twins. A new [codec](#values-and-codecs) implements four members and works with every backend. | A backend that is shared between instances must make `_update` atomic itself (see [writing a custom store](#writing-a-custom-store)).                                                                                                                     |
 
@@ -375,16 +376,17 @@ The value must be exactly one of these four strings: another case or surrounding
 
 ### Errors
 
-Every store, including the [custom stores](#writing-a-custom-store), checks its state and the
+Every store, including the [custom stores](#writing-a-custom-store), checks its state, then the
 arguments before doing anything, also when there is nothing to do (for example `get_many([])`):
 
-| Situation                                                          | Error          |
-| ------------------------------------------------------------------ | -------------- |
-| any operation on a closed store                                    | `RuntimeError` |
-| a key that is not a `str`                                          | `TypeError`    |
-| a single `str` where a list of keys is expected                    | `TypeError`    |
-| an invalid `on_conflict` or `batch_size`                           | `ValueError`   |
-| a key that the backend cannot keep (see [key limits](#key-limits)) | `ValueError`   |
+| Situation                                                          | Error             |
+| ------------------------------------------------------------------ | ----------------- |
+| any operation on a closed store                                    | `RuntimeError`    |
+| a write to a read-only store                                       | `PermissionError` |
+| a key that is not a `str`                                          | `TypeError`       |
+| a single `str` where a list of keys is expected                    | `TypeError`       |
+| an invalid `on_conflict` or `batch_size`                           | `ValueError`      |
+| a key that the backend cannot keep (see [key limits](#key-limits)) | `ValueError`      |
 
 ```pycon
 >>> from persista.store import InMemoryStore
@@ -393,6 +395,27 @@ arguments before doing anything, also when there is nothing to do (for example `
 Traceback (most recent call last):
     ...
 RuntimeError: InMemoryStore is not open; call open()/aopen() or use it as a context manager.
+
+```
+
+### Read-Only Stores
+
+Every store has the keyword-only option `read_only`. With `read_only=True`, `set`, `set_many`,
+`set_batches`, `delete`, `delete_many`, `clear` and their async twins raise `PermissionError`,
+before they look at their arguments. The `read_only` property tells whether a store is read-only.
+
+Opening a read-only store creates nothing: it raises if the database, directory, environment or
+table does not exist. `SQLiteStore`, `DuckDBStore` and `LmdbStore` also open their driver
+read-only.
+
+```pycon
+>>> from persista.store import InMemoryStore
+>>> with InMemoryStore(read_only=True) as store:
+...     store.set("1", {})
+...
+Traceback (most recent call last):
+    ...
+PermissionError: InMemoryStore is read-only
 
 ```
 
@@ -540,9 +563,9 @@ The other keyword arguments, such as `timeout`, are passed to `sqlite3.connect`.
 Pass `codec=PickleCodec()` to store Python types in either SQL store. The `value` column then holds
 bytes, so the database cannot read inside the values: `filter` reads and decodes every value.
 
-`read_only=True` opens an existing database without writing to it, and never creates a file or a
-directory. It raises if the database has no `store` table, and it cannot be used with an in-memory
-database.
+A [read-only](#read-only-stores) SQL store opens an existing database without writing to it, and
+never creates a file or a directory. It raises if the database has no `store` table, and
+`read_only` cannot be used with an in-memory database.
 
 ```pycon
 >>> import tempfile
@@ -1025,7 +1048,8 @@ guarantee in `_iter_batches`. Closing a store during an iteration raises `Runtim
 `BaseStore` implements the public methods once: it checks that the store is open, validates the
 arguments, applies the codec, resolves the conflicts, filters, and derives the async methods. A new
 backend implements `to_uri`, `from_uri`, and the _primitives_, which are called with the store open,
-with validated and non-empty arguments, and with encoded payloads (`str` or `bytes`). It does not
+with validated and non-empty arguments, and with encoded payloads (`str` or `bytes`). The writing
+primitives are never called on a read-only store: pass `read_only` to `super().__init__`. It does not
 override the other public methods, which are the contract that every store shares. The primitives
 are:
 
@@ -1056,8 +1080,8 @@ store is open.
 ```pycon
 >>> from persista.store import BaseStore
 >>> class DictStore(BaseStore):
-...     def __init__(self, *, codec=None):
-...         super().__init__(codec=codec)
+...     def __init__(self, *, codec=None, read_only=False):
+...         super().__init__(codec=codec, read_only=read_only)
 ...         self._data = {}
 ...
 ...     def to_uri(self):
@@ -1142,7 +1166,7 @@ A URI says **where the data is**, not how the store was configured.
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Constructor options are lost | `table`, `namespace`, `read_only`, `map_size` and the arguments of the drivers are not in the URI. Pass them again to `from_uri` or `store_from_uri`.                          |
 | Codec                        | The scheme of a local store carries the name of its codec: pass `codec=` if it is not built in. `redis://` and `postgresql://` URIs do not carry it: pass `codec=`.            |
-| Unsupported options          | An option that the store does not have, such as `read_only` for `FileStore`, raises `TypeError`.                                                                               |
+| Unsupported options          | An option that the store does not have, such as `map_size` for `FileStore`, raises `TypeError`.                                                                                |
 | In-memory data               | `memory://`, `null://` and the `:memory:` databases give a new, empty store. `InMemoryStore` is built with the `JsonCodec`, and a `:memory:` database cannot be read-only.     |
 | Credentials                  | The URI of a server store contains the password. Treat it as a secret.                                                                                                         |
 | Machine-specific paths       | A local path is made absolute, so the URI is valid on a machine with the same files. A SQLite `file:` URI is kept as it was given, so a relative one depends on the directory. |

@@ -1041,3 +1041,26 @@ async def test_closed_store_raises_before_checking_arguments_async(
 ) -> None:
     with pytest.raises(RuntimeError, match=r"not open"):
         await call(RecordStore(InMemoryStore()))
+
+
+#######################################
+#     Tests for a read-only store     #
+#######################################
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda store: store.set(Record(id="1")), id="set"),
+        pytest.param(lambda store: store.set_many([Record(id="1")] * 2), id="set_many"),
+        pytest.param(lambda store: store.set_batches([], batch_size=0), id="set_batches"),
+        pytest.param(lambda store: store.delete("1"), id="delete"),
+        pytest.param(lambda store: store.clear(), id="clear"),
+    ],
+)
+def test_read_only_store_rejects_write(call: Callable[[RecordStore], object]) -> None:
+    with (
+        RecordStore(InMemoryStore(read_only=True)) as store,
+        pytest.raises(PermissionError, match=r"is read-only"),
+    ):
+        call(store)

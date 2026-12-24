@@ -23,6 +23,7 @@ from persista.store.plan import build_plan, collect_items
 from persista.store.predicate import matches_filter
 from persista.store.validation import (
     validate_is_open,
+    validate_is_writable,
     validate_key,
     validate_keys,
     validate_on_conflict,
@@ -68,6 +69,8 @@ class BaseStore(ABC):
 
     - checks that the store is open (``RuntimeError`` otherwise, also
       with an empty input);
+    - for a write, checks that the store is not read-only
+      (``PermissionError`` otherwise);
     - validates the keys (a key is a ``str``, ``TypeError`` otherwise),
       ``on_conflict`` and ``batch_size``;
     - turns each value into a payload with the codec of the store, and
@@ -156,6 +159,10 @@ class BaseStore(ABC):
     Args:
         codec: The codec that turns the values into payloads.
             Defaults to a :class:`~persista.store.JsonCodec`.
+        read_only: If ``True``, every method that writes (``set``,
+            ``set_many``, ``set_batches``, ``delete``, ``delete_many``,
+            ``clear`` and their async twins) raises ``PermissionError``,
+            and opening the store creates nothing.
 
     Example:
         ```pycon
@@ -174,7 +181,8 @@ class BaseStore(ABC):
     #: Whether aclose() calls close() in the event loop, not in a thread.
     _close_in_event_loop: ClassVar[bool] = False
 
-    def __init__(self, *, codec: Codec | None = None) -> None:
+    def __init__(self, *, codec: Codec | None = None, read_only: bool = False) -> None:
+        self._read_only = read_only
         self._codec: Codec = codec if codec is not None else JsonCodec()
         validate_codec(self._codec)
         # Decodes what a backend reads, which can be bytes for a text codec.
@@ -275,20 +283,21 @@ class BaseStore(ABC):
         Raises:
             KeyError: If ``on_conflict`` is ``"raise"`` and ``key``
                 already exists.
+            PermissionError: If the store is read-only.
             RuntimeError: If the store is closed.
             TypeError: If ``key`` is not a ``str``, or if the codec of
                 the store cannot encode ``value``.
             ValueError: If ``on_conflict`` is not a valid strategy, or if
                 ``value`` cannot be encoded without losing data.
         """
-        validate_is_open(self)
+        validate_is_writable(self)
         self.set_many({key: value}, on_conflict=on_conflict)
 
     async def aset(
         self, key: str, value: dict[str, Any], *, on_conflict: OnConflict = "overwrite"
     ) -> None:
         """Async equivalent of :meth:`set`."""
-        validate_is_open(self)
+        validate_is_writable(self)
         await self.aset_many({key: value}, on_conflict=on_conflict)
 
     def set_many(
@@ -311,13 +320,14 @@ class BaseStore(ABC):
         Raises:
             KeyError: If ``on_conflict`` is ``"raise"`` and any key
                 in ``items`` already exists. Nothing is written.
+            PermissionError: If the store is read-only.
             RuntimeError: If the store is closed.
             TypeError: If a key is not a ``str``, or if the codec of the
                 store cannot encode a value.
             ValueError: If ``on_conflict`` is not a valid strategy, or if
                 a value cannot be encoded without losing data.
         """
-        validate_is_open(self)
+        validate_is_writable(self)
         validate_on_conflict(on_conflict)
         if not items:
             return
@@ -335,7 +345,7 @@ class BaseStore(ABC):
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         """Async equivalent of :meth:`set_many`."""
-        validate_is_open(self)
+        validate_is_writable(self)
         validate_on_conflict(on_conflict)
         if not items:
             return
@@ -379,12 +389,13 @@ class BaseStore(ABC):
         Raises:
             KeyError: If ``on_conflict`` is ``"raise"`` and any key
                 already exists or appears twice.
+            PermissionError: If the store is read-only.
             RuntimeError: If the store is closed.
             TypeError: If ``batch_size`` is not an ``int``.
             ValueError: If ``batch_size`` or ``on_conflict`` is
                 invalid.
         """
-        validate_is_open(self)
+        validate_is_writable(self)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
         validate_on_conflict(on_conflict)
@@ -399,7 +410,7 @@ class BaseStore(ABC):
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         """Async equivalent of :meth:`set_batches`."""
-        validate_is_open(self)
+        validate_is_writable(self)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
         validate_on_conflict(on_conflict)
@@ -471,15 +482,16 @@ class BaseStore(ABC):
             key: The key of the value to delete.
 
         Raises:
+            PermissionError: If the store is read-only.
             RuntimeError: If the store is closed.
             TypeError: If ``key`` is not a ``str``.
         """
-        validate_is_open(self)
+        validate_is_writable(self)
         self._call(self._delete_many, [validate_key(key)])
 
     async def adelete(self, key: str) -> None:
         """Async equivalent of :meth:`delete`."""
-        validate_is_open(self)
+        validate_is_writable(self)
         await self._adelete_many([validate_key(key)])
 
     def delete_many(self, keys: list[str]) -> None:
@@ -491,17 +503,18 @@ class BaseStore(ABC):
             keys: The keys of the values to delete.
 
         Raises:
+            PermissionError: If the store is read-only.
             RuntimeError: If the store is closed.
             TypeError: If a key is not a ``str``. Nothing is deleted.
         """
-        validate_is_open(self)
+        validate_is_writable(self)
         keys = validate_keys(keys)
         if keys:
             self._call(self._delete_many, keys)
 
     async def adelete_many(self, keys: list[str]) -> None:
         """Async equivalent of :meth:`delete_many`."""
-        validate_is_open(self)
+        validate_is_writable(self)
         keys = validate_keys(keys)
         if keys:
             await self._adelete_many(keys)
@@ -513,14 +526,15 @@ class BaseStore(ABC):
         closing it.
 
         Raises:
+            PermissionError: If the store is read-only.
             RuntimeError: If the store is closed.
         """
-        validate_is_open(self)
+        validate_is_writable(self)
         self._call(self._clear)
 
     async def aclear(self) -> None:
         """Async equivalent of :meth:`clear`."""
-        validate_is_open(self)
+        validate_is_writable(self)
         await self._aclear()
 
     def contains(self, key: str) -> bool:
@@ -771,6 +785,15 @@ class BaseStore(ABC):
             await self._run_in_thread(self.close)
 
     @property
+    def read_only(self) -> bool:
+        r"""Indicate whether the store rejects every write.
+
+        Returns:
+            The ``read_only`` argument of the constructor.
+        """
+        return self._read_only
+
+    @property
     def closed(self) -> bool:
         r"""Indicate whether the store is closed.
 
@@ -824,7 +847,7 @@ class BaseStore(ABC):
 
         Raises:
             TypeError: If an argument of ``kwargs`` is not an option of
-                the store, such as ``read_only`` for a
+                the store, such as ``map_size`` for a
                 :class:`~persista.store.FileStore`.
         """
 

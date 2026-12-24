@@ -97,6 +97,9 @@ class FileStore(BaseStore, MultilineDisplayMixin):
             the files is ``.<name>`` of the codec (``.pkl`` for
             ``pickle``). Decoding a pickle payload can execute arbitrary
             code: only use it with a trusted directory.
+        read_only: If ``True``, every write raises ``PermissionError``,
+            and opening the store raises ``FileNotFoundError`` if the
+            directory does not exist, instead of creating it.
 
     Raises:
         NotADirectoryError: If ``path`` exists and is not a directory.
@@ -146,8 +149,14 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         ```
     """
 
-    def __init__(self, path: str | PathLike[str], *, codec: Codec | None = None) -> None:
-        super().__init__(codec=codec)
+    def __init__(
+        self,
+        path: str | PathLike[str],
+        *,
+        codec: Codec | None = None,
+        read_only: bool = False,
+    ) -> None:
+        super().__init__(codec=codec, read_only=read_only)
         self._scheme = codec_uri_scheme(self._codec, "file", json_suffix=True)
         self._extension = _file_extension(self._codec.name)
         self._path = sanitize_path(path)
@@ -192,7 +201,11 @@ class FileStore(BaseStore, MultilineDisplayMixin):
     ######################
 
     def _open(self) -> None:
-        self._path.mkdir(parents=True, exist_ok=True)
+        if not self._read_only:
+            self._path.mkdir(parents=True, exist_ok=True)
+        elif not self._path.is_dir():
+            msg = f"No FileStore directory to read at {self._path}"
+            raise FileNotFoundError(msg)
 
     def _close(self) -> None:
         pass
@@ -294,6 +307,8 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         kwargs: dict[str, Any] = {"path": str(self._path), "closed": self.closed}
         if self._codec.name != "json":
             kwargs["codec"] = self._codec
+        if self._read_only:
+            kwargs["read_only"] = True
         return kwargs
 
 

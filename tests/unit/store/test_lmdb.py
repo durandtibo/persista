@@ -233,9 +233,18 @@ def test_read_only_reads_existing_values(path: Path) -> None:
 )
 def test_read_only_rejects_writes(path: Path, write: Callable[[LmdbStore], Any]) -> None:
     with LmdbStore(path, map_size=MAP_SIZE, read_only=True) as store:
-        with pytest.raises(lmdb.ReadonlyError, match=r"read-only"):
+        with pytest.raises(PermissionError, match=r"LmdbStore is read-only"):
             write(store)
         assert dict(next(store.iter_batches())) == {"1": {"a": 1}}
+
+
+@lmdb_available
+def test_read_only_environment_is_read_only(path: Path) -> None:
+    with (
+        LmdbStore(path, map_size=MAP_SIZE, read_only=True) as store,
+        pytest.raises(lmdb.ReadonlyError, match=r"read-only"),
+    ):
+        store.environment.begin(write=True)
 
 
 @lmdb_available
@@ -473,7 +482,7 @@ def test_from_uri_read_only(path: Path) -> None:
     uri = LmdbStore(path).to_uri()
     with (
         LmdbStore.from_uri(uri, read_only=True) as store,
-        pytest.raises(lmdb.ReadonlyError, match=r"read-only"),
+        pytest.raises(PermissionError, match=r"LmdbStore is read-only"),
     ):
         store.set("2", {})
 

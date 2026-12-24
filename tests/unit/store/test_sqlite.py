@@ -246,7 +246,7 @@ def test_read_only_reads_existing_values(path: Path) -> None:
 def test_read_only_rejects_writes(path: Path, write: Any) -> None:
     with (
         SQLiteStore(path, read_only=True) as store,
-        pytest.raises(sqlite3.OperationalError, match=r"readonly database"),
+        pytest.raises(PermissionError, match=r"SQLiteStore is read-only"),
     ):
         write(store)
 
@@ -279,12 +279,12 @@ def test_read_only_path_with_uri_characters(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("mode", ["", "?mode=rwc"])
-def test_read_only_sqlite_uri_rejects_writes(path: Path, mode: str) -> None:
+def test_read_only_sqlite_uri_connection_is_read_only(path: Path, mode: str) -> None:
     with (
         SQLiteStore(f"{path.as_uri()}{mode}", uri=True, read_only=True) as store,
         pytest.raises(sqlite3.OperationalError, match=r"readonly database"),
     ):
-        store.clear()
+        store.connection.execute("DELETE FROM store")
 
 
 def test_read_only_sqlite_uri_does_not_create_file(tmp_path: Path) -> None:

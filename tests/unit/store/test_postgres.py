@@ -262,9 +262,8 @@ def test_to_uri_converts_a_connection_string() -> None:
 
 
 @psycopg_available
-def test_from_uri_read_only_raises() -> None:
-    with pytest.raises(TypeError, match=r"PostgresStore has no read_only option"):
-        PostgresStore.from_uri(URL, read_only=True)
+def test_from_uri_read_only() -> None:
+    assert PostgresStore.from_uri(URL, read_only=True).read_only
 
 
 @psycopg_available
@@ -1611,3 +1610,16 @@ def test__validate_text(payload: str) -> None:
 def test__validate_text_nul() -> None:
     with pytest.raises(ValueError, match=r"cannot keep a NUL character"):
         _validate_text(f"a{chr(0)}")
+
+
+@psycopg_available
+def test_repr_read_only() -> None:
+    assert "read_only" in repr(PostgresStore(URL, read_only=True))
+
+
+@psycopg_available
+def test__init_schema_read_only_without_table_raises() -> None:
+    store = PostgresStore(URL, read_only=True)
+    store._table_columns = MagicMock(return_value=[])
+    with pytest.raises(ValueError, match=r"has no table 'store'"):
+        store._init_schema()

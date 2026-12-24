@@ -161,12 +161,13 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         table: The name of the table of the store: letters, digits and
             underscores, not starting with a digit, at most 63 characters.
             Its case is significant.
+        read_only: If ``True``, every write raises ``PermissionError``,
+            and opening the store raises ``ValueError`` if the table does
+            not exist, instead of creating it.
         **kwargs: Additional keyword arguments of ``psycopg.connect`` and of
             its async equivalent, such as ``connect_timeout``.
 
     Raises:
-        TypeError: If ``read_only`` is given: the store has no such
-            option.
         RuntimeError: If the ``psycopg`` package is not installed.
         ValueError: If the codec or the table name is not supported.
 
@@ -212,23 +213,19 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         conninfo: str,
         *,
         codec: Codec | None = None,
+        read_only: bool = False,
         table: str = "store",
         **kwargs: Any,
     ) -> None:
         check_psycopg()
         validate_table_name(table)
-        # The other arguments go to the driver, which would only reject
-        # this one when the store is opened.
-        if "read_only" in kwargs:
-            msg = f"{type(self).__name__} has no read_only option"
-            raise TypeError(msg)
         if len(table) > _MAX_TABLE_NAME_LENGTH:
             msg = (
                 f"Invalid table name: {table!r}. PostgreSQL keeps at most "
                 f"{_MAX_TABLE_NAME_LENGTH} characters"
             )
             raise ValueError(msg)
-        super().__init__(codec=codec)
+        super().__init__(codec=codec, read_only=read_only)
         self._conninfo = conninfo
         self._table = table
         self._kwargs = kwargs
@@ -568,10 +565,14 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         matches the codec.
 
         Raises:
-            ValueError: If the existing table does not match the codec.
+            ValueError: If the existing table does not match the codec,
+                or if a read-only store has no table.
         """
         columns = self._table_columns()
         if not columns:
+            if self._read_only:
+                msg = f"The database has no table {self._table!r}"
+                raise ValueError(msg)
             # Two sessions that create the same table at the same time can
             # fail, even with IF NOT EXISTS: make them wait for each other.
             with self.connection.transaction():
@@ -910,6 +911,8 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         }
         if self._codec.name != "json":
             kwargs["codec"] = self._codec
+        if self._read_only:
+            kwargs["read_only"] = True
         return kwargs
 
 

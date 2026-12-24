@@ -982,9 +982,8 @@ def test_to_uri() -> None:
 
 
 @redis_available
-def test_from_uri_read_only_raises() -> None:
-    with pytest.raises(TypeError, match=r"RedisStore has no read_only option"):
-        RedisStore.from_uri(URL, read_only=True)
+def test_from_uri_read_only() -> None:
+    assert RedisStore.from_uri(URL, read_only=True).read_only
 
 
 @redis_available
@@ -1276,3 +1275,8 @@ def test_init_invalid_url_hides_the_password(url: str) -> None:
     with pytest.raises(ValueError, match=r"Invalid URI: it cannot be parsed") as info:
         RedisStore(url)
     assert "s3cret" not in "".join(traceback.format_exception(info.value))
+
+
+@redis_available
+def test_repr_read_only() -> None:
+    assert "read_only" in repr(RedisStore(URL, read_only=True))

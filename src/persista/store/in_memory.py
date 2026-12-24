@@ -41,6 +41,7 @@ class InMemoryStore(BaseStore, InlineDisplayMixin):
     Args:
         codec: The codec that turns the values into payloads.
             Defaults to a :class:`~persista.store.JsonCodec`.
+        read_only: If ``True``, every write raises ``PermissionError``.
 
     Example:
         ```pycon
@@ -61,8 +62,8 @@ class InMemoryStore(BaseStore, InlineDisplayMixin):
         ```
     """
 
-    def __init__(self, *, codec: Codec | None = None) -> None:
-        super().__init__(codec=codec)
+    def __init__(self, *, codec: Codec | None = None, read_only: bool = False) -> None:
+        super().__init__(codec=codec, read_only=read_only)
         self._data: dict[str, Payload] = {}
 
     def to_uri(self) -> str:
@@ -114,4 +115,7 @@ class InMemoryStore(BaseStore, InlineDisplayMixin):
         return {key for key in keys if key in self._data}
 
     def _display_fields(self) -> dict[str, Any]:
-        return {"closed": self._closed}
+        kwargs: dict[str, Any] = {"closed": self._closed}
+        if self._read_only:
+            kwargs["read_only"] = True
+        return kwargs

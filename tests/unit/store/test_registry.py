@@ -85,10 +85,10 @@ def test_store_from_uri_returns_a_closed_store() -> None:
     assert store_from_uri("memory://").closed
 
 
-def test_store_from_uri_read_only_without_the_option(tmp_path: Path) -> None:
+def test_store_from_uri_unknown_option_raises(tmp_path: Path) -> None:
     uri = FileStore(tmp_path).to_uri()
-    with pytest.raises(TypeError, match=r"unexpected keyword argument 'read_only'"):
-        store_from_uri(uri, read_only=True)
+    with pytest.raises(TypeError, match=r"unexpected keyword argument 'map_size'"):
+        store_from_uri(uri, map_size=1)
 
 
 def test_register_scheme(monkeypatch: pytest.MonkeyPatch) -> None:

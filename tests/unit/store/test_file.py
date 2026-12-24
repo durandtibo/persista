@@ -384,10 +384,32 @@ def test_from_uri_keeps_given_codec(tmp_path: Path) -> None:
     assert FileStore.from_uri(uri, codec=codec)._codec is codec
 
 
-def test_from_uri_read_only_raises(tmp_path: Path) -> None:
+def test_from_uri_read_only(tmp_path: Path) -> None:
     uri = FileStore(tmp_path).to_uri()
-    with pytest.raises(TypeError, match=r"unexpected keyword argument 'read_only'"):
-        FileStore.from_uri(uri, read_only=True)
+    assert FileStore.from_uri(uri, read_only=True).read_only
+
+
+def test_from_uri_unknown_option_raises(tmp_path: Path) -> None:
+    uri = FileStore(tmp_path).to_uri()
+    with pytest.raises(TypeError, match=r"unexpected keyword argument 'map_size'"):
+        FileStore.from_uri(uri, map_size=1)
+
+
+def test_read_only_open_missing_directory_raises(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match=r"No FileStore directory"):
+        FileStore(tmp_path / "missing", read_only=True).open()
+    assert not (tmp_path / "missing").exists()
+
+
+def test_read_only_reads(tmp_path: Path) -> None:
+    with FileStore(tmp_path) as store:
+        store.set("a", {"v": 1})
+    with FileStore(tmp_path, read_only=True) as store:
+        assert store.get("a") == {"v": 1}
+
+
+def test_repr_read_only(tmp_path: Path) -> None:
+    assert "read_only" in repr(FileStore(tmp_path, read_only=True))
 
 
 def test_from_uri_unknown_option(tmp_path: Path) -> None:

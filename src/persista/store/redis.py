@@ -111,14 +111,13 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         namespace: The prefix of the Redis keys that the store owns. It
             must not be empty, contain ``":v:"`` or end with ``":v"``, so
             that two namespaces never share a Redis key.
+        read_only: If ``True``, every write raises ``PermissionError``.
         **kwargs: Additional keyword arguments of
             ``redis.Redis.from_url`` and of its async equivalent, such as
             ``socket_timeout`` or ``max_connections``. An option in the
             query string of the URL takes precedence.
 
     Raises:
-        TypeError: If ``read_only`` is given: the store has no such
-            option.
         RuntimeError: If the ``redis`` package is not installed.
         TypeError: If ``namespace`` is not a ``str``.
         ValueError: If ``namespace`` is invalid, or if ``decode_responses``
@@ -174,23 +173,19 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         url: str = "redis://localhost:6379/0",
         *,
         codec: Codec | None = None,
+        read_only: bool = False,
         namespace: str = "persista",
         **kwargs: Any,
     ) -> None:
         check_redis()
         validate_namespace(namespace)
-        # The other arguments go to the driver, which would only reject
-        # this one at the first command.
-        if "read_only" in kwargs:
-            msg = f"{type(self).__name__} has no read_only option"
-            raise TypeError(msg)
         if "decode_responses" in kwargs or "decode_responses" in parse_qs(split_uri(url).query):
             msg = (
                 "RedisStore reads the payloads as bytes: it does not accept decode_responses, "
                 "as an argument or in the URL"
             )
             raise ValueError(msg)
-        super().__init__(codec=codec)
+        super().__init__(codec=codec, read_only=read_only)
         self._url = url
         self._namespace = namespace
         self._value_prefix = f"{namespace}:v:".encode()
@@ -547,6 +542,8 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         }
         if self._codec.name != "json":
             kwargs["codec"] = self._codec
+        if self._read_only:
+            kwargs["read_only"] = True
         return kwargs
 
 
