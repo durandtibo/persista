@@ -38,7 +38,6 @@ from persista.store.validation import (
 if TYPE_CHECKING:
     from collections.abc import (
         AsyncGenerator,
-        AsyncIterator,
         Callable,
         Iterable,
         Iterator,
@@ -656,12 +655,12 @@ class BaseStore(ABC):
         for batch in self.iter_batches(batch_size=batch_size):
             yield from batch.values()
 
-    async def avalues(self, *, batch_size: int = 32) -> AsyncIterator[dict[str, Any]]:
+    async def avalues(self, *, batch_size: int = 32) -> AsyncGenerator[dict[str, Any]]:
         """Async equivalent of :meth:`values`."""
-        batches = self.aiter_batches(batch_size=batch_size)
-        async for batch in batches:
-            for value in batch.values():
-                yield value
+        async with contextlib.aclosing(self.aiter_batches(batch_size=batch_size)) as batches:
+            async for batch in batches:
+                for value in batch.values():
+                    yield value
 
     def iter_batches(self, *, batch_size: int = 32) -> Iterator[dict[str, dict[str, Any]]]:
         """Yield key-value pairs in batches, avoiding loading the whole
@@ -699,7 +698,7 @@ class BaseStore(ABC):
 
     async def aiter_batches(
         self, *, batch_size: int = 32
-    ) -> AsyncIterator[dict[str, dict[str, Any]]]:
+    ) -> AsyncGenerator[dict[str, dict[str, Any]]]:
         """Async equivalent of :meth:`iter_batches`."""
         validate_is_open(self)
         validate_int(batch_size, name="batch_size")

@@ -1729,3 +1729,17 @@ def test_base_store__decode_many_failure_that_does_not_repeat(store: DictStore) 
 def test_base_store__matching_items_unreadable(store: DictStore) -> None:
     with pytest.raises(DecodeError, match=r"key\(s\): \['1'\]"):
         store._matching_items({"1": "[1]"}, {"a": 1})
+
+
+#######################################
+#     Tests for closed iterations     #
+#######################################
+
+
+@pytest.mark.parametrize("method", ["akeys", "avalues", "aiter_batches"])
+async def test_base_store_aclose_closes_backend_iterator(store: DictStore, method: str) -> None:
+    store.set_many({str(i): {} for i in range(3)})
+    iterator = getattr(store, method)()
+    await anext(iterator)
+    await iterator.aclose()
+    assert store.closed_iterators == 1

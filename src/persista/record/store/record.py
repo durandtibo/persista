@@ -5,6 +5,7 @@ from __future__ import annotations
 
 __all__ = ["RecordStore"]
 
+import contextlib
 from typing import TYPE_CHECKING, Any
 
 from coola.display import MultilineDisplayMixin
@@ -19,7 +20,7 @@ from persista.store.validation import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterable, Iterator
+    from collections.abc import AsyncGenerator, Iterable, Iterator
     from typing import Self
 
     from persista.store import BaseStore, OnConflict
@@ -398,11 +399,11 @@ class RecordStore(MultilineDisplayMixin):
         """
         return self._store.keys()
 
-    async def akeys(self) -> AsyncIterator[str]:
+    async def akeys(self) -> AsyncGenerator[str]:
         r"""Async equivalent of :meth:`keys`."""
-        keys = self._store.akeys()
-        async for key in keys:
-            yield key
+        async with contextlib.aclosing(self._store.akeys()) as keys:
+            async for key in keys:
+                yield key
 
     def values(self, *, batch_size: int = 32) -> Iterator[Record]:
         r"""Iterate over all records without loading them all into memory
@@ -424,12 +425,12 @@ class RecordStore(MultilineDisplayMixin):
         for batch in self.iter_batches(batch_size=batch_size):
             yield from batch
 
-    async def avalues(self, *, batch_size: int = 32) -> AsyncIterator[Record]:
+    async def avalues(self, *, batch_size: int = 32) -> AsyncGenerator[Record]:
         r"""Async equivalent of :meth:`values`."""
-        batches = self.aiter_batches(batch_size=batch_size)
-        async for batch in batches:
-            for record in batch:
-                yield record
+        async with contextlib.aclosing(self.aiter_batches(batch_size=batch_size)) as batches:
+            async for batch in batches:
+                for record in batch:
+                    yield record
 
     def iter_batches(self, *, batch_size: int = 32) -> Iterator[list[Record]]:
         r"""Yield records in batches, avoiding loading the whole store
@@ -450,11 +451,11 @@ class RecordStore(MultilineDisplayMixin):
         for batch in self._store.iter_batches(batch_size=batch_size):
             yield [self._from_value(record_id, value) for record_id, value in batch.items()]
 
-    async def aiter_batches(self, *, batch_size: int = 32) -> AsyncIterator[list[Record]]:
+    async def aiter_batches(self, *, batch_size: int = 32) -> AsyncGenerator[list[Record]]:
         r"""Async equivalent of :meth:`iter_batches`."""
-        batches = self._store.aiter_batches(batch_size=batch_size)
-        async for batch in batches:
-            yield [self._from_value(record_id, value) for record_id, value in batch.items()]
+        async with contextlib.aclosing(self._store.aiter_batches(batch_size=batch_size)) as batches:
+            async for batch in batches:
+                yield [self._from_value(record_id, value) for record_id, value in batch.items()]
 
     def count(self) -> int:
         r"""Return the total number of records in the store.
