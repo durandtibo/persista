@@ -645,9 +645,7 @@ a `psycopg.AsyncConnection` per event loop, without threads. It runs one operati
 transactions of concurrent calls cannot nest. It follows the same rules as the async client of
 `RedisStore` (see [event loops and closing](#event-loops-and-closing)): another event loop gets its
 own connection, `aclose` closes it, and `close` raises `RuntimeError` while it is open. A connection
-that the network or the server closed fails the current call, and the next call opens a new one. The
-sync connection is not reopened by itself: close the store and open it again, which connects it
-anew.
+that the network or the server closed fails the current call, and the next call opens a new one.
 
 #### PostgreSQL Changes from Earlier Versions
 

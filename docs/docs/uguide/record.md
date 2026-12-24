@@ -85,8 +85,8 @@ True
   caller and is not read-only. Do not modify it.
 - Use `dict(record.metadata)` to get a modifiable copy, or an object that `json.dumps` accepts.
 - `dataclasses.asdict` and `dataclasses.astuple` are not supported: they raise `TypeError`.
-- `==` compares the metadata like two `dict`, so `{"x": 1}` equals `{"x": True}`. The ids and the
-  analyses use the stricter equality below.
+- `==` compares the metadata with the equality below, so `{"x": 1}` equals `{"x": 1.0}` but not
+  `{"x": True}`.
 
 ### When Are Two Values Equal
 
