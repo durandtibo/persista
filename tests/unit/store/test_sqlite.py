@@ -511,22 +511,22 @@ def test_filter_compares_json_types(store: SQLiteStore, value: Any, keys: list[s
     assert sorted(store.filter(v=value)) == keys
 
 
-###############################
-#     Tests for _filter     #
-###############################
+########################################
+#     Tests for _iter_candidates     #
+########################################
 
 # The JSON functions of SQLite reject a document nested that deeply.
 
 
-def test__filter_deeply_nested_value_selects_every_row(store: SQLiteStore) -> None:
+def test__iter_candidates_deeply_nested_value_selects_every_row(store: SQLiteStore) -> None:
     store._put_many({"1": '{"a": 1, "deep": ' + "[" * 2500 + "]" * 2500 + "}", "2": '{"a": 2}'})
-    assert list(store._filter({"a": 1}, dict)) == ["1", "2"]
+    assert [key for batch in store._iter_candidates({"a": 1}) for key in batch] == ["1", "2"]
 
 
-def test__filter_other_error(store: SQLiteStore) -> None:
+def test__iter_candidates_other_error(store: SQLiteStore) -> None:
     store.connection.execute("DROP TABLE store")
     with pytest.raises(sqlite3.OperationalError, match=r"no such table"):
-        store._filter({"a": 1}, dict)
+        list(store._iter_candidates({"a": 1}))
 
 
 # --- filter: expression index ---

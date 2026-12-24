@@ -1062,16 +1062,15 @@ are:
 | `_clear()`, `_count()`      | delete everything, count the keys                                |
 | `_iter_batches(batch_size)` | yield the payloads in batches                                    |
 
-`_contains_many`, `_filter` and `_iter_key_batches` have a default that you can replace by a
+`_contains_many`, `_iter_candidates` and `_iter_key_batches` have a default that you can replace by a
 faster one. `_iter_key_batches(batch_size)` yields lists of keys, for `keys`: by default it reads
 the values with `_iter_batches`.
 
-`_filter(fields, select)` returns the matches of [`filter`](#filtering). `select` takes a dict of
-payloads and returns the decoded values that match, so a backend cannot change what `filter`
-matches: give `select` batches that hold at least every match, and merge its results. `fields` is
-the mapping of the expected values, to select fewer pairs. By default, `_filter` gives every pair
-to `select`, one batch at a time. A backend that replaces it takes its own lock and checks that the
-store is open.
+`_iter_candidates(fields)` yields batches of payloads for [`filter`](#filtering), which decodes them
+and keeps the matches, so a backend cannot change what `filter` matches: the batches must hold at
+least every match. `fields` is the mapping of the expected values, to select fewer pairs. By default,
+it yields every pair with `_iter_batches`. The lock of a backend that is not thread-safe is held for
+the whole scan.
 
 `from_uri` is a class method with the signature `from_uri(uri, **kwargs)`: pass
 `kwargs` to the constructor, so that a caller can give the options that the URI does not describe.

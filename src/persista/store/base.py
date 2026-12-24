@@ -107,12 +107,12 @@ class BaseStore(ABC):
     - ``_count()``: return the number of keys.
     - ``_iter_batches(batch_size)``: yield the payloads in batches.
 
-    ``_filter_candidates`` may select the pairs with a query of the
-    backend, but it only has to return a superset of the matches:
-    :meth:`filter` applies the filter to the decoded values.
+    ``_iter_candidates`` may select the pairs with a query of the backend,
+    but it only has to yield a superset of the matches: :meth:`filter`
+    applies the filter to the decoded values.
 
     Three primitives have a default that a backend can replace by a
-    faster one: ``_contains_many(keys)``, ``_filter_candidates(fields)``
+    faster one: ``_contains_many(keys)``, ``_iter_candidates(fields)``
     and ``_iter_key_batches(batch_size)``, which :meth:`keys` uses.
     The primitives are called with the store open, with validated keys,
     and with encoded payloads. A list of keys or a mapping of items is
@@ -128,7 +128,8 @@ class BaseStore(ABC):
     one lock per instance, and the async calls run in a worker thread of
     the store, so calls that wait for the store do not fill the default
     executor of the event loop. An iteration takes the lock for one batch
-    at a time, not while the caller handles a batch. A thread-safe
+    at a time, not while the caller handles a batch, and :meth:`filter`
+    holds it for its whole scan. A thread-safe
     backend sets the class attribute ``_thread_safe`` to ``True``: its
     primitives run without the lock, and in the default executor.
 
@@ -450,7 +451,13 @@ class BaseStore(ABC):
             ```
         """
         validate_is_open(self)
-        return self._filter(field_filters, partial(self._matching_items, fields=field_filters))
+        matches: dict[str, dict[str, Any]] = {}
+        # The lock of a backend that is not thread-safe is held for the
+        # whole scan, so that the query of a backend is not interleaved.
+        with self._guard:
+            for batch in self._batches(self._iter_candidates, field_filters):
+                matches.update(self._matching_items(batch, field_filters))
+        return matches
 
     async def afilter(self, /, **field_filters: Any) -> dict[str, dict[str, Any]]:
         r"""Async equivalent of :meth:`filter`."""
@@ -945,41 +952,26 @@ class BaseStore(ABC):
         """
         return set(self._get_many(keys))
 
-    def _filter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
-        r"""Return the values that match a filter.
+    def _iter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
+        r"""Yield the pairs that may match a filter, in batches.
 
-        ``select`` decides which pairs match: it takes a batch of
-        payloads and returns the decoded values that match, keyed by
-        their keys. This method must give it batches that together hold
-        every pair that matches (as defined by
-        :func:`~persista.store.predicate.matches_filter`), and can leave
-        out pairs that do not, to be faster. The default gives it every
-        pair, reading the batches of :meth:`_iter_batches`.
-
-        Unlike the other primitives, this method takes the lock of the
-        instance itself, and checks that the store is open: it can hold
-        the lock for one batch at a time, or for the whole query.
+        :meth:`filter` decodes them and keeps the matches, so the batches
+        must together hold every pair that matches (as defined by
+        :func:`~persista.store.predicate.matches_filter`), and can hold
+        others. The default yields every pair, with
+        :meth:`_iter_batches`; a backend that can query inside the values
+        replaces it. It is called with the lock of the instance held,
+        which is kept until the last batch.
 
         Args:
             fields: The value that each field must be equal to. Empty if
                 every value matches. It must not be modified.
-            select: The function that returns the matches of a batch.
 
-        Returns:
-            The matching values, keyed by their keys.
-
-        Raises:
-            RuntimeError: If the store is closed.
+        Yields:
+            Dicts mapping key to payload.
         """
         del fields
-        matches: dict[str, dict[str, Any]] = {}
-        for batch in self._batches(self._iter_batches, _SCAN_BATCH_SIZE):
-            matches.update(select(batch))
-        return matches
+        return self._iter_batches(_SCAN_BATCH_SIZE)
 
     def _iter_key_batches(self, batch_size: int) -> Iterator[list[str]]:
         r"""Yield every key in batches.

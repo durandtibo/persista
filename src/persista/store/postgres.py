@@ -17,7 +17,7 @@ from coola.display import MultilineDisplayMixin
 
 from persista.store.base import BaseStore
 from persista.store.sql import build_where, can_push_down, validate_table_layout
-from persista.store.validation import validate_field_name, validate_is_open, validate_table_name
+from persista.store.validation import validate_field_name, validate_table_name
 from persista.utils.imports import check_psycopg, is_psycopg_available
 
 if TYPE_CHECKING:
@@ -357,22 +357,14 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
                 return
             rows = self._fetch(self._select_next_keys, (rows[-1][0], batch_size))
 
-    def _filter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
-        matches: dict[str, dict[str, Any]] = {}
-        with self._guard:
-            validate_is_open(self)
-            query, params = self._filter_statement(fields)
-            connection = self.connection
-            # A server-side cursor only exists in a transaction.
-            with connection.transaction(), connection.cursor(name=_FILTER_CURSOR) as cursor:
-                cursor.execute(query, params)
-                while rows := cursor.fetchmany(_SCAN_BATCH_SIZE):
-                    matches.update(select(dict(rows)))
-        return matches
+    def _iter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
+        query, params = self._filter_statement(fields)
+        connection = self.connection
+        # A server-side cursor only exists in a transaction.
+        with connection.transaction(), connection.cursor(name=_FILTER_CURSOR) as cursor:
+            cursor.execute(query, params)
+            while rows := cursor.fetchmany(_SCAN_BATCH_SIZE):
+                yield dict(rows)
 
     ###########################
     #     Template helpers    #

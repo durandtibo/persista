@@ -17,7 +17,7 @@ from persista.store.sql import SQLStore
 from persista.store.validation import validate_field_name
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
+    from collections.abc import Generator, Iterator, Mapping, Sequence
     from pathlib import Path
 
     from persista.store.codec import Codec
@@ -267,21 +267,17 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
         # The expression of the documented indexes: it must not change.
         return f"json_extract(value, '$.{field}') = ?", [value]
 
-    def _filter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
+    def _iter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
         try:
-            return super()._filter(fields, select)
+            yield from super()._iter_candidates(fields)
         except sqlite3.OperationalError as exc:
             if "JSON" not in str(exc):
                 raise
             # json_extract rejects a document nested too deeply (1000
             # levels, or more, depending on the version), which Python
-            # reads: select every row instead. select still applies the
-            # whole filter.
-            return super()._filter({}, select)
+            # reads: select every row instead. A row can be yielded
+            # twice, and filter still applies the whole filter.
+            yield from super()._iter_candidates({})
 
     def _safe_database(self) -> Path | str:
         return _redact_database(self._database)
