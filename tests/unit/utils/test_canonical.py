@@ -399,11 +399,24 @@ def test_encode_canonical_numbers_by_value_equal(first: object, second: object) 
 @pytest.mark.parametrize(
     ("first", "second"),
     [
+        pytest.param([1, 2], (1, 2), id="list-tuple"),
+        pytest.param({1}, frozenset({1}), id="set-frozenset"),
+        pytest.param([(1,)], ([1],), id="nested"),
+    ],
+)
+def test_encode_canonical_numbers_by_value_same_collections(first: object, second: object) -> None:
+    assert encode_canonical(first, numbers_by_value=True) == encode_canonical(
+        second, numbers_by_value=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
         pytest.param(1, True, id="bool"),
         pytest.param(0.0, False, id="false"),
         pytest.param(1, "1", id="str"),
-        pytest.param([1], (1,), id="list-tuple"),
-        pytest.param({1}, frozenset({1}), id="set-frozenset"),
+        pytest.param([1], {1}, id="list-set"),
         pytest.param(1.5, 1, id="fraction"),
         pytest.param(2**53 + 1, float(2**53), id="no-rounding"),
         pytest.param(math.inf, -math.inf, id="infinities"),

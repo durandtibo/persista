@@ -94,7 +94,6 @@ def test_find_near_duplicate_record_ids_default_args_do_not_raise() -> None:
         pytest.param({"a": "b=c"}, {"a=b": "c"}, id="separator"),
         pytest.param({"x": 1}, {"x": "1"}, id="int-str"),
         pytest.param({"x": 1}, {"x": True}, id="int-bool"),
-        pytest.param({"x": [1]}, {"x": (1,)}, id="list-tuple"),
     ],
 )
 def test_find_near_duplicate_record_ids_different_items_not_grouped(
@@ -108,6 +107,7 @@ def test_find_near_duplicate_record_ids_different_items_not_grouped(
     ("first", "second"),
     [
         pytest.param({"x": 1}, {"x": 1.0}, id="int-float"),
+        pytest.param({"x": [1]}, {"x": (1,)}, id="list-tuple"),
         pytest.param({"x": {"a": 1, "b": 2}}, {"x": {"b": 2, "a": 1}}, id="dict-order"),
     ],
 )

@@ -92,7 +92,6 @@ def test_diff_records_generator_input() -> None:
         pytest.param(1, "1", id="int-str"),
         pytest.param(1, True, id="int-bool"),
         pytest.param("1", True, id="str-bool"),
-        pytest.param([1, 2], (1, 2), id="list-tuple"),
         pytest.param({"a": None}, {}, id="none-absent"),
     ],
 )
@@ -100,6 +99,12 @@ def test_diff_records_changed_type(first: object, second: object) -> None:
     before = [Record(id="a", metadata={"x": first})]
     after = [Record(id="a", metadata={"x": second})]
     assert diff_records(before, after)["changed"] == ["a"]
+
+
+def test_diff_records_list_and_tuple_not_changed() -> None:
+    before = [Record(id="a", metadata={"x": (1, 2)})]
+    after = [Record(id="a", metadata={"x": [1, 2]})]
+    assert diff_records(before, after) == {"added": [], "removed": [], "changed": []}
 
 
 def test_diff_records_equal_numbers_not_changed() -> None:

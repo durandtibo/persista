@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from persista.record import Record, filter_by_metadata
+from persista.record.analysis import diff_records
 from persista.record.store import RecordStore
 from persista.store import (
     BaseStore,
@@ -1279,3 +1280,13 @@ def test_uri_round_trip_with_codec(
         uri = store.to_uri()
     with store_from_uri(uri, codec=codec) as reopened:
         assert reopened.get("a") == {"x": 1}
+
+
+def test_record_store_tuple_round_trip(store: BaseStore) -> None:
+    r"""Test that a record with a tuple is unchanged for ``diff_records``
+    after it goes through a store."""
+    records = [Record.from_metadata({"x": (1, 2)})]
+    record_store = RecordStore(store)
+    record_store.set_many(records)
+    loaded = record_store.get_many([records[0].id])
+    assert diff_records(records, loaded) == {"added": [], "removed": [], "changed": []}

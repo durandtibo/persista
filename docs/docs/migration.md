@@ -324,8 +324,10 @@ Behaviour changes:
 Behaviour changes:
 
 - `Record.from_metadata` derives the id from the canonical encoding, so **the same metadata gets a
-  new id**. It tells `1`, `"1"` and `True` apart, and a list from a tuple; `1` and `1.0` are one
-  value.
+  new id**. It tells `1`, `"1"` and `True` apart; `1` and `1.0` are one value, and so are a list
+  and a tuple, or a set and a frozenset.
+- `Record.__eq__` compares the metadata in the same way: `True` no longer equals `1`, and two
+  records that hold `NaN` are not equal (a record is still equal to itself).
 - `from_metadata` and the analyses that compare values raise `TypeError` for a `datetime`, a
   `Decimal`, a subclass of a built-in type or another object, and `ValueError` for `NaN`. Invalid
   parameters of an analysis raise `ValueError`.
