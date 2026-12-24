@@ -104,6 +104,11 @@ async def run_python(code: str, seed: str = "0") -> str:
     return output.decode().strip()
 
 
+# The calls of the memoized functions. A function that records them in a
+# local variable would be a closure, which needs a key.
+CALLS: list = []
+
+
 ############################
 #     Tests for Cache      #
 ############################
@@ -112,13 +117,13 @@ async def run_python(code: str, seed: str = "0") -> str:
 def test_cache_memoize(store_factory: Callable[[Codec], BaseStore]) -> None:
     """Test that a memoized function runs once per call on every store,
     and that calls with arguments of different types are apart."""
-    calls = []
+    CALLS.clear()
     with Cache(store_factory(PickleCodec())) as cache:
 
         @cache.memoize()
         def kind(items: object) -> tuple[str, int]:
-            calls.append(items)
-            return type(items).__name__, len(calls)
+            CALLS.append(items)
+            return type(items).__name__, len(CALLS)
 
         results = [kind([1]), kind((1,)), kind(items=[1])]
     assert results == [("list", 1), ("tuple", 2), ("list", 1)]
@@ -127,16 +132,16 @@ def test_cache_memoize(store_factory: Callable[[Codec], BaseStore]) -> None:
 async def test_cache_memoize_async(store_factory: Callable[[Codec], BaseStore]) -> None:
     """Test that a memoized async function runs once per call on every
     store."""
-    calls = []
+    CALLS.clear()
     async with Cache(store_factory(PickleCodec())) as cache:
 
         @cache.memoize()
         async def pair(x: int) -> tuple[int, int]:
-            calls.append(x)
+            CALLS.append(x)
             return x, x
 
         results = [await pair(1), await pair(x=1)]
-    assert (results, calls) == ([(1, 1), (1, 1)], [1])
+    assert (results, CALLS) == ([(1, 1), (1, 1)], [1])
 
 
 @pytest.mark.parametrize("ttl", [None, math.inf, 60])
@@ -168,6 +173,26 @@ async def test_cache_expiry_async(store_factory: Callable[[Codec], BaseStore]) -
         await cache.aset("a", 1, ttl=0.05)
         await asyncio.sleep(0.1)
         assert await cache.aget_many(["a"]) == {}
+
+
+def test_cache_purge(store_factory: Callable[[Codec], BaseStore]) -> None:
+    """Test that purge deletes the expired entries of every batch, and
+    only them."""
+    store = store_factory(None)
+    with Cache(store) as cache:
+        cache.set_many({str(i): i for i in range(70)}, ttl=0.05)
+        cache.set("live", 1)
+        time.sleep(0.1)
+        assert (cache.purge(), list(store.keys())) == (70, ["live"])
+
+
+async def test_cache_apurge(store_factory: Callable[[Codec], BaseStore]) -> None:
+    """Test that apurge deletes the expired entries of every batch."""
+    async with Cache(store_factory(None)) as cache:
+        await cache.aset_many({str(i): i for i in range(70)}, ttl=0.05)
+        await cache.aset("live", 1)
+        await asyncio.sleep(0.1)
+        assert (await cache.apurge(), await cache.aget("live")) == (70, 1)
 
 
 async def test_cache_memoize_shared_between_processes(tmp_path: Path) -> None:
