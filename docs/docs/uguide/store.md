@@ -211,8 +211,9 @@ The name decides how a store keeps the payloads:
 | PostgreSQL `value` column        | `JSON`               | `BYTEA`            | `TEXT`           |
 | `FileStore` extension            | `.json`              | `.<name>`          | `.<name>`        |
 
-The files of the `pickle` codec keep the extension `.pkl`. `FileStore` refuses a name whose
-extension would be taken, such as `tmp` or `lock`.
+The files of the `pickle` codec keep the extension `.pkl`. `FileStore` refuses a name that
+contains a dot (such as `tar.gz`), and the names `lock`, `pkl` and `tmp`, whose extensions are
+taken.
 A filter is applied by a database only with `JsonCodec` itself (see [filtering](#filtering)).
 
 All the stores take a codec. `NullStore` uses its codec to check the values that it discards.
@@ -468,7 +469,8 @@ default `JsonCodec`, the files are JSON files (`.json`) that any tool can read; 
   no lock. The lock is advisory, so it does not stop other programs. It is not reliable on every
   network file system.
 - **Other files.** The store only lists, counts and deletes the files whose name is the encoding of
-  a key. Codecs of different names have different extensions, so their stores ignore each other's files.
+  a key. The extension of a file is what follows its last dot, and `FileStore` refuses a codec name
+  with a dot, so the stores of codecs of different names ignore each other's files.
 
 :warning: Earlier versions had `JsonFileStore` and `PickleFileStore`, replaced by `FileStore(path)`
 and `FileStore(path, codec=PickleCodec())`. Their files are read if the key has no upper-case ASCII

@@ -234,7 +234,10 @@ an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-fiel
   `open`, not by the constructor. An existing table with another layout raises `ValueError`. DuckDB
   raises `ValueError` for a key with a lone surrogate.
 - **File.** Upper-case ASCII letters are escaped in the file names. A file name has at most 255
-  characters. The extra keyword arguments, `extension` and `scheme` are gone.
+  characters. The extra keyword arguments, `extension` and `scheme` are gone. A codec name with a
+  dot, such as `tar.gz`, raises `ValueError`, because a store of a codec named `gz` listed and
+  deleted its files. Rename the codec, then rename its files (`k.tar.gz` to `k.targz`): the old
+  files are not listed.
 - **LMDB.** `readonly` and `create` are rejected (use `read_only`), the path is made absolute, and
   opening a read-only store raises `FileNotFoundError` if a file of the environment is missing.
 - **Redis.** A store owns a `namespace` (`"persista"` by default), and the key `__keys__` is no
