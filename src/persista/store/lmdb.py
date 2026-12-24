@@ -14,8 +14,7 @@ from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
 from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
-from persista.utils.imports import check_lmdb
-from persista.utils.lazy import lazy_import
+from persista.utils.imports import check_lmdb, is_lmdb_available
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -26,11 +25,10 @@ if TYPE_CHECKING:
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
 
-if TYPE_CHECKING:
+if TYPE_CHECKING or is_lmdb_available():
     import lmdb
-else:
-    # Imported when the first store is opened.
-    lmdb = lazy_import("lmdb")
+else:  # pragma: no cover
+    from persista.utils.fallback.lmdb import lmdb
 
 logger: logging.Logger = logging.getLogger(__name__)
 

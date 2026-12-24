@@ -21,8 +21,7 @@ from persista.store.base import BaseStore
 from persista.store.loop_clients import LoopClients
 from persista.store.sql import build_where, can_push_down, check_table_layout
 from persista.store.validation import check_is_open, validate_field_name, validate_table_name
-from persista.utils.imports import check_psycopg
-from persista.utils.lazy import lazy_import
+from persista.utils.imports import check_psycopg, is_psycopg_available
 
 if TYPE_CHECKING:
     from collections.abc import (
@@ -42,15 +41,12 @@ if TYPE_CHECKING:
     # The positional parameters of a query.
     _Params = tuple[Any, ...]
 
-if TYPE_CHECKING:
+if TYPE_CHECKING or is_psycopg_available():
     import psycopg
     import psycopg.conninfo
     from psycopg import sql
-else:
-    # Imported when the first store is opened, or when the repr or the URI
-    # of a store needs the library to read the connection string.
-    psycopg = lazy_import("psycopg")
-    sql = lazy_import("psycopg.sql")
+else:  # pragma: no cover
+    from persista.utils.fallback.psycopg import psycopg, sql
 
 logger: logging.Logger = logging.getLogger(__name__)
 

@@ -78,10 +78,11 @@
 - Prefer `coola.utils.singleton.LazySingleton` for lazily built process-wide objects, not
   `functools.cache`.
 - Keep new options keyword-only (`*`), as `SQLiteStore` does with `read_only`.
-- Optional libraries (duckdb, httpx, lmdb, psycopg, redis, requests, ...) are optional: do not
-  import them at module level in `src`. Import them under `TYPE_CHECKING` for the type checkers,
-  use `lazy_import` otherwise (see `persista/store/redis.py`), and call the matching `check_*`
-  function of `persista.utils.imports` before the library is used.
+- Libraries such as duckdb, httpx, lmdb, psycopg, redis and requests are optional. A module
+  imports one under `if TYPE_CHECKING or is_<name>_available():`, and its stand-in of
+  `persista.utils.fallback` otherwise (see `persista/store/redis.py`). Call the matching `check_*`
+  function of `persista.utils.imports` before the library is used. A package serves the names of
+  such a module with `lazy_exports`, so that importing the package imports no optional library.
 - Every function, public or private (leading underscore), needs a docstring and its own unit
   tests. Private functions are not exempt. An override that adds nothing to the docstring of the
   method it overrides (same behaviour, arguments and exceptions) has no docstring: it inherits the

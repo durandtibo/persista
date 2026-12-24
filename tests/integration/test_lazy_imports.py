@@ -1,5 +1,5 @@
 r"""Check that importing a subpackage of ``persista`` imports no optional
-library, and that a store imports its driver when it needs it.
+library, and that a store imports its driver only when it is imported.
 
 Each check runs in a fresh interpreter, because ``sys.modules`` keeps
 what the other tests have imported.
@@ -11,6 +11,7 @@ import asyncio
 import json
 import pkgutil
 import sys
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -22,6 +23,9 @@ from persista.testing.fixtures import (
     redis_available,
     rich_available,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 OPTIONAL_LIBRARIES = (
     "duckdb",
@@ -81,33 +85,42 @@ async def test_import_subpackage_imports_no_optional_library(subpackage: str) ->
 
 
 STORES = [
-    pytest.param("DuckDBStore()", "duckdb", id="duckdb", marks=duckdb_available),
-    pytest.param("LmdbStore(path)", "lmdb", id="lmdb", marks=lmdb_available),
-    pytest.param("RedisStore()", "redis", id="redis", marks=redis_available),
-    pytest.param(
-        "PostgresStore('postgresql://127.0.0.1:1/db', connect_timeout=1)",
-        "psycopg",
-        id="postgres",
-        marks=psycopg_available,
-    ),
+    pytest.param("DuckDBStore", "duckdb", id="duckdb", marks=duckdb_available),
+    pytest.param("LmdbStore", "lmdb", id="lmdb", marks=lmdb_available),
+    pytest.param("RedisStore", "redis", id="redis", marks=redis_available),
+    pytest.param("PostgresStore", "psycopg", id="postgres", marks=psycopg_available),
 ]
 
-SETUP = """import tempfile
-from persista.store import DuckDBStore, LmdbStore, PostgresStore, RedisStore
-path = tempfile.mkdtemp() + "/data"
-"""
+
+@pytest.mark.parametrize(("store", "library"), STORES)
+async def test_import_of_a_store_imports_its_driver(store: str, library: str) -> None:
+    assert await imported_libraries(f"from persista.store import {store}") == [library]
 
 
 @pytest.mark.parametrize(("store", "library"), STORES)
-async def test_constructor_does_not_import_the_driver(store: str, library: str) -> None:
-    assert library not in await imported_libraries(f"{SETUP}{store}")
+async def test_import_of_a_store_without_its_driver(store: str, library: str) -> None:
+    # None in sys.modules makes the import of the library fail.
+    code = f"""import sys
+sys.modules[{library!r}] = None
+from persista.store import {store}
+del sys.modules[{library!r}]"""
+    assert await imported_libraries(code) == []
 
 
-@pytest.mark.parametrize(("store", "library"), STORES)
-async def test_open_imports_the_driver(store: str, library: str) -> None:
-    # The servers are not reachable: only the import matters.
-    code = f"{SETUP}import contextlib\nwith contextlib.suppress(Exception):\n    {store}.open()"
-    assert library in await imported_libraries(code)
+async def test_library_that_fails_to_import_counts_as_missing(tmp_path: Path) -> None:
+    (tmp_path / "redis.py").write_text("raise OSError('missing shared library')\n")
+    code = f"""import sys
+sys.path.insert(0, {str(tmp_path)!r})
+from persista.store import RedisStore
+from persista.utils.imports import is_redis_available
+assert not is_redis_available()
+try:
+    RedisStore()
+except RuntimeError as error:
+    assert "'redis' package is required" in str(error)
+else:
+    raise AssertionError"""
+    assert await imported_libraries(code) == []
 
 
 async def test_in_memory_and_sqlite_stores_import_no_optional_library() -> None:
@@ -122,14 +135,8 @@ async def test_in_memory_and_sqlite_stores_import_no_optional_library() -> None:
     assert await imported_libraries(code) == []
 
 
-@redis_available
-async def test_repr_of_a_redis_store_does_not_import_the_driver() -> None:
-    code = "from persista.store import RedisStore\nrepr(RedisStore())"
-    assert await imported_libraries(code) == []
-
-
 ANALYSES = """from persista.record import Record
-from persista.record.analysis import compute_metadata_stats, print_metadata_stats_report
+from persista.record.analysis import compute_metadata_stats
 stats = compute_metadata_stats([Record(id="a", metadata={"x": "[bold]"})])
 """
 
@@ -140,7 +147,8 @@ async def test_analyses_import_no_optional_library() -> None:
 
 @rich_available
 async def test_print_metadata_stats_report_imports_rich() -> None:
-    code = f"""{ANALYSES}import io
+    code = f"""{ANALYSES}from persista.record.analysis import print_metadata_stats_report
+import io
 from contextlib import redirect_stdout
 with redirect_stdout(io.StringIO()):
     print_metadata_stats_report(stats)"""
@@ -151,5 +159,6 @@ async def test_analyses_work_without_rich() -> None:
     # None in sys.modules makes the import of rich fail.
     code = f"""import sys
 sys.modules["rich"] = None
-{ANALYSES}del sys.modules["rich"]"""
+{ANALYSES}from persista.record.analysis import print_metadata_stats_report
+del sys.modules["rich"]"""
     assert await imported_libraries(code) == []
