@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
@@ -12,15 +13,22 @@ from persista.store.file import (
     _encode_file_name,
     _escape_upper,
     _file_extension,
+    _lock_directory,
     _write_file,
 )
 from persista.store.plan import build_plan
+
+if sys.platform != "win32":
+    import fcntl
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from pathlib import Path
 
     from persista.store import Codec
+
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="Requires fcntl")
 
 
 class CustomCodec(JsonCodec):
@@ -50,8 +58,9 @@ def file_names(store: FileStore) -> list[str]:
 
 
 def list_directory(path: Path) -> list[str]:
-    r"""Return the sorted names of the files of a directory."""
-    return sorted(file.name for file in path.iterdir())
+    r"""Return the sorted names of the files of a directory, without the
+    lock file."""
+    return sorted(file.name for file in path.iterdir() if file.name != ".persista.lock")
 
 
 ###############################
@@ -95,7 +104,7 @@ def test_init_custom_codec_gives_the_extension(tmp_path: Path) -> None:
         assert (file_names(store), store.get("a")) == (["a.custom"], {"x": 1})
 
 
-@pytest.mark.parametrize("name", ["pkl", "tmp", "my.json"])
+@pytest.mark.parametrize("name", ["pkl", "tmp", "my.json", "lock", "x.lock"])
 def test_init_codec_with_a_taken_extension(tmp_path: Path, name: str) -> None:
     codec = CustomCodec()
     codec.name = name
@@ -549,3 +558,77 @@ def test__file_extension(name: str, extension: str) -> None:
 def test__file_extension_taken(name: str) -> None:
     with pytest.raises(ValueError, match=r"its extension .* is taken"):
         _file_extension(name)
+
+
+# --- lock ---
+
+
+@posix_only
+def test__lock_directory_excludes_other_holders(tmp_path: Path) -> None:
+    with (
+        _lock_directory(tmp_path),
+        (tmp_path / ".persista.lock").open("rb") as file,
+        pytest.raises(BlockingIOError, match=r"Resource temporarily unavailable"),
+    ):
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@posix_only
+def test__lock_directory_releases_the_lock_after_an_error(tmp_path: Path) -> None:
+    msg = "boom"
+    with pytest.raises(KeyError, match=r"boom"), _lock_directory(tmp_path):
+        raise KeyError(msg)
+    with (tmp_path / ".persista.lock").open("rb") as file:
+        assert fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB) is None
+
+
+@posix_only
+def test__lock_directory_read_only_lock_file(tmp_path: Path) -> None:
+    (tmp_path / ".persista.lock").touch(mode=0o444)
+    with _lock_directory(tmp_path):
+        assert (tmp_path / ".persista.lock").is_file()
+
+
+def test__lock_directory_missing_directory(tmp_path: Path) -> None:
+    with (
+        pytest.raises(FileNotFoundError, match=r"persista\.lock"),
+        _lock_directory(tmp_path / "missing"),
+    ):
+        pass
+
+
+def test__lock_directory_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("persista.store.file.sys.platform", "win32")
+    with _lock_directory(tmp_path):
+        assert list(tmp_path.iterdir()) == []
+
+
+@posix_only
+@pytest.mark.parametrize(
+    "write",
+    [
+        pytest.param(lambda s: s.set("a", {}), id="set"),
+        pytest.param(lambda s: s.set("a", {}, on_conflict="merge"), id="merge"),
+        pytest.param(lambda s: s.delete("a"), id="delete"),
+        pytest.param(lambda s: s.clear(), id="clear"),
+    ],
+)
+def test_writes_create_the_lock_file(store: FileStore, write: Callable[[FileStore], None]) -> None:
+    write(store)
+    assert (store.path / ".persista.lock").is_file()
+
+
+def test_reads_do_not_create_the_lock_file(store: FileStore) -> None:
+    store.get("a")
+    list(store.keys())
+    assert not (store.path / ".persista.lock").exists()
+
+
+def test_the_lock_file_is_not_a_key(store: FileStore) -> None:
+    store.set("a", {})
+    assert list(store.keys()) == ["a"]
+
+
+def test__write_files(store: FileStore) -> None:
+    store._write_files({"a": "a.json"}, {"a": b"{}"})
+    assert file_names(store) == ["a.json"]

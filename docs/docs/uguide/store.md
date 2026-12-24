@@ -51,7 +51,7 @@ What every store guarantees, and where each guarantee stops. The
 | Value domain         | A value is a `dict` that the codec of the store can encode (`JsonCodec` by default, `PickleCodec` on request).                                                                                                                | `PostgresStore` with a `JsonCodec` rejects a NUL character in a string. The libraries limit the size of a value.                                                                                                                                          |
 | Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`, the same on every backend that uses the same codec. A value that would lose data raises.                                                                              | `JsonCodec` reads a tuple back as a list, and a subclass of a built-in type as that type.                                                                                                                                                                 |
 | Isolation            | Mutating a value that was passed to a store or returned by it never changes the stored value.                                                                                                                                 | None.                                                                                                                                                                                                                                                     |
-| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                                          | `FileStore`: one instance only. SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                                                                      |
+| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                                          | `FileStore`: the lock is [advisory](#file-store), and there is none on Windows. SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                      |
 | One conflict rule    | Two writes of one key in one call or batch follow `on_conflict`, like two calls.                                                                                                                                              | None.                                                                                                                                                                                                                                                     |
 | One filter semantics | `filter` matches the equality of top-level fields with the types of JSON (`True` is not `1`, `1` is `1.0`); `None` matches a null or absent field. Any field name works.                                                      | A list and a tuple are equal. A PostgreSQL integer filter does not select a number that [another program wrote](#indexing-a-filtered-field) with more digits than a float keeps.                                                                          |
 | Bounded reads        | An iteration holds at most `batch_size` values, and a `filter` its matches and one batch.                                                                                                                                     | Some backends keep [all the keys](#iterating-over-a-store) in memory.                                                                                                                                                                                     |
@@ -67,7 +67,7 @@ These limits apply to their backend only.
 
 | Backend         | Limits                                                                                                                                                                                    |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FileStore`     | [key length](#key-limits); writes of several keys are atomic per file only; `raise`, `skip` and `merge` are atomic within one instance only                                               |
+| `FileStore`     | [key length](#key-limits); writes of several keys are atomic per file only; `raise`, `skip` and `merge` rely on an [advisory lock](#file-store)                                           |
 | `SQLiteStore`   | no lone surrogate in a key; a writer gives up after `timeout` seconds; a value nested about 1000 levels deep makes `filter` read every row                                                |
 | `DuckDBStore`   | no lone surrogate in a key; one process can write to a database                                                                                                                           |
 | `LmdbStore`     | a key has 1 to 511 UTF-8 bytes; the data is at most `map_size` bytes (`lmdb.MapFullError` beyond); one open store per path in a process                                                   |
@@ -212,7 +212,7 @@ The name decides how a store keeps the payloads:
 | `FileStore` extension            | `.json`              | `.<name>`          | `.<name>`        |
 
 The files of the `pickle` codec keep the extension `.pkl`. `FileStore` refuses a name whose
-extension would be taken, such as `tmp`.
+extension would be taken, such as `tmp` or `lock`.
 A filter is applied by a database only with `JsonCodec` itself (see [filtering](#filtering)).
 
 All the stores take a codec. `NullStore` uses its codec to check the values that it discards.
@@ -448,7 +448,7 @@ default `JsonCodec`, the files are JSON files (`.json`) that any tool can read; 
 ...     store.set("user:1", {"name": "Bob"})
 ...     print(sorted(path.name for path in store.path.iterdir()))
 ...     print(store.get("User:1"))
-['%55ser%3A1.json', 'user%3A1.json']
+['%55ser%3A1.json', '.persista.lock', 'user%3A1.json']
 {'name': 'Alice'}
 
 ```
@@ -462,9 +462,12 @@ default `JsonCodec`, the files are JSON files (`.json`) that any tool can read; 
   upper-case letters or 41 `é`. A file system with a lower limit raises `OSError`.
 - **Writes.** A file is written to a temporary file and then renamed, so a reader never sees a
   partial value. A write of several keys is atomic per file only.
-- **Concurrency.** `on_conflict="raise"`, `"skip"` and `"merge"` are atomic against the other
-  calls on the same instance only, not against another instance or process that writes the same
-  directory. Use `SQLiteStore` or `LmdbStore` if several processes write the same data.
+- **Concurrency.** Every write holds an exclusive lock (`fcntl.flock`) on the file
+  `.persista.lock` of the directory, so `on_conflict="raise"`, `"skip"` and `"merge"` are atomic
+  against the other instances and processes that write the directory with a `FileStore`. Reads take
+  no lock. The lock is advisory, so it does not stop other programs. It is not reliable on every
+  network file system, and Windows has no `fcntl`: there these writes are atomic within one instance
+  only.
 - **Other files.** The store only lists, counts and deletes the files whose name is the encoding of
   a key. Codecs of different names have different extensions, so their stores ignore each other's files.
 

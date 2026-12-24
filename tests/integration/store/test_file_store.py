@@ -4,9 +4,11 @@ that the unit tests simulate, and for its concurrency guarantees."""
 from __future__ import annotations
 
 import asyncio
+import multiprocessing
 import os
 import sys
 import threading
+from concurrent.futures import ProcessPoolExecutor
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,8 +23,9 @@ NUM_WRITES = 50
 
 
 def file_names(path: Path) -> list[str]:
-    r"""Return the sorted names of the files of a directory."""
-    return sorted(file.name for file in path.iterdir())
+    r"""Return the sorted names of the files of a directory, without the
+    lock file."""
+    return sorted(file.name for file in path.iterdir() if file.name != ".persista.lock")
 
 
 #####################################
@@ -152,3 +155,27 @@ def test_two_instances_can_write_the_same_key(tmp_path: Path) -> None:
         for thread in threads:
             thread.join()
         assert (first.get("a"), file_names(tmp_path)) == ({"v": NUM_WRITES - 1}, ["a.json"])
+
+
+def merge_in_process(path: str, prefix: str) -> None:
+    r"""Merge fields into one value of a directory, from a new
+    process."""
+    with FileStore(path) as store:
+        for index in range(NUM_WRITES * 4):
+            store.set("a", {f"{prefix}-{index}": index}, on_conflict="merge")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Requires fcntl")
+def test_merge_does_not_lose_updates_of_two_processes(tmp_path: Path) -> None:
+    r"""Test that concurrent merges of two processes into one directory
+    keep every field."""
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(2, mp_context=context) as executor:
+        futures = [
+            executor.submit(merge_in_process, str(tmp_path), prefix) for prefix in ("a", "b")
+        ]
+        merge_in_process(str(tmp_path), "main")
+        for future in futures:
+            future.result(timeout=60)
+    with FileStore(tmp_path) as store:
+        assert len(store.get("a")) == 3 * NUM_WRITES * 4
