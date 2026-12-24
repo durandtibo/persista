@@ -207,6 +207,10 @@ The `check_<library>` functions of `persista.utils.imports` keep their names.
 - The representations of the stores are built in one place: `InMemoryStore` and `NullStore` now
   show a `codec` that is not the JSON codec, as the other stores did.
 
+- `LmdbStore` reads one page of keys at a time instead of all the keys. As with the SQL stores, a key
+  written during an iteration after its position is now yielded, so a loop that writes new, greater
+  keys into the store that it iterates may not end.
+
 ### Filtering
 
 `filter` now gives the same result on every backend, with the types of JSON: `True` no longer
