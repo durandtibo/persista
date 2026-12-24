@@ -203,12 +203,6 @@ cache = Cache(RedisStore("redis://localhost:6379/0", namespace="cache"), default
 
 `clear` clears the whole store, so give a cache a namespace of its own.
 
-After async calls on a cache over a `RedisStore`, close it with `await cache.aclose()` (or
-`async with`): `close` raises `RuntimeError` while the async client of the store is open, that is,
-until the event loop that used it is closed by `aclose` or shuts down, as it does at the end of
-`asyncio.run`. The same holds for a cache given to `AsyncHttpClient`. See
-[event loops and closing](store.md#event-loops-and-closing).
-
 ## Distinguishing a Cache Miss from a Cached `None`
 
 `get`/`aget` return `None` both when a key is missing and when the cached value is itself `None`,

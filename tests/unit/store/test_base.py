@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import math
 import threading
@@ -10,7 +11,7 @@ import pytest
 from persista.store import BaseStore, InMemoryStore, JsonCodec, NullStore, PickleCodec
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping
 
     from persista.store.types import Payload, Plan
 
@@ -135,52 +136,6 @@ class FilterStore(DictStore):
     ) -> dict[str, dict[str, Any]]:
         self.record("filter", dict(fields))
         return {**select(self.data), **select(self.data)}
-
-
-class NativeAsyncStore(DictStore):
-    r"""Replace some async primitives, as a backend with a native async
-    driver does."""
-
-    async def _aget_many(self, keys: list[str]) -> dict[str, Payload]:
-        self.record("aget_many", keys)
-        return {"1": '{"native": true}'}
-
-    async def _aiter_batches(self, batch_size: int) -> AsyncGenerator[dict[str, Payload]]:
-        self.record("aiter_batches", batch_size)
-        yield {"1": '{"native": true}'}
-
-    async def _aiter_key_batches(self, batch_size: int) -> AsyncGenerator[list[str]]:
-        self.record("aiter_key_batches", batch_size)
-        yield ["1"]
-
-    async def _afilter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
-        self.record("afilter", dict(fields))
-        return select({"1": '{"native": true}', "2": '{"native": false}'})
-
-    async def _aclose(self) -> None:
-        self.record("aclose")
-
-
-class GuardedStore(DictStore):
-    r"""Refuse to be closed while ``busy`` is set."""
-
-    busy = True
-
-    def _check_close(self) -> None:
-        self.record("check_close")
-        if self.busy:
-            msg = "still busy"
-            raise RuntimeError(msg)
-
-
-class CloseInLoopStore(DictStore):
-    r"""Close the store in the event loop."""
-
-    _close_in_event_loop = True
 
 
 class KeysOnlyStore(DictStore):
@@ -497,22 +452,10 @@ async def test_base_store_aclose_stops_worker_thread() -> None:
     assert store._executor is None
 
 
-async def test_base_store_aclose_closed_store_calls_nothing() -> None:
-    store = NativeAsyncStore()
-    await store.aclose()
-    assert store.calls == []
-
-
 async def test_base_store_aclose_closed_store_starts_no_thread() -> None:
     store = DictStore()
     await store.aclose()
     assert store._executor is None
-
-
-async def test_base_store_aclose_releases_async_resources_first() -> None:
-    store = open_store(NativeAsyncStore)
-    await store.aclose()
-    assert store.calls == [("aclose",), ("close",)]
 
 
 async def test_base_store_aclose_failure_stays_open() -> None:
@@ -542,62 +485,11 @@ class FakeExecutor:
 # --- _check_close ---
 
 
-def test_base_store_check_close_default(store: DictStore) -> None:
-    store._check_close()
-    assert not store.closed
-
-
-def test_base_store_close_checks_before_it_closes() -> None:
-    store = GuardedStore()
-    store.busy = False
-    with store:
-        store.calls.clear()
-    assert store.calls == [("check_close",), ("close",)]
-
-
-def test_base_store_close_check_failure_stays_open() -> None:
-    store = GuardedStore()
-    store.open()
-    store.calls.clear()
-    with pytest.raises(RuntimeError, match=r"still busy"):
-        store.close()
-    assert (store.closed, store.calls) == (False, [("check_close",)])
-
-
-def test_base_store_close_closed_store_does_not_check() -> None:
-    store = GuardedStore()
-    store.close()
-    assert store.calls == []
-
-
-def test_base_store_open_failure_does_not_check_close() -> None:
-    class FailingGuardedStore(GuardedStore):
-        def _open(self) -> None:
-            msg = "cannot connect"
-            raise ConnectionError(msg)
-
-    store = FailingGuardedStore()
-    with pytest.raises(ConnectionError, match=r"cannot connect"):
-        store.open()
-    assert store.calls == [("close",)]
-
-
 async def test_base_store_aclose_runs_close_in_worker_thread() -> None:
     store = DictStore()
     await store.aopen()
     await store.aclose()
     assert store.threads[-1].startswith("persista-DictStore")
-
-
-async def test_base_store_aclose_in_event_loop() -> None:
-    store = CloseInLoopStore()
-    await store.aopen()
-    await store.aclose()
-    assert (store.closed, store.threads[-1], store._executor) == (
-        True,
-        threading.current_thread().name,
-        None,
-    )
 
 
 # --- context managers ---
@@ -1406,41 +1298,6 @@ async def test_base_store_async_after_reopen(store: DictStore) -> None:
 # --- async primitives replaced by a backend ---
 
 
-async def test_base_store_aget_uses_native_primitive() -> None:
-    store = open_store(NativeAsyncStore)
-    assert await store.aget("1") == {"native": True}
-
-
-async def test_base_store_aget_many_uses_native_primitive() -> None:
-    store = open_store(NativeAsyncStore)
-    assert await store.aget_many(["1", "2"]) == [{"native": True}, None]
-
-
-@pytest.mark.parametrize(
-    "iterate",
-    [
-        pytest.param(lambda s: s.aiter_batches(), id="aiter_batches"),
-        pytest.param(lambda s: s.avalues(), id="avalues"),
-    ],
-)
-async def test_base_store_aiteration_uses_native_primitive(
-    iterate: Callable[[BaseStore], Any],
-) -> None:
-    store = open_store(NativeAsyncStore)
-    await collect(iterate(store))
-    assert store.calls[0][0] == "aiter_batches"
-
-
-async def test_base_store_akeys_uses_native_primitive() -> None:
-    store = open_store(NativeAsyncStore)
-    assert await collect(store.akeys()) == ["1"]
-
-
-async def test_base_store_afilter_uses_native_primitive() -> None:
-    store = open_store(NativeAsyncStore)
-    assert await store.afilter(native=True) == {"1": {"native": True}}
-
-
 # --- default primitives ---
 
 
@@ -1483,57 +1340,6 @@ def test_base_store__iter_key_batches_closes_backend_iterator(store: DictStore) 
 def test_base_store__iter_key_batches_of_iterator_without_close() -> None:
     store = open_store(ListIteratorStore)
     assert list(store._iter_key_batches(5)) == [["1", "2", "3"]]
-
-
-async def test_base_store__aiter_key_batches(store: DictStore) -> None:
-    assert await collect(store._aiter_key_batches(2)) == [["1", "2"], ["3"]]
-
-
-async def test_base_store__aget_many(store: DictStore) -> None:
-    assert await store._aget_many(["1", "missing"]) == {"1": '{"a": 1}'}
-
-
-async def test_base_store__aput_many(store: DictStore) -> None:
-    await store._aput_many({"4": '{"a": 4}'})
-    assert store.data["4"] == '{"a": 4}'
-
-
-async def test_base_store__aupdate(store: DictStore) -> None:
-    await store._aupdate(["1", "4"], lambda existing: {"4": existing["1"]})
-    assert store.data["4"] == '{"a": 1}'
-
-
-async def test_base_store__adelete_many(store: DictStore) -> None:
-    await store._adelete_many(["1", "2"])
-    assert sorted(store.data) == ["3"]
-
-
-async def test_base_store__aclear(store: DictStore) -> None:
-    await store._aclear()
-    assert store.data == {}
-
-
-async def test_base_store__acount(store: DictStore) -> None:
-    assert await store._acount() == 3
-
-
-async def test_base_store__acontains_many(store: DictStore) -> None:
-    assert await store._acontains_many(["1", "missing"]) == {"1"}
-
-
-async def test_base_store__aiter_batches(store: DictStore) -> None:
-    assert await collect(store._aiter_batches(5)) == [store.data]
-
-
-async def test_base_store__afilter_runs__filter(store: DictStore) -> None:
-    assert await store._afilter({}, lambda batch: {key: {} for key in batch}) == {
-        key: {} for key in store.data
-    }
-
-
-async def test_base_store__aclose_does_nothing(store: DictStore) -> None:
-    await store._aclose()
-    assert store.calls == []
 
 
 # --- template helpers ---
@@ -1718,3 +1524,71 @@ def test_base_store_read_only_set_many_checks_before_arguments() -> None:
         pytest.raises(PermissionError, match=r"is read-only"),
     ):
         store.set_many({1: {}}, on_conflict="bogus")
+
+
+###################################
+#     Tests for the async twins     #
+###################################
+
+
+async def test_base_store_aset_many_encodes_before_the_thread() -> None:
+    value = {"a": 1}
+    async with InMemoryStore() as store:
+        task = asyncio.create_task(store.aset_many({"1": value}))
+        await asyncio.sleep(0)
+        value["a"] = 2
+        await task
+        assert await store.aget("1") == {"a": 1}
+
+
+async def test_base_store_close_after_async_calls() -> None:
+    store = DictStore()
+    await store.aopen()
+    await store.aset("1", {})
+    store.close()
+    assert store.closed
+
+
+async def test_base_store_aclose_runs_after_the_pending_writes() -> None:
+    store = DictStore()
+    await store.aopen()
+    write = asyncio.create_task(store.aset("1", {}))
+    await asyncio.sleep(0)
+    await store.aclose()
+    await write
+    assert (store.closed, list(store.data)) == (True, ["1"])
+
+
+async def test_base_store_aclose_runs_close_in_a_thread() -> None:
+    threads = []
+
+    class ThreadStore(DictStore):
+        def _close(self) -> None:
+            threads.append(threading.current_thread())
+
+    store = ThreadStore()
+    await store.aopen()
+    await store.aclose()
+    assert threads != [threading.current_thread()]
+
+
+############################
+#     Tests for _write     #
+############################
+
+
+def test_base_store__write_overwrite() -> None:
+    store = open_store(DictStore)
+    store._write({"1": "{}"}, "overwrite")
+    assert store.calls == [("put_many", {"1": "{}"})]
+
+
+def test_base_store__write_skip() -> None:
+    store = open_store(DictStore)
+    store._write({"9": "{}"}, "skip")
+    assert store.calls == [("update", ["9"])]
+
+
+def test_base_store__write_closed_store() -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        DictStore()._write({"1": "{}"}, "overwrite")

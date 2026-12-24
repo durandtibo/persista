@@ -5,7 +5,7 @@ The ``BaseStore`` contract is tested by ``test_consistency.py`` and
 ``test_contract.py``, and the concurrent writers by
 ``test_redis_concurrency.py``. Only add a test here if it depends on
 something specific to Redis: the connections, the credentials, the keys
-of a namespace or the event loops of the async clients.
+of a namespace or the async calls on its client.
 """
 
 from __future__ import annotations
@@ -165,30 +165,6 @@ async def test_aclose_releases_the_connections(
     assert count_connections(server, client_name, 0) == 0
 
 
-def test_loop_shutdown_releases_the_async_connections(
-    store: RedisStore, server: Any, client_name: str
-) -> None:
-    r"""Test that the connections of an async client are closed when its
-    event loop shuts down, and that the sync client keeps its own."""
-    asyncio.run(write_concurrently(store, "a"))
-    assert count_connections(server, client_name, 1) == 1
-
-
-async def test_aclose_while_calls_are_in_progress(
-    store: RedisStore, server: Any, client_name: str
-) -> None:
-    r"""Test that closing a store while async calls use it lets them
-    end, and releases every connection."""
-    calls = [
-        asyncio.ensure_future(store.aset("a", {str(i): i}, on_conflict="merge"))
-        for i in range(NUM_WRITES)
-    ]
-    await asyncio.sleep(0)
-    await store.aclose()
-    results = await asyncio.gather(*calls, return_exceptions=True)
-    assert (results, count_connections(server, client_name, 0)) == ([None] * NUM_WRITES, 0)
-
-
 async def test_aclose_during_an_iteration(store: RedisStore) -> None:
     store.set_many({"1": {}, "2": {}})
     iterator = store.aiter_batches(batch_size=1)
@@ -198,19 +174,13 @@ async def test_aclose_during_an_iteration(store: RedisStore) -> None:
         await anext(iterator)
 
 
-def test_too_many_concurrent_calls_raise(namespace: str) -> None:
-    async def write() -> None:
-        async with RedisStore(REDIS_URL, namespace=namespace, max_connections=2) as store:
-            await write_concurrently(store, "a")
-
-    with pytest.raises(redis.exceptions.MaxConnectionsError, match=r"Too many connections"):
-        asyncio.run(write())
-
-
-async def test_concurrent_calls_with_more_connections(namespace: str) -> None:
-    async with RedisStore(REDIS_URL, namespace=namespace, max_connections=300) as store:
-        await asyncio.gather(*(store.aset(str(i), {}) for i in range(300)))
-        assert await store.acount() == 300
+async def test_many_concurrent_async_reads_succeed(namespace: str) -> None:
+    r"""Test that more async reads than the client has connections
+    succeed, since they run in the threads of the executor."""
+    async with RedisStore(REDIS_URL, namespace=namespace) as store:
+        await store.aset("a", {"v": 1})
+        results = await asyncio.gather(*(store.aget("a") for _ in range(500)))
+    assert results == [{"v": 1}] * 500
 
 
 # --- event loops ---
@@ -231,14 +201,6 @@ def test_close_after_async_use_in_a_finished_loop(
     asyncio.run(store.aset("1", {}))
     store.close()
     assert count_connections(server, client_name, 0) == 0
-
-
-async def test_close_in_the_loop_of_an_async_call_raises(store: RedisStore) -> None:
-    await store.aset("1", {})
-    with pytest.raises(RuntimeError, match=r"An async client of RedisStore is open"):
-        store.close()
-    assert await store.aget("1") == {}
-    await store.aclose()
 
 
 async def test_reopen_after_aclose(namespace: str) -> None:
@@ -418,14 +380,12 @@ async def test_cache_aclose(namespace: str, server: Any, client_name: str) -> No
     assert (cache.closed, count_connections(server, client_name, 0)) == (True, 0)
 
 
-async def test_cache_close_in_the_loop_of_an_async_call_raises(namespace: str) -> None:
+async def test_cache_close_after_an_async_call(namespace: str) -> None:
     cache = Cache(RedisStore(REDIS_URL, namespace=namespace))
     cache.open()
     await cache.aset("a", 1)
-    with pytest.raises(RuntimeError, match=r"call `await store.aclose\(\)`"):
-        cache.close()
-    assert not cache.closed
-    await cache.aclose()
+    cache.close()
+    assert cache.closed
 
 
 def test_cache_close_after_async_use_in_a_finished_loop(namespace: str) -> None:

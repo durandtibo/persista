@@ -631,7 +631,7 @@ with PostgresStore("postgresql://user:pass@localhost/dbname", table="documents")
   these two columns, with the type of the codec.
 - The table name has at most 63 letters, digits and underscores, does not start with a digit, and
   its case is significant. The other keyword arguments, such as `connect_timeout`, are passed to
-  `psycopg.connect` and to its async equivalent.
+  `psycopg.connect`.
 - A key cannot contain a NUL character and has at most 2692 UTF-8 bytes (see
   [key limits](#key-limits)).
 - With the `JsonCodec`, a string of a value cannot contain a NUL character: the write raises
@@ -663,15 +663,13 @@ trusted database.
 An iteration reads the pairs in the order of the keys, one query per batch (keyset pagination), and
 keeps no transaction open between two batches.
 
-#### PostgreSQL Async Connections
+#### PostgreSQL Connection
 
-The sync methods use one connection, protected by the lock of the instance. A connection that is
-found closed, for example after a network error, is replaced by the next call. The async methods use
-a `psycopg.AsyncConnection` per event loop, without threads. It runs one operation at a time, so the
-transactions of concurrent calls cannot nest. It follows the same rules as the async client of
-`RedisStore` (see [event loops and closing](#event-loops-and-closing)): another event loop gets its
-own connection, `aclose` closes it, and `close` raises `RuntimeError` while it is open. A connection
-that the network or the server closed fails the current call, and the next call opens a new one.
+The store uses one connection, protected by the lock of the instance, for the sync and the async
+methods. A connection that is found closed, for example after a network error, is replaced by the
+next call. The async methods run in the worker thread of the store. Cancelling an async call does not
+stop its statement: set a `statement_timeout` to limit it, for example
+`PostgresStore(url, options="-c statement_timeout=5000")`.
 
 #### PostgreSQL Changes from Earlier Versions
 
@@ -817,7 +815,7 @@ also readable. `map_size` is now a keyword-only argument.
 ### Redis
 
 `RedisStore` stores values in [Redis](https://redis.io/), through the `redis` extra, with the sync
-and the async clients of `redis-py`:
+and the client of `redis-py`:
 
 ```python
 from persista.store import RedisStore
@@ -846,7 +844,7 @@ with RedisStore("redis://localhost:6379/0", namespace="documents") as store:
   Pass `codec=PickleCodec()` to keep Python types. A namespace does not record its codec: reading it
   with the other codec raises a decoding error.
 - The other keyword arguments, such as `socket_timeout` or `max_connections`, are passed to
-  `redis.Redis.from_url` and to its async equivalent. `decode_responses` is not accepted.
+  `redis.Redis.from_url`. `decode_responses` is not accepted.
 - A key can be any string without a lone surrogate (see [key limits](#key-limits)).
 - `repr` shows the URL without its credentials and runs no command, and the logs do not contain the
   password. Percent-encode the special characters of a username or a password. `to_uri` returns the
@@ -881,18 +879,9 @@ Do not modify these keys with other programs, and do not use a server that evict
   removes them in one transaction: a key that another client creates in between is kept, and a value
   that another client writes in between to one of the keys read is removed.
 - A client has a limited number of connections (100 by default with `redis-py` 8). A call that needs
-  one more raises `redis.exceptions.MaxConnectionsError`, for example with several hundred `aset`
-  calls in one `asyncio.gather`: pass a larger `max_connections`, or limit the concurrency.
-
-#### Event Loops and Closing
-
-The async methods use an async client that belongs to the event loop that created it: another event
-loop gets its own client, so a store can be used in several calls of `asyncio.run`. A client is
-closed by `aclose` (or `async with`) in its loop, or when its loop shuts down, which `asyncio.run`
-does before it returns. `close` raises `RuntimeError` while an async client is open, for example in
-a coroutine that called an async method: call `await store.aclose()` instead. `aclose` waits for the
-async calls of the loop that are in progress. A loop that you manage yourself must call
-`aclose`, or `loop.shutdown_asyncgens()`, before it is closed.
+  one more raises `redis.exceptions.MaxConnectionsError`, for example with more than 100 threads
+  that share a store: pass a larger `max_connections`, or limit the concurrency. The async methods
+  stay below this limit (see [async usage](#async-usage)).
 
 #### Changes from Earlier Versions
 
@@ -907,12 +896,22 @@ The key `__keys__` is no longer reserved.
 Every store also exposes `a`-prefixed asynchronous methods (`aget`, `aset`, `acount`, ...) that are
 coroutines (or async iterators), so they must be `await`ed and used from an `async` function. The
 same store instance can be used from both sync and async code -- there is no separate async class.
-Async methods are available on every store. Those of `RedisStore` and `PostgresStore` use the async
-driver of their library (see [event loops and closing](#event-loops-and-closing) for `RedisStore`
-and [async connections](#postgresql-async-connections) for `PostgresStore`). The async methods of
-`InMemoryStore`, `FileStore`, `SQLiteStore`, `DuckDBStore` and `LmdbStore` run in a worker thread of
-the store, one call at a time, so calls that wait for the store do not fill the default executor of
-your application. Cancelling an async call that already runs in a thread does not stop it. Iterating
+Async methods are available on every store, and there is one implementation of them: each one runs
+the sync method in a thread. The arguments are checked, and the values of a write are encoded, in the
+event loop before the thread starts, so a value that another task changes during the call is not
+stored.
+
+- `RedisStore` is thread-safe and uses the default executor of the event loop. At most as many of
+  its commands are in flight as the executor has threads (`min(32, cpu + 4)` by default): call
+  `loop.set_default_executor` for more, or use `aget_many`.
+- The other stores have one worker thread each, which runs one call at a time, so calls that wait
+  for the store do not fill the default executor of your application.
+- Cancelling an async call that already runs does not stop it: the timeouts of the backend are the
+  limit (`socket_timeout` for Redis, `statement_timeout` for PostgreSQL).
+- `close` can always be called, and `aclose` runs it in a thread. On a thread-safe store, it does
+  not wait for the calls that are running.
+
+Iterating
 asynchronously takes one thread hop per batch, so a larger `batch_size` is faster.
 
 ```pycon
@@ -1135,13 +1134,7 @@ store is open.
   Data shared with other instances or processes needs a transaction of the backend in `_update`. A
   thread-safe backend sets the class attribute `_thread_safe = True`: no lock is taken, and the async
   calls use the default executor.
-- Each data primitive has an async twin (`_aget_many`, `_aput_many`, `_aupdate`,
-  `_aiter_key_batches`, ...) which runs the sync one in a thread. A backend with a native async
-  driver replaces the twins, and releases the resources that only they use in `_aclose()`. If `close`
-  cannot release them, `_check_close()` raises while they are open, and the class attribute
-  `_close_in_event_loop = True` makes `aclose` call `close` in the event loop instead of a thread.
-  `persista.store.loop_clients.LoopClients` keeps one async client per event loop, as `RedisStore` and
-  `PostgresStore` do.
+- A backend implements the sync primitives only: the async methods run the sync path in a thread.
 
 ## Store URIs
 

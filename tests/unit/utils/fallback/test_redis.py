@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     "call",
     [
         pytest.param(redis.Redis, id="redis.Redis"),
-        pytest.param(redis.asyncio.Redis, id="redis.asyncio.Redis"),
         pytest.param(redis.exceptions.NoPermissionError, id="redis.exceptions.NoPermissionError"),
     ],
 )

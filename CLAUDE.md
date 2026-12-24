@@ -96,7 +96,8 @@
 ### Stores
 
 - Follow the contract documented in `BaseStore`: every operation that touches the backend has a
-  sync method and an async twin prefixed with `a`, a constructor does not connect to the backend
+  sync method and an async twin prefixed with `a` (written once in `BaseStore`: a backend
+  implements the sync primitives only), a constructor does not connect to the backend
   (`open`/`aopen` do), and there is no per-key TTL.
 - All the backends behave the same. A change of behaviour applies to every backend, and
   `tests/integration/store/test_consistency.py` checks it.

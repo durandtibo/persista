@@ -5,8 +5,8 @@ The ``BaseStore`` contract is tested by ``test_consistency.py`` and
 ``test_contract.py``, and the concurrent writers by
 ``test_postgres_concurrency.py``. Only add a test here if it depends on
 something specific to Postgres: the connections, the credentials, the
-table, the keys and values that it rejects, or the event loops of the
-async connections.
+table, the keys and values that it rejects, or the async calls on its
+connection.
 """
 
 from __future__ import annotations
@@ -507,10 +507,11 @@ def test_connection_is_closed_after_close(store: PostgresStore) -> None:
     assert connection.closed
 
 
-async def test_async_calls_use_one_connection(store: PostgresStore, server: Any, name: str) -> None:
+async def test_async_calls_use_the_connection_of_the_sync_calls(
+    store: PostgresStore, server: Any, name: str
+) -> None:
     await asyncio.gather(*(store.aset(str(i), {}) for i in range(NUM_WRITES)))
-    # The sync connection and the async one.
-    assert count_connections(server, name, 2) == 2
+    assert count_connections(server, name, 1) == 1
     await store.aclose()
 
 
@@ -523,57 +524,12 @@ async def test_aclose_releases_the_connections(
     assert (count_connections(server, name, 0), store.closed) == (0, True)
 
 
-def test_loop_shutdown_releases_the_async_connection(
-    store: PostgresStore, server: Any, name: str
-) -> None:
-    r"""Test that the async connection is closed when its event loop
-    shuts down, and that the sync connection stays."""
-    asyncio.run(store.aset("1", {}))
-    assert count_connections(server, name, 1) == 1
-
-
 def test_close_after_async_use_in_a_finished_loop(
     store: PostgresStore, server: Any, name: str
 ) -> None:
     asyncio.run(store.aset("1", {}))
     store.close()
     assert count_connections(server, name, 0) == 0
-
-
-def test_close_after_a_loop_closed_without_shutdown(
-    store: PostgresStore, server: Any, name: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    r"""Test that the connection of a loop that was closed without
-    shutting down its async generators is released."""
-    loop = asyncio.new_event_loop()
-    try:
-        loop.run_until_complete(store.aset("1", {}))
-    finally:
-        loop.close()
-    with caplog.at_level(logging.WARNING, logger="persista.store.loop_clients"):
-        store.close()
-    warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
-    assert (count_connections(server, name, 0), len(warnings)) == (0, 1)
-
-
-async def test_close_in_the_loop_of_an_async_call_raises(store: PostgresStore) -> None:
-    await store.aset("1", {})
-    with pytest.raises(RuntimeError, match=r"An async client of PostgresStore is open"):
-        store.close()
-    assert await store.aget("1") == {}
-    await store.aclose()
-
-
-def test_aclose_with_the_connection_of_another_loop_raises(store: PostgresStore) -> None:
-    loop = asyncio.new_event_loop()
-    try:
-        loop.run_until_complete(store.acount())
-        with pytest.raises(RuntimeError, match=r"An async client of PostgresStore is open"):
-            asyncio.run(store.aclose())
-        assert not store.closed
-        loop.run_until_complete(store.aclose())
-    finally:
-        loop.close()
 
 
 async def test_reopen_after_aclose(conninfo: str, table: str) -> None:
@@ -634,19 +590,12 @@ def test_iteration_keeps_no_transaction_open(store: PostgresStore) -> None:
     iterator.close()
 
 
-@pytest.mark.parametrize(
-    "items",
-    [
-        pytest.param({"a": {"v": 2}}, id="key_lock"),
-        pytest.param({str(i): {} for i in range(100)} | {"a": {"v": 2}}, id="table_lock"),
-    ],
-)
 @pytest.mark.parametrize("on_conflict", ["overwrite", "merge"])
-async def test_cancelled_write_leaves_the_store_usable(
-    store: PostgresStore, conninfo: str, table: str, items: dict, on_conflict: str
+async def test_cancelled_write_still_runs_and_leaves_the_store_usable(
+    store: PostgresStore, conninfo: str, table: str, on_conflict: str
 ) -> None:
-    r"""Test that cancelling an async write that waits for a lock writes
-    nothing, releases its locks and leaves the store usable."""
+    r"""Test that cancelling an async write that waits for a lock does
+    not stop its statement, and leaves the store usable."""
     store.set("a", {"v": 1})
     lock_row = sql.SQL("SELECT key FROM {} WHERE key = 'a' FOR UPDATE").format(
         sql.Identifier(table)
@@ -656,17 +605,29 @@ async def test_cancelled_write_leaves_the_store_usable(
         holder.transaction(),
     ):
         await holder.execute(lock_row)
-        task = asyncio.ensure_future(store.aset_many(items, on_conflict=on_conflict))
+        task = asyncio.ensure_future(store.aset_many({"a": {"v": 2}}, on_conflict=on_conflict))
         done, _ = await asyncio.wait([task], timeout=0.5)
         task.cancel()
         await asyncio.wait([task], timeout=10)
     assert (done, task.cancelled()) == (set(), True)
-    await asyncio.wait_for(store.aset("b", {}), timeout=10)
-    await asyncio.wait_for(
-        asyncio.to_thread(store.set, "a", {"w": 1}, on_conflict="merge"), timeout=10
-    )
-    assert (await store.aget("a"), await store.acount()) == ({"v": 1, "w": 1}, 2)
+    # The worker thread runs this after the write that was cancelled.
+    assert await asyncio.wait_for(store.aget("a"), timeout=10) == {"v": 2}
     await store.aclose()
+
+
+async def test_statement_timeout_limits_an_async_write(conninfo: str, table: str) -> None:
+    async with PostgresStore(conninfo, table=table, options="-c statement_timeout=200") as store:
+        await store.aset("a", {"v": 1})
+        lock_row = sql.SQL("SELECT key FROM {} WHERE key = 'a' FOR UPDATE").format(
+            sql.Identifier(table)
+        )
+        async with (
+            await psycopg.AsyncConnection.connect(conninfo, autocommit=True) as holder,
+            holder.transaction(),
+        ):
+            await holder.execute(lock_row)
+            with pytest.raises(psycopg.errors.QueryCanceled, match=r"statement timeout"):
+                await store.aset("a", {"v": 2})
 
 
 def test_raise_conflict_leaves_the_connection_usable(store: PostgresStore) -> None:

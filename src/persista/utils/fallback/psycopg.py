@@ -38,7 +38,6 @@ _pq = make_fake_module(
 )
 psycopg = make_fake_module(
     "psycopg",
-    AsyncConnection=make_fake_class("psycopg"),
     Connection=make_fake_class("psycopg"),
     Error=make_fake_class("psycopg"),
     ProgrammingError=make_fake_class("psycopg"),

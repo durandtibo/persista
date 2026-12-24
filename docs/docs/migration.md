@@ -224,12 +224,24 @@ an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-fiel
   opening a read-only store raises `FileNotFoundError` if a file of the environment is missing.
 - **Redis.** A store owns a `namespace` (`"persista"` by default), and the key `__keys__` is no
   longer reserved. `decode_responses` is rejected, and the native `client` returns `bytes`. `open`
-  connects (`PING`). `close` raises `RuntimeError` while an async client is open: call `aclose`.
+  connects (`PING`).
   `clear` removes the keys that exist when it starts.
 - **PostgreSQL.** A table name has at most 63 characters. A malformed connection string raises
-  `ValueError`. `close` raises `RuntimeError` while an async connection is open, also when leaving a
-  sync `with` block after async calls: use `aclose`. `raise`, `skip` and `merge` are atomic against
+  `ValueError`. `raise`, `skip` and `merge` are atomic against
   every writer of the table, and run again when another transaction changes one of their keys.
+
+### Async Methods
+
+- Every async method runs the sync method in a thread. `RedisStore` and `PostgresStore` no longer
+  use `redis.asyncio` and `psycopg.AsyncConnection`, so `close` no longer raises `RuntimeError` after
+  async calls, and cancelling an async call no longer stops its command.
+- The async methods of `RedisStore` run at most as many commands at once as the default executor of
+  the event loop has threads, instead of one per connection of the client.
+- `persista.store.loop_clients` (`LoopClients`) is removed.
+- A custom store no longer has async primitives: `_aget_many`, `_aput_many`, `_aupdate`,
+  `_adelete_many`, `_aclear`, `_acount`, `_acontains_many`, `_aiter_batches`,
+  `_aiter_key_batches`, `_afilter`, `_aclose`, `_check_close` and `_close_in_event_loop` are
+  removed. Implement the sync primitives.
 
 ### URIs
 

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 __all__ = ["MAX_KEY_BYTES", "PostgresStore"]
 
-import asyncio
-import contextlib
 import functools
 import logging
 import re
@@ -18,15 +16,12 @@ from urllib.parse import quote, urlencode
 from coola.display import MultilineDisplayMixin
 
 from persista.store.base import BaseStore
-from persista.store.loop_clients import LoopClients
 from persista.store.sql import build_where, can_push_down, validate_table_layout
 from persista.store.validation import validate_field_name, validate_is_open, validate_table_name
 from persista.utils.imports import check_psycopg, is_psycopg_available
 
 if TYPE_CHECKING:
     from collections.abc import (
-        AsyncGenerator,
-        Awaitable,
         Callable,
         Iterable,
         Iterator,
@@ -132,18 +127,12 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
     work. An overwrite, a delete and :meth:`clear` are single statements,
     run again if the server reports a deadlock.
 
-    The sync methods use one connection, protected by the lock of the
-    instance, which is replaced if it is found closed (e.g. after a network
-    error): the call that finds the error fails, and the next one connects
-    again. The async methods use a ``psycopg.AsyncConnection``, without
-    threads, which runs one operation at a time, so their transactions
-    cannot nest. The async connection is created by the first async call
-    in an event loop, belongs to that loop, and is only used by it:
-    another event loop gets its own connection. It is closed by
-    :meth:`aclose` in its loop, or when its loop shuts down its
-    asynchronous generators, which ``asyncio.run`` does before it returns.
-    :meth:`close` raises ``RuntimeError`` while an async connection is open:
-    call ``await store.aclose()`` instead.
+    The store uses one connection, protected by the lock of the instance,
+    which is replaced if it is found closed (e.g. after a network error):
+    the call that finds the error fails, and the next one connects again.
+    The async methods run the sync path in the worker thread of the store.
+    Cancelling an async call does not stop its statement: set a
+    ``statement_timeout`` to limit it.
 
     An iteration reads the pairs in the order of the keys, with one query
     per batch, and keeps no transaction open between two batches. A pair
@@ -164,8 +153,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         read_only: If ``True``, every write raises ``PermissionError``,
             and opening the store raises ``ValueError`` if the table does
             not exist, instead of creating it.
-        **kwargs: Additional keyword arguments of ``psycopg.connect`` and of
-            its async equivalent, such as ``connect_timeout``.
+        **kwargs: Additional keyword arguments of ``psycopg.connect``, such as ``connect_timeout``.
 
     Raises:
         RuntimeError: If the ``psycopg`` package is not installed.
@@ -204,10 +192,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         ```
     """
 
-    # No other task of the loop can create a new async connection between
-    # the moment aclose() closes it and the moment it closes the store.
-    _close_in_event_loop = True
-
     def __init__(
         self,
         conninfo: str,
@@ -236,11 +220,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         # The name of the unique index of the primary key, known once the
         # store is open.
         self._primary_key = ""
-        self._aclients: LoopClients[_AsyncConnection] = LoopClients(
-            self._create_async_connection,
-            owner=type(self).__name__,
-            abandon=_AsyncConnection.abandon,
-        )
 
     @property
     def connection(self) -> psycopg.Connection:
@@ -395,103 +374,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
                     matches.update(select(dict(rows)))
         return matches
 
-    ############################
-    #     Async primitives     #
-    ############################
-
-    async def _aget_many(self, keys: list[str]) -> dict[str, Payload]:
-        _validate_keys(keys)
-        return dict(await self._afetch(*self._read_statement(keys)))
-
-    async def _aput_many(self, items: dict[str, Payload]) -> None:
-        _validate_keys(list(items))
-        statement = self._upsert_statement(items)
-
-        async def upsert() -> None:
-            async with self._async_connection() as connection:
-                await connection.execute(*statement)
-
-        await self._arun_until_no_conflict(upsert)
-        logger.debug("Added/replaced %d key-value pair(s)", len(items))
-
-    async def _aupdate(self, keys: list[str], plan: Plan) -> None:
-        _validate_keys(keys)
-
-        async def transaction() -> None:
-            async with self._async_connection() as connection, connection.transaction():
-                await connection.execute(_SET_REPEATABLE_READ)
-                cursor = await connection.execute(*self._read_statement(keys))
-                existing = dict(await cursor.fetchall())
-                for statement in self._plan_statements(plan(existing), existing):
-                    await connection.execute(*statement)
-
-        await self._arun_until_no_conflict(transaction)
-
-    async def _adelete_many(self, keys: list[str]) -> None:
-        _validate_keys(keys)
-
-        async def delete() -> None:
-            async with self._async_connection() as connection:
-                await connection.execute(self._delete, (sorted(keys),))
-
-        await self._arun_until_no_conflict(delete)
-
-    async def _aclear(self) -> None:
-        async def delete() -> None:
-            async with self._async_connection() as connection:
-                await connection.execute(self._delete_all)
-
-        await self._arun_until_no_conflict(delete)
-
-    async def _acount(self) -> int:
-        return (await self._afetch(self._select_count))[0][0]
-
-    async def _acontains_many(self, keys: list[str]) -> set[str]:
-        _validate_keys(keys)
-        return {row[0] for row in await self._afetch(self._select_keys, (keys,))}
-
-    async def _aiter_batches(self, batch_size: int) -> AsyncGenerator[dict[str, Payload]]:
-        rows = await self._afetch(self._select_first_batch, (batch_size,))
-        while rows:
-            yield dict(rows)
-            # The store may have been closed while the caller had the batch.
-            validate_is_open(self)
-            if len(rows) < batch_size:
-                return
-            rows = await self._afetch(self._select_next_batch, (rows[-1][0], batch_size))
-
-    async def _aiter_key_batches(self, batch_size: int) -> AsyncGenerator[list[str]]:
-        rows = await self._afetch(self._select_first_keys, (batch_size,))
-        while rows:
-            yield [row[0] for row in rows]
-            validate_is_open(self)
-            if len(rows) < batch_size:
-                return
-            rows = await self._afetch(self._select_next_keys, (rows[-1][0], batch_size))
-
-    async def _afilter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
-        matches: dict[str, dict[str, Any]] = {}
-        query, params = self._filter_statement(fields)
-        async with (
-            self._async_connection() as connection,
-            connection.transaction(),
-            connection.cursor(name=_FILTER_CURSOR) as cursor,
-        ):
-            await cursor.execute(query, params)
-            while rows := await cursor.fetchmany(_SCAN_BATCH_SIZE):
-                matches.update(select(dict(rows)))
-        return matches
-
-    async def _aclose(self) -> None:
-        await self._aclients.aclose()
-
-    def _check_close(self) -> None:
-        self._aclients.check_none_open()
-
     ###########################
     #     Template helpers    #
     ###########################
@@ -632,26 +514,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         """
         return self.connection.execute(query, params).fetchall()
 
-    async def _afetch(
-        self, query: LiteralString | sql.Composed, params: Sequence[Any] | None = None
-    ) -> list[Any]:
-        r"""Async equivalent of :meth:`_fetch`.
-
-        Args:
-            query: The query.
-            params: The values of its parameters.
-
-        Returns:
-            The rows.
-
-        Raises:
-            RuntimeError: If the store is closed or being closed.
-        """
-        holder = self._async_connection()
-        async with holder as connection:
-            cursor = await connection.execute(query, params)
-            return await cursor.fetchall()
-
     def _read_statement(self, keys: list[str]) -> tuple[sql.Composed, tuple[Any, ...]]:
         r"""Build the statement that reads some keys.
 
@@ -771,25 +633,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             time.sleep(_retry_delay(attempt))
             attempt += 1
 
-    async def _arun_until_no_conflict(self, operation: Callable[[], Awaitable[object]]) -> None:
-        r"""Async equivalent of :meth:`_run_until_no_conflict`.
-
-        Args:
-            operation: A function that runs a statement or a transaction.
-                The pause is outside of it, so it can hold the connection.
-        """
-        attempt = 0
-        while True:
-            try:
-                await operation()
-            except psycopg.Error as error:
-                if not self._is_conflict(error):
-                    raise
-            else:
-                return
-            await asyncio.sleep(_retry_delay(attempt))
-            attempt += 1
-
     def _connect(self) -> psycopg.Connection:
         r"""Open a sync connection to the database.
 
@@ -804,53 +647,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             connection.execute(_SET_ISOLATION)
         except BaseException:
             connection.close()
-            raise
-        return connection
-
-    @contextlib.asynccontextmanager
-    async def _async_connection(self) -> AsyncGenerator[psycopg.AsyncConnection]:
-        r"""Hold the async connection of the running event loop,
-        connecting it if needed.
-
-        The other calls of the loop that need it wait until the block ends,
-        so the block must not ask for it again.
-
-        Yields:
-            The connection.
-
-        Raises:
-            RuntimeError: If the store is closed or being closed.
-        """
-        validate_is_open(self)
-        with await self._aclients.get() as client:
-            async with client.exclusive() as connection:
-                # The store may have been closed while the call was waiting.
-                validate_is_open(self)
-                yield connection
-
-    def _create_async_connection(self) -> _AsyncConnection:
-        r"""Create the holder of the async connection of an event loop,
-        which is not connected yet.
-
-        Returns:
-            A new holder.
-        """
-        return _AsyncConnection(self._connect_async)
-
-    async def _connect_async(self) -> psycopg.AsyncConnection:
-        r"""Open an async connection to the database.
-
-        Returns:
-            The connection.
-        """
-        connection = await psycopg.AsyncConnection.connect(
-            self._conninfo, autocommit=True, **self._kwargs
-        )
-        try:
-            await connection.set_isolation_level(psycopg.IsolationLevel.READ_COMMITTED)
-            await connection.execute(_SET_ISOLATION)
-        except BaseException:
-            await connection.close()
             raise
         return connection
 
@@ -914,61 +710,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         if self._read_only:
             kwargs["read_only"] = True
         return kwargs
-
-
-class _AsyncConnection:
-    r"""Hold the async connection of one event loop, which one operation
-    at a time can use.
-
-    Args:
-        connect: A function that opens a connection. It is called by the
-            first operation, and again after a connection was discarded.
-    """
-
-    def __init__(self, connect: Callable[[], Awaitable[psycopg.AsyncConnection]]) -> None:
-        self._connect = connect
-        self._connection: psycopg.AsyncConnection | None = None
-        self._lock = asyncio.Lock()
-
-    @contextlib.asynccontextmanager
-    async def exclusive(self) -> AsyncGenerator[psycopg.AsyncConnection]:
-        r"""Use the connection while no other operation uses it.
-
-        A connection that is broken, or still in a transaction, when the
-        block ends (e.g. after a network error) is closed, and the next
-        operation opens a new one.
-
-        Yields:
-            The open connection.
-        """
-        # The lock is what keeps two transactions from being nested.
-        lock = self._lock
-        async with lock:
-            if self._connection is None or self._connection.closed:
-                self._connection = await self._connect()
-            connection = self._connection
-            try:
-                yield connection
-            finally:
-                if (
-                    connection.closed
-                    or connection.info.transaction_status != psycopg.pq.TransactionStatus.IDLE
-                ):
-                    self._connection = None
-                    await connection.close()
-
-    async def aclose(self) -> None:
-        r"""Close the connection, if it is open."""
-        connection, self._connection = self._connection, None
-        if connection is not None:
-            await connection.close()
-
-    def abandon(self) -> None:
-        r"""Close the socket of the connection without an event loop,
-        for a connection whose event loop is closed."""
-        connection, self._connection = self._connection, None
-        if connection is not None:
-            connection.pgconn.finish()
 
 
 def _retry_delay(attempt: int) -> float:
