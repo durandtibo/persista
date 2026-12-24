@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.33", "hatchling-autoextras-hook>=0.1.3"]
+requires = ["hatchling>=1.33", "hatchling-autoextras-hook>=0.2.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build]
@@ -57,27 +57,27 @@ dependencies = ["coola >=1.2.0a1,<2.0"]
 [project.optional-dependencies]
 aiosqlite = ["aiosqlite >=0.20,<1.0"]
 duckdb = ["duckdb>=1.3,<3.0"]
-faker = ["faker >=40.0,<41.0"]
-httpx = ["httpx >=0.28,<1.0"]
+faker = ["faker>=40.69.0,<41.0"]
+httpx = ["httpx>=0.29.0,<1.0"]
 lmdb = ["lmdb >=2.0,<4.0"]
 #polars = [ "polars>=1.30,<2.0" ]
-psycopg = ["psycopg[binary] >=3.2,<4.0"]
-redis = ["redis[hiredis]>=7.0,<9.0"]
+psycopg = ["psycopg[binary]>=3.3.10,<4.0"]
+redis = ["redis[hiredis]>=8.2.1,<9.0"]
 requests = ["requests >=2.32,<3.0"]
 rich = ["rich >=15.0,<16.0"]
-urllib3 = ["urllib3 >=2.4,<3.0"]
+urllib3 = ["urllib3>=2.8.1,<3.0"]
 
 
 [dependency-groups]
 
 dev = [
   "codespell>=2.4,<3.0",
-  "coverage[toml]>=7.17.4,<8.0",
+  "coverage[toml]>=7.18.0,<8.0",
   "docformatter>=1.7.8,<2.0",
-  "feu[all]>=0.9.0,<1.0",
+  "feu[all]>=0.9.1,<1.0",
   # grimp (import-linter) does not build on free-threaded Python 3.13.
   "import-linter>=2.0,<3.0; python_version >= '3.14'",
-  "invoke-tasklib>=0.1.0,<1.0",
+  "invoke-tasklib>=0.1.1,<1.0",
   "invoke>=3.0,<4.0",
   "pre-commit>=4.7,<5.0",
   "pygments>=2.21,<3.0",
@@ -86,12 +86,12 @@ dev = [
   "pytest-cov>=7.1,<8.0",
   "pytest-timeout>=2.4,<3.0",
   "pytest>=9.2,<10.0",
-  "ruff>=0.17,<1.0",
-  "ty>=0.0.112,<1.0",
+  "ruff>=0.17.7,<1.0",
+  "ty>=1.4.0,<2.0",
   "xdoctest>=1.3,<2.0",
   # Testing
   "anyio>=4.0,<5.0",
-  "fakeredis>=2.36,<3.0",
+  "fakeredis>=2.41.0,<3.0",
   "testcontainers[postgres]>=4.15.0,<5.0",
 ]
 
