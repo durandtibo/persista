@@ -7,6 +7,7 @@ __all__ = ["MISSING", "Cache"]
 import inspect
 import logging
 import math
+import threading
 import time
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 
@@ -29,6 +30,10 @@ R = TypeVar("R")
 T = TypeVar("T")
 
 logger: logging.Logger = logging.getLogger(__name__)
+
+# The smallest number of entries written between two automatic purges, so
+# that a small cache is not read on every write.
+_MIN_WRITES_BETWEEN_PURGES = 1024
 
 MISSING: Any = object()
 """Sentinel usable as the ``default`` argument to :meth:`Cache.get` /
@@ -75,7 +80,16 @@ class Cache(MultilineDisplayMixin):
     modifies the store, so an expired entry **stays in the store until it
     is deleted, overwritten, purged, or the cache cleared**. There is no
     background eviction and no size limit, so a cache that writes many keys
-    grows until :meth:`purge` or :meth:`clear`.
+    grows until :meth:`purge` or :meth:`clear`, unless ``auto_purge`` is
+    ``True``.
+
+    With ``auto_purge``, a write calls :meth:`purge` once the number of
+    entries written since the last purge exceeds the number of entries
+    that survived it, and at least 1,024. The cost per write is constant
+    on average, and the store holds at most about twice the entries that
+    have not expired (or 1,024 more). The write that triggers the purge
+    waits for it, and raises what it raises, after its own entries are
+    written.
 
     Concurrent misses on the same key can compute the value several
     times.
@@ -100,6 +114,8 @@ class Cache(MultilineDisplayMixin):
         default_ttl: The time-to-live, in seconds, of the entries written
             without an explicit ``ttl``. ``None`` (the default) means that
             they never expire.
+        auto_purge: If ``True``, the writes delete the expired entries
+            from time to time (see above). ``False`` by default.
 
     Raises:
         ValueError: If ``default_ttl`` is negative or ``NaN``.
@@ -121,10 +137,16 @@ class Cache(MultilineDisplayMixin):
         store: BaseStore | None = None,
         *,
         default_ttl: float | None = None,
+        auto_purge: bool = False,
     ) -> None:
         validate_ttl(default_ttl, name="default_ttl")
         self._store: BaseStore = store if store is not None else InMemoryStore(codec=PickleCodec())
         self._default_ttl = default_ttl
+        self._auto_purge = auto_purge
+        # The entries written since the last purge, and those that it kept.
+        self._written = 0
+        self._survivors = 0
+        self._counter_lock = threading.Lock()
 
     @property
     def default_ttl(self) -> float | None:
@@ -389,6 +411,8 @@ class Cache(MultilineDisplayMixin):
             self._store.delete_many(list(items))
             return
         self._store.set_many(self._make_entries(items, ttl))
+        if self._record_writes(len(items)):
+            self.purge()
 
     async def aset_many(self, items: Mapping[str, Any], *, ttl: float | None = DEFAULT) -> None:
         """Async equivalent of :meth:`set_many`."""
@@ -398,6 +422,8 @@ class Cache(MultilineDisplayMixin):
             await self._store.adelete_many(list(items))
             return
         await self._store.aset_many(self._make_entries(items, ttl))
+        if self._record_writes(len(items)):
+            await self.apurge()
 
     def delete(self, key: str) -> None:
         """Remove a single entry from the cache, if present.
@@ -508,20 +534,24 @@ class Cache(MultilineDisplayMixin):
 
             ```
         """
-        count = 0
+        count = kept = 0
         for batch in self._store.iter_batches():
             if expired := self._select_expired(batch):
                 self._store.delete_many(expired)
                 count += len(expired)
+            kept += len(batch) - len(expired)
+        self._record_purge(kept)
         return count
 
     async def apurge(self) -> int:
         """Async equivalent of :meth:`purge`."""
-        count = 0
+        count = kept = 0
         async for batch in self._store.aiter_batches():
             if expired := self._select_expired(batch):
                 await self._store.adelete_many(expired)
                 count += len(expired)
+            kept += len(batch) - len(expired)
+        self._record_purge(kept)
         return count
 
     def get_or_compute(self, key: str, fn: Callable[[], T], *, ttl: float | None = DEFAULT) -> T:
@@ -529,6 +559,9 @@ class Cache(MultilineDisplayMixin):
         on a cache miss.
 
         Concurrent misses on the same key can call ``fn`` several times.
+
+        On a read-only store, a miss returns the computed value without
+        writing it.
 
         Args:
             key: The key to look up and, on a miss, store the result
@@ -578,7 +611,8 @@ class Cache(MultilineDisplayMixin):
         value = self.get(key, MISSING)
         if value is MISSING:
             value = fn()
-            self.set(key, value, ttl=ttl)
+            if not self._store.read_only:
+                self.set(key, value, ttl=ttl)
         return value
 
     async def aget_or_compute(
@@ -618,7 +652,8 @@ class Cache(MultilineDisplayMixin):
             # Whether the result is awaitable is only known at runtime.
             result: Any = fn()
             value = await result if inspect.isawaitable(result) else result
-            await self.aset(key, value, ttl=ttl)
+            if not self._store.read_only:
+                await self.aset(key, value, ttl=ttl)
         return value
 
     def memoize(
@@ -718,6 +753,36 @@ class Cache(MultilineDisplayMixin):
         """
         return memoize_with(lambda: self, ttl=ttl, ignore=ignore, key=key)
 
+    def _record_writes(self, count: int) -> bool:
+        """Count the entries written, to decide when to purge.
+
+        Args:
+            count: The number of entries that were written.
+
+        Returns:
+            ``True`` if the caller must purge the expired entries, which
+            only happens with ``auto_purge``. The count then starts again,
+            so that one writer only is asked to purge.
+        """
+        if not self._auto_purge:
+            return False
+        with self._counter_lock:
+            self._written += count
+            if self._written <= max(self._survivors, _MIN_WRITES_BETWEEN_PURGES):
+                return False
+            self._written = 0
+            return True
+
+    def _record_purge(self, survivors: int) -> None:
+        """Start counting the writes again after a purge.
+
+        Args:
+            survivors: The number of entries that the purge kept.
+        """
+        with self._counter_lock:
+            self._written = 0
+            self._survivors = survivors
+
     def _resolve_ttl(self, ttl: float | None) -> float | None:
         """Resolve a ``ttl`` argument against ``self._default_ttl``.
 
@@ -802,7 +867,10 @@ class Cache(MultilineDisplayMixin):
         }
 
     def _display_fields(self) -> dict[str, Any]:
-        return {
+        fields = {
             "store": self._store,
             "default_ttl": self._default_ttl,
         }
+        if self._auto_purge:
+            fields["auto_purge"] = True
+        return fields

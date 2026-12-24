@@ -1321,3 +1321,121 @@ async def test_closed_cache_raises_before_checking_arguments_async(
 ) -> None:
     with pytest.raises(RuntimeError, match=r"not open"):
         await call(Cache())
+
+
+##################################
+#     Tests for auto_purge       #
+##################################
+
+
+def test_auto_purge_bounds_the_expired_entries(clock: list[float]) -> None:
+    with Cache(auto_purge=True) as cache:
+        cache.set_many({f"old-{i}": i for i in range(1024)}, ttl=10)
+        clock[0] += 11
+        cache.set("new", 1)
+        assert list(cache._store.keys()) == ["new"]
+
+
+async def test_auto_purge_aset_many(clock: list[float]) -> None:
+    async with Cache(auto_purge=True) as cache:
+        await cache.aset_many({f"old-{i}": i for i in range(1024)}, ttl=10)
+        clock[0] += 11
+        await cache.aset("new", 1)
+        assert list(cache._store.keys()) == ["new"]
+
+
+def test_auto_purge_disabled_by_default(clock: list[float]) -> None:
+    with Cache() as cache:
+        cache.set_many({f"old-{i}": i for i in range(1024)}, ttl=10)
+        clock[0] += 11
+        cache.set("new", 1)
+        assert cache._store.count() == 1025
+
+
+def test__record_writes_disabled() -> None:
+    assert not Cache()._record_writes(10_000)
+
+
+@pytest.mark.parametrize(("count", "expected"), [(1, False), (1024, False), (1025, True)])
+def test__record_writes_minimum(count: int, expected: bool) -> None:
+    assert Cache(auto_purge=True)._record_writes(count) is expected
+
+
+def test__record_writes_accumulates() -> None:
+    cache = Cache(auto_purge=True)
+    cache._record_writes(1024)
+    assert cache._record_writes(1)
+
+
+def test__record_writes_starts_again() -> None:
+    cache = Cache(auto_purge=True)
+    cache._record_writes(1025)
+    assert not cache._record_writes(1)
+
+
+@pytest.mark.parametrize(("count", "expected"), [(2000, False), (2001, True)])
+def test__record_writes_survivors(count: int, expected: bool) -> None:
+    cache = Cache(auto_purge=True)
+    cache._record_purge(2000)
+    assert cache._record_writes(count) is expected
+
+
+def test__record_purge_resets_the_count() -> None:
+    cache = Cache(auto_purge=True)
+    cache._record_writes(1024)
+    cache._record_purge(0)
+    assert not cache._record_writes(1)
+
+
+def test_purge_records_the_survivors(cache: Cache, clock: list[float]) -> None:
+    cache.set("a", 1, ttl=10)
+    cache.set_many({"b": 2, "c": 3})
+    clock[0] += 11
+    cache.purge()
+    assert cache._survivors == 2
+
+
+async def test_apurge_records_the_survivors(cache: Cache, clock: list[float]) -> None:
+    await cache.aset("a", 1, ttl=10)
+    await cache.aset_many({"b": 2, "c": 3})
+    clock[0] += 11
+    await cache.apurge()
+    assert cache._survivors == 2
+
+
+def test_repr_auto_purge() -> None:
+    assert "auto_purge" in repr(Cache(auto_purge=True))
+
+
+##########################################
+#     Tests for read-only stores         #
+##########################################
+
+
+@pytest.fixture
+def read_only_cache() -> Generator[Cache]:
+    with Cache(InMemoryStore(read_only=True)) as cache:
+        yield cache
+
+
+@pytest.mark.parametrize("ttl", [None, 0, 60])
+def test_get_or_compute_read_only(read_only_cache: Cache, ttl: float | None) -> None:
+    assert read_only_cache.get_or_compute("a", lambda: 8, ttl=ttl) == 8
+
+
+async def test_aget_or_compute_read_only(read_only_cache: Cache) -> None:
+    assert await read_only_cache.aget_or_compute("a", lambda: 8) == 8
+
+
+def test_get_or_compute_read_only_writes_nothing(tmp_path: Path) -> None:
+    path = tmp_path / "cache.sqlite"
+    with Cache(SQLiteStore(path)):
+        pass
+    with Cache(SQLiteStore(path, read_only=True)) as cache:
+        cache.get_or_compute("a", lambda: 8)
+        assert cache._store.count() == 0
+
+
+def test_set_read_only(read_only_cache: Cache) -> None:
+    with pytest.raises(PermissionError, match=r"InMemoryStore is read-only"):
+        read_only_cache.set("a", 1)

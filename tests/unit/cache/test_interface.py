@@ -67,6 +67,10 @@ def test_make_default_cache_is_open() -> None:
     cache.close()
 
 
+def test_make_default_cache_auto_purge() -> None:
+    assert _make_default_cache()._auto_purge
+
+
 def test_make_default_cache_ttl() -> None:
     assert _make_default_cache().default_ttl == 300
 
