@@ -414,48 +414,53 @@ Behaviour changes:
 
 ## HTTP
 
-The module functions of `persista.http.httpx` (`send_request`, `get_response`, `post_response`,
-`put_response`, `patch_response`, `delete_response` and their `_async` versions) are removed. Use
-`HttpClient` and `AsyncHttpClient`:
+`HttpClient`, `AsyncHttpClient` and the module functions of `persista.http.httpx` (`send_request`,
+`get_response`, `post_response`, `put_response`, `patch_response`, `delete_response` and their
+`_async` versions) are removed. `persista.http.requests` is removed too, with `fetch_response`, the
+`requests` extra and `check_requests`/`is_requests_available`, and so are `create_session`, the
+`backoff_factor` argument and the `urllib3` extra, with `check_urllib3`, `is_urllib3_available` and
+the `urllib3` marks. Use a plain `httpx` client with the
+[transports](uguide/http.md):
 
-| Old                                        | New                                                            |
-| ------------------------------------------ | -------------------------------------------------------------- |
-| `get_response(url)`                        | `HttpClient().get(url)`, in a `with` block                     |
-| `send_request(method, url, client=client)` | `HttpClient(client).request(method, url)`                      |
-| `await get_response_async(url)`            | `await AsyncHttpClient().get(url)`, in an `async with` block   |
-| `HttpClient(client, timeout=10)`           | `HttpClient(httpx.Client(timeout=10))`, or `timeout=` per call |
+| Old                                             | New                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `HttpClient()`                                  | `httpx.Client(transport=RetryTransport(httpx.HTTPTransport()))`                |
+| `HttpClient(cache=cache)`                       | `CacheTransport(RetryTransport(httpx.HTTPTransport()), cache=cache)`           |
+| `HttpClient(httpx.Client(base_url=..., ...))`   | `httpx.Client(base_url=..., transport=...)`                                    |
+| `AsyncHttpClient()`                             | `httpx.AsyncClient(transport=AsyncRetryTransport(httpx.AsyncHTTPTransport()))` |
+| `HttpClient(max_retries=5, max_delay=10)`       | `RetryTransport(..., policy=RetryPolicy(max_retries=5, max_delay=10))`         |
+| `client.get(url, max_retries=0)`                | `client.get(url, extensions={"persista_retry": RetryPolicy(max_retries=0)})`   |
+| `HttpClient(cacheable_methods={"GET", "HEAD"})` | `CacheTransport(..., cacheable_methods=("GET", "HEAD"))`                       |
 
 ```pycon
 >>> import httpx
->>> from persista.http.httpx import HttpClient
->>> transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"ok": True}))
->>> with httpx.Client(transport=transport, timeout=10) as client:
-...     # send_request("GET", url, client=client, timeout=10)
-...     HttpClient(client).get("https://example.com").json()
-...     HttpClient(client).request("GET", "https://example.com", timeout=5).status_code
+>>> from persista.http.httpx import RetryTransport
+>>> server = httpx.MockTransport(lambda request: httpx.Response(200, json={"ok": True}))
+>>> with httpx.Client(transport=RetryTransport(server), timeout=10) as client:
+...     response = client.get("https://example.com")  # HttpClient(...).get(url)
+...     response.raise_for_status().json()
 {'ok': True}
-200
 
 ```
 
 Behaviour changes:
 
-- The client is optional. The one that the wrapper creates has the default timeout of `httpx` (5
-  seconds, previously 30). A `timeout` of a call is passed to `httpx`, also when a client is given,
-  and `timeout=None` disables it.
+- A 4xx or 5xx response no longer raises: call `raise_for_status`, as with `httpx`.
+- `httpx` ignores the proxy environment variables when a transport is given. Proxies, `verify` and
+  `http2` are options of the inner transport.
+- A request with `auth` or credentials in its URL is now cached, under a key that contains its
+  `Authorization` header. So are the requests of a client with event hooks, and the calls with
+  `extensions`.
+- The cached statuses are 2xx, 301 and 308 (only 2xx before). A response with `Set-Cookie` is not
+  cached. A temporary redirect is sent again on every call, and only its target is cached.
+- A response from the cache has the URL, the `history`, the repeated headers and the raw body of
+  the original. The entries written by the old clients are never hit again.
+- On a miss that can be cached, the whole body is read, also inside `client.stream`.
+- A request is not retried when `Retry-After` exceeds `max_delay` (the response is returned): it was
+  retried after `max_delay`. The exponential delay is now random, between one half and the whole of
+  `2 ** (n - 1)` seconds, and `RetryPolicy.get_delay` returns `None` for a request that must not be
+  retried.
+- An error raised while the body of a response is read is not retried.
 - Only the idempotent methods are retried by default, also after a connection error: a `POST` or a
   `PATCH` request is sent once. Add them with `retry_methods`.
-- A 3xx response that is not followed is returned instead of raising. A request on a closed client
-  raises, also when its response is cached. Invalid retry arguments raise.
-- `Retry-After` accepts a date; a negative number or a past date gives no delay, a value that cannot
-  be read gives the exponential delay, and every delay is at most `max_delay` (60 seconds).
-- The cache key covers the method, the final URL, all the headers, the body and the redirect
-  setting. A request with `auth`, credentials in its URL, a streamed body, request event hooks or
-  `extensions` is not cached. A cached response has no `content-encoding`, `content-length` of the
-  original or `transfer-encoding` header.
-- `persista.http.requests` is removed, with `fetch_response`, the `requests` extra and
-  `check_requests`/`is_requests_available`. Use `HttpClient().get(url)`, in a `with` block, and call
-  `raise_for_status()` on the response. It returns an `httpx.Response` and raises the errors of
-  `httpx`.
-- `create_session`, the `backoff_factor` argument and the `urllib3` extra are removed, with
-  `check_urllib3`, `is_urllib3_available` and the `urllib3` marks.
+- `Retry-After` accepts a date; a negative number or a past date gives no delay.

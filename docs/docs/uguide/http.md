@@ -1,82 +1,90 @@
 # HTTP Utilities
 
-:book: This page describes the HTTP clients of `persista.http.httpx`, which send requests with
-automatic retries on top of [`httpx`](https://www.python-httpx.org/).
+:book: This page describes the transports of `persista.http.httpx`, which add automatic retries and
+a response cache to a plain [`httpx`](https://www.python-httpx.org/) client.
 
 **Prerequisites:** You'll need to know a bit of Python, and the `httpx` extra (`persista[httpx]`)
 installed.
 
 ## Overview
 
-`persista.http.httpx` provides `HttpClient` and `AsyncHttpClient`, wrappers around `httpx.Client` and
-`httpx.AsyncClient`, which add retries, for any HTTP method, with an optional response cache.
+`httpx` lets a client use a _transport_, the object that sends one request and returns one response.
+`persista` plugs into this extension point, so you keep the whole interface of `httpx`: every
+method (`get`, `head`, `stream`, `send`, ...) and option of the client keeps its meaning.
+
+| Transport        | Async twin            | What it does                    |
+| ---------------- | --------------------- | ------------------------------- |
+| `RetryTransport` | `AsyncRetryTransport` | send a failed request again     |
+| `CacheTransport` | `AsyncCacheTransport` | serve a response from a `Cache` |
+
+Each one wraps another transport, usually `httpx.HTTPTransport` (or `httpx.AsyncHTTPTransport`),
+does one thing, and works alone:
+
+```python
+import httpx
+
+from persista.cache import Cache
+from persista.http.httpx import CacheTransport, RetryTransport
+
+with Cache(default_ttl=60) as cache:
+    transport = CacheTransport(RetryTransport(httpx.HTTPTransport()), cache=cache)
+    with httpx.Client(transport=transport, follow_redirects=True) as client:
+        client.get("https://jsonplaceholder.typicode.com/todos/1")  # fetched and cached
+        client.get("https://jsonplaceholder.typicode.com/todos/1")  # served from the cache
+```
+
+As with `httpx`, a 4xx or 5xx response does not raise: call `response.raise_for_status()`.
+
+The async client takes the async transports:
+
+```pycon
+>>> import asyncio
+>>> import httpx
+>>> from persista.cache import Cache
+>>> from persista.http.httpx import AsyncCacheTransport, AsyncRetryTransport
+>>> async def main():
+...     server = httpx.MockTransport(lambda request: httpx.Response(200, text="ok"))
+...     async with Cache() as cache:
+...         transport = AsyncCacheTransport(AsyncRetryTransport(server), cache=cache)
+...         async with httpx.AsyncClient(transport=transport) as client:
+...             return (await client.get("https://example.com")).text
+>>> asyncio.run(main())
+'ok'
+
+```
+
+:warning: `httpx` ignores the proxy environment variables (`HTTPS_PROXY`, ...) when a transport is
+given. Proxies, `verify`, `cert` and `http2` are options of the inner transport, for example
+`httpx.HTTPTransport(proxy="http://localhost:3128", http2=True)`.
 
 ## Properties
 
 What the HTTP helpers guarantee, and where each guarantee stops. The
 [properties of the package](package.md) apply too.
 
-| Property      | Guarantee                                                                                                                                                                   | Limits                                                                                                                                                                                                                                         |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Transparent   | A request behaves as with the wrapped `httpx` client (timeout, headers, authentication) plus retries and an optional cache.                                                 | A 4xx or 5xx response raises `httpx.HTTPStatusError`. On a cache hit, nothing is sent: the response hooks of the client do not run and its cookies are not updated.                                                                            |
-| Safe retries  | Only the idempotent methods are retried unless you say otherwise, with the same rule for every client. The delay is never negative and at most `max_delay`.                 | A method that HTTP defines as idempotent may not be on your server.                                                                                                                                                                            |
-| Sound cache   | A cached response is served only for a request with the same method, final URL, headers, body and redirect setting. A request with `auth` or URL credentials is not cached. | A request authenticated by a header or a cookie is cached, under a key that contains them. The key does not describe the [transport](#requests-that-are-not-cached) of the client, and `Cache-Control`, `ETag` and `Vary` are not interpreted. |
-| Same response | A response from the cache has the same status and content as the original, and its methods (`json`, `raise_for_status`) work.                                               | `history`, `extensions` (so the HTTP version and the reason phrase of the server) and `elapsed` are not kept, repeated headers are joined, and the content is [stored decoded](#responses-from-the-cache).                                     |
-
-## Clients for `httpx`
-
-`HttpClient` has the `get`, `post`, `put`, `patch`, and `delete` methods, and `request` for any
-other method. Without a client, the wrapper creates an `httpx.Client` with the default settings of
-`httpx` and closes it at the end of the `with` block (or with `close`):
-
-```python
-from persista.http.httpx import HttpClient
-
-with HttpClient(max_retries=5) as client:
-    response = client.get("https://jsonplaceholder.typicode.com/todos/1", timeout=10)
-    response.json()
-```
-
-To set a base URL, headers, authentication, a proxy, or a default timeout, give your own client.
-The wrapper does not close it:
-
-```python
-import httpx
-
-from persista.http.httpx import HttpClient
-
-with httpx.Client(base_url="https://jsonplaceholder.typicode.com", timeout=30) as httpx_client:
-    client = HttpClient(httpx_client)
-    response = client.post("/todos", json={"title": "example"})
-    response.json()
-```
-
-A request behaves as with the wrapped client: the arguments of a call (`timeout`, `headers`,
-`auth`, `follow_redirects`, ...) are passed to `httpx`, and the settings of the client apply to the
-others. The `timeout` applies to each attempt, not to the whole call. A 4xx or 5xx response raises
-`httpx.HTTPStatusError`; other responses are returned, including a redirect that is not followed.
-
-### Async Client
-
-`AsyncHttpClient` is the async counterpart. It wraps an `httpx.AsyncClient`, is closed with
-`async with` (or `aclose`), and accesses the cache with its async (`a`-prefixed) methods:
-
-```python
-import asyncio
-
-from persista.http.httpx import AsyncHttpClient
-
-
-async def main():
-    async with AsyncHttpClient() as client:
-        response = await client.get("https://jsonplaceholder.typicode.com/todos/1")
-        return response.json()
-
-
-asyncio.run(main())
-```
+| Property           | Guarantee                                                                                                      | Limits                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| The client `httpx` | Every method and option of the client keeps its meaning, with or without retries and cache.                    | The proxy environment variables are not used with a transport. A miss that can be cached reads the whole body.             |
+| Safe retries       | Only the idempotent methods are retried by default, never sooner than the server asks.                         | A method that HTTP defines as idempotent may not be on your server. An error raised while the body is read is not retried. |
+| Faithful cache     | A response from the cache has the URL, status, headers, content and `history` of the one that the server sent. | `extensions` (the HTTP version and reason phrase of the server) and `elapsed` are not those of the original.               |
+| Sound cache        | A cached response is served only for a request with the same method, URL, headers and body.                    | The key does not describe the inner transport (proxy, TLS), and `Cache-Control`, `ETag` and `Vary` are not interpreted.    |
 
 ## Retries
+
+```pycon
+>>> import httpx
+>>> from persista.http.httpx import RetryTransport
+>>> from persista.http.retry import RetryPolicy
+>>> answers = iter([httpx.Response(503), httpx.Response(200, text="ok")])
+>>> server = httpx.MockTransport(lambda request: next(answers))
+>>> transport = RetryTransport(server, policy=RetryPolicy(max_retries=5, max_delay=0))
+>>> with httpx.Client(transport=transport) as client:
+...     client.get("https://example.com").text
+'ok'
+
+```
+
+The rules are those of `persista.http.retry.RetryPolicy`:
 
 | Argument             | Default                                            | Meaning                                        |
 | -------------------- | -------------------------------------------------- | ---------------------------------------------- |
@@ -85,8 +93,11 @@ asyncio.run(main())
 | `retry_methods`      | `DELETE`, `GET`, `HEAD`, `OPTIONS`, `PUT`, `TRACE` | methods that are retried                       |
 | `max_delay`          | `60.0`                                             | maximum delay between two attempts, in seconds |
 
-They are arguments of the constructors; `max_retries` and `retry_status_codes` can also be
-overridden for one call. An invalid value raises `TypeError` or `ValueError`.
+To change them for one request, pass a policy in its extensions:
+
+```python
+client.get(url, extensions={"persista_retry": RetryPolicy(max_retries=0)})
+```
 
 ### Which Requests Are Retried
 
@@ -95,104 +106,84 @@ A request is sent again after:
 - a response whose status is in `retry_status_codes`;
 - a transport error (`httpx.TransportError`): a timeout, a network or proxy error, or an invalid
   response of the server. `httpx.UnsupportedProtocol` and `httpx.LocalProtocolError` are not
-  retried, and neither are the other errors (for example `httpx.TooManyRedirects`).
+  retried.
 
 Only the methods in `retry_methods` are retried. By default these are the idempotent methods: a
 `POST` or `PATCH` request that failed may have been applied by the server, so it is sent once. Add
 them if your API accepts it (for example with an idempotency key):
 
 ```python
-from persista.http.httpx import HttpClient
-from persista.http.retry import IDEMPOTENT_METHODS
+from persista.http.retry import IDEMPOTENT_METHODS, RetryPolicy
 
-client = HttpClient(retry_methods=IDEMPOTENT_METHODS | {"POST"})
+policy = RetryPolicy(retry_methods=IDEMPOTENT_METHODS | {"POST"})
 ```
 
 A request whose body can only be read once is never retried: an iterator or a file passed as
 `content` or `data`, and any `files` upload. Pass `bytes`, `str`, `json`, or a form (`data` as a
 mapping) to allow retries.
 
-After the last attempt, its transport error is raised, or its response is handled like any
-response (`httpx.HTTPStatusError` for a 4xx or 5xx status).
+After the last attempt, its response is returned or its transport error is raised. A transport
+receives one request per redirect, and each one has its own retries. The `timeout` applies to each
+attempt, not to the whole call.
 
 ### Delay Between Attempts
 
-If the response has a `Retry-After` header, a number of seconds or an HTTP date, the client waits
-that long. Otherwise (no response, no header, or a value that cannot be read), it waits
-`2 ** (n - 1)` seconds before the retry `n`: 1, 2, 4, ... The delay is always between `0` and
-`max_delay`: a negative number or a date in the past gives no delay, and a longer delay is cut to
-`max_delay`.
-
-The rules are those of `persista.http.retry.RetryPolicy`.
+If the response has a `Retry-After` header (a number of seconds or an HTTP date), the transport
+waits that long. If the header asks for more than `max_delay`, the request is **not** retried, and
+the response is returned: a request is never sent again sooner than the server asks. Without a
+header (or with one that cannot be read), the delay before the retry `n` is a random number between
+one half and the whole of `2 ** (n - 1)` seconds, at most `max_delay`.
 
 ## Caching
 
-Pass an open `Cache` (see the [caching user guide](cache.md)) to cache successful responses.
-Caching is opt-in per HTTP method via `cacheable_methods`, which defaults to `{"GET"}`:
+Give `CacheTransport` an open `Cache` (see the [caching user guide](cache.md)). The methods in
+`cacheable_methods`, by default `("GET",)`, are cached. The transport does not close the cache.
+
+To send one request without the cache:
 
 ```python
-from persista.cache import Cache
-from persista.http.httpx import HttpClient
-
-with Cache(default_ttl=60) as cache, HttpClient(cache=cache) as client:
-    client.get("https://jsonplaceholder.typicode.com/todos/1")  # fetched and cached
-    client.get("https://jsonplaceholder.typicode.com/todos/1")  # served from the cache
+client.get(url, extensions={"persista_cache": False})
 ```
 
-Only 2xx responses are cached. A client that is closed raises `RuntimeError`, even for a request
-whose response is in the cache.
+### What Is Cached
+
+The responses with a 2xx status, and the permanent redirects (301 and 308), without a `Set-Cookie`
+header. A temporary redirect (302, 307) is sent again on every call, and only its target is cached.
+
+An entry keeps the status, the list of header pairs and the raw body as the server sent it, so a
+response from the cache is the same: repeated headers stay separate, a compressed body is decoded by
+the client as usual, and `client.stream` works. The body is kept in base64, so any codec works,
+also JSON. On a miss that can be cached, the whole body is read before the response is returned,
+also inside `client.stream`.
 
 ### What Identifies a Cached Response
 
-The cache key is computed from the request that `client.build_request` builds, so a cached response
-is served only for a request with the same:
+The transport receives the final request, after the `base_url`, the cookies and the `auth` of the
+client. A cached response is served only for a request with the same:
 
 - method;
-- final URL, including the `base_url` and the query parameters of the client and of the call;
-- headers, including those set on the client and the cookies (of the client and of the call);
-- body (`content`, `data`, or `json`);
-- redirect setting (`follow_redirects`).
+- URL, with its query parameters;
+- headers, including the `Authorization` header of `auth` and the cookies;
+- body.
 
-For example, two clients with different `Authorization` headers can share a cache without seeing
-each other's responses. A server that sets a cookie changes the next request of the same client,
-which is then a cache miss.
+So an authenticated request is cached, under a key that contains its credentials, and two users do
+not see each other's responses. The cache then holds authenticated responses: protect it like the
+data of the server. The `Cache-Control`, `ETag`, and `Vary` headers are not interpreted.
 
-### Requests That Are Not Cached
+A request is not cached if its body is a one-shot stream (an iterator, a file or a `files` upload).
 
-The request is sent, and the cache is neither read nor written, when:
-
-- it has an `auth`, set on the client or passed to the call (pass `auth=None` to disable the `auth`
-  of the client for a call), or credentials in its URL (`https://user:password@host`);
-- its body is streamed: an iterator or a file passed as `content`, or a `files` upload;
-- the client has request event hooks, which can change the request after the key is computed;
-- the call passes `extensions`, which can change how the request is sent.
-
-On a cache hit nothing is sent, so the response event hooks of the client are not called and a
-`Set-Cookie` header of the cached response does not update its cookies.
-
-The key does not describe the transport of the client (proxy, TLS settings, custom transport), nor
-what a subclass of the client adds when it sends a request: do not share a cache between clients
-for which these change the response. The `Cache-Control`, `ETag`, and `Vary` headers are not
-interpreted.
-
-### Responses From the Cache
-
-A cache hit reconstructs an `httpx.Response` with the status code, headers, and content of the
-original, and with the request of the current call, so `json()` and `raise_for_status()` work as
-on the original response. The content is stored decoded: the `content-encoding`, `content-length`,
-and `transfer-encoding` headers of the original are not kept, and `content-length` is the length of
-the decoded content. Transport details are not kept either (for example `history`, `extensions`,
-and `elapsed`), and repeated headers are joined into one.
+The key does not describe the inner transport (proxy, TLS settings): do not share a cache between
+clients for which it changes the response. A read-only cache serves the hits, and the misses are not
+written. A closed cache raises `RuntimeError`.
 
 ## Credentials in Errors and Logs
 
 The log messages of `persista` show a URL without its username and password; the query string is
-kept. The errors of `httpx` are not rewritten: their messages (for example the one of
-the error raised for a 4xx or 5xx response, which quotes the URL with its password) and the
-`request` and `response` objects that they carry can contain the credentials of a URL, and the
-request headers. The loggers of these libraries can show URLs too (`httpx` logs each request at the
-`INFO` level). Prefer the `auth` argument to credentials in a URL, and take care when you log an
-error.
+kept. The errors of `httpx` are not rewritten: their messages (for example the one raised by
+`raise_for_status`, which quotes the URL with its password) and the `request` and `response` objects
+that they carry can contain the credentials of a URL, and the request headers. The loggers of
+`httpx` can show URLs too (`httpx` logs each request at the `INFO` level). Prefer the `auth`
+argument to credentials in a URL, and take care when you log an error.
 
 ## API Reference
 

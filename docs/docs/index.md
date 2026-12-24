@@ -128,8 +128,10 @@ Time-to-live caching for functions and values, with sync and async variants:
 
 Automatic retries on top of `httpx`:
 
-- `HttpClient`/`AsyncHttpClient`: wrappers around `httpx.Client`/`httpx.AsyncClient` that retry
-  idempotent requests with a bounded delay, with optional response caching via a `Cache`
+- `RetryTransport`: retries idempotent requests with a bounded delay, never sooner than the server
+  asks
+- `CacheTransport`: serves responses from a `Cache`
+- Both are transports of a plain `httpx` client, and have async twins
 
 [Learn more →](uguide/http.md)
 
