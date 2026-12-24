@@ -1290,3 +1290,22 @@ def test_record_store_tuple_round_trip(store: BaseStore) -> None:
     record_store.set_many(records)
     loaded = record_store.get_many([records[0].id])
     assert diff_records(records, loaded) == {"added": [], "removed": [], "changed": []}
+
+
+########################################
+#     Tests for the table option       #
+########################################
+
+
+@pytest.mark.parametrize("cls", [SQLiteStore, pytest.param(DuckDBStore, marks=duckdb_available)])
+def test_sql_stores_keep_the_tables_apart(cls: type[BaseStore], tmp_path: Path) -> None:
+    r"""Test that two stores of one database file with different tables
+    share no data."""
+    path = tmp_path / "data.db"
+    with cls(path) as store:
+        store.set("1", {"a": 1})
+    with cls(path, table="Other") as store:
+        store.set_many({"1": {"a": 2}, "2": {"a": 3}})
+        store.set("1", {"b": 1}, on_conflict="merge")
+        store.delete("2")
+        assert (store.get("1"), store.count()) == ({"a": 2, "b": 1}, 1)

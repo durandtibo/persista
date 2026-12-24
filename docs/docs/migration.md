@@ -214,8 +214,10 @@ an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-fiel
 - **SQLite.** One connection serves the sync and the async methods. `":memory:"` is a private
   database, also through its URI. `isolation_level` and `autocommit` are rejected. A writer waits
   for the others up to `timeout` (5 seconds by default), then raises `sqlite3.OperationalError`.
+- **SQL stores.** `SQLiteStore` and `DuckDBStore` take a keyword-only `table` option, as
+  `PostgresStore` does. `PostgresStore` is a subclass of `SQLStore`.
 - **SQLite and DuckDB.** `read_only=True` never creates a file or a directory, raises if there is no
-  `store` table, and is rejected for an in-memory database. The parent directories are created by
+  table, and is rejected for an in-memory database. The parent directories are created by
   `open`, not by the constructor. An existing table with another layout raises `ValueError`. DuckDB
   raises `ValueError` for a key with a lone surrogate.
 - **File.** Upper-case ASCII letters are escaped in the file names. A file name has at most 255

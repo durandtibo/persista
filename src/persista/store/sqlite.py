@@ -84,6 +84,8 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
             trusted database.
         read_only: If ``True``, open an existing database read-only. No
             file or directory is created.
+        table: The name of the table of the store: letters, digits and
+            underscores, not starting with a digit.
         **kwargs: Additional keyword arguments to pass to
             ``sqlite3.connect`` (e.g. ``uri=True``, ``timeout``,
             ``check_same_thread``, which defaults to ``False``).
@@ -152,6 +154,7 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
         *,
         codec: Codec | None = None,
         read_only: bool = False,
+        table: str = "store",
         **kwargs: Any,
     ) -> None:
         managed = sorted({"autocommit", "isolation_level"} & kwargs.keys())
@@ -168,7 +171,7 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
                 f"{_redact_database(database)!r}"
             )
             raise ValueError(msg)
-        super().__init__(database, codec=codec, read_only=read_only, **kwargs)
+        super().__init__(database, codec=codec, read_only=read_only, table=table, **kwargs)
         self._conn: sqlite3.Connection | None = None
         # A read-only store always opens a file: database as a URI.
         if (read_only or kwargs.get("uri")) and _is_shared_cache(database):
@@ -260,7 +263,10 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
     def _table_columns(self) -> list[tuple[str, str, bool]]:
         # The columns of table_info are: cid, name, type, notnull,
         # dflt_value, pk.
-        return [(row[1], row[2], bool(row[5])) for row in self._fetch("PRAGMA table_info(store)")]
+        return [
+            (row[1], row[2], bool(row[5]))
+            for row in self._fetch(f'PRAGMA table_info("{self._table}")')
+        ]
 
     def _filter_condition(self, field: str, value: str | int) -> tuple[str, list[Any]]:
         validate_field_name(field)

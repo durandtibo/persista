@@ -624,3 +624,20 @@ def test__fetch_batches_lone_surrogate() -> None:
         pytest.raises(ValueError, match=r"it has a lone surrogate"),
     ):
         list(store._fetch_batches("SELECT key FROM store WHERE key = ?", [chr(0xD800)], 2))
+
+
+########################################
+#     Tests for the table option       #
+########################################
+
+
+def test_table_is_used() -> None:
+    with DuckDBStore(table="Docs") as store:
+        store.set_many({"1": {"a": 1}, "2": {}})
+        assert store.connection.execute('SELECT COUNT(*) FROM "Docs"').fetchone() == (2,)
+
+
+def test_table_with_another_case_is_checked() -> None:
+    with DuckDBStore(table="docs") as store:
+        store._table = "DOCS"
+        assert [name for name, _, _ in store._table_columns()] == ["key", "value"]

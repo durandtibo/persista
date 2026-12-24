@@ -489,7 +489,11 @@ the earlier version and write it with the new one, into a new directory.
 
 `SQLiteStore` persists values in a SQLite database, in the table `store` with a `key` column and a
 `value` column, which holds JSON by default. It works both with a file path and with `":memory:"`
-(a private database that is new and empty each time the store is opened):
+(a private database that is new and empty each time the store is opened).
+
+Like `PostgresStore`, `SQLiteStore` and `DuckDBStore` take a keyword-only `table` option, so that one
+database holds several stores: letters, digits and underscores, not starting with a digit. SQLite and
+DuckDB compare table names ignoring case, unlike PostgreSQL.
 
 ```pycon
 >>> from persista.store import SQLiteStore
