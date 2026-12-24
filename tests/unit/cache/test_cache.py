@@ -1126,16 +1126,16 @@ def test_is_expired(expires_at: float | None, expected: bool) -> None:
 
 def test__select_hits(clock: list[float]) -> None:
     del clock
-    entries = [
-        {"value": 1, "expires_at": None},
-        None,
-        {"value": 3, "expires_at": NOW - 1},
-    ]
-    assert Cache()._select_hits(["a", "b", "c"], entries) == {"a": 1}
+    entries = {
+        "a": {"value": 1, "expires_at": None},
+        "b": None,
+        "c": {"value": 3, "expires_at": NOW - 1},
+    }
+    assert Cache()._select_hits(entries) == {"a": 1}
 
 
 def test__select_hits_empty() -> None:
-    assert Cache()._select_hits([], []) == {}
+    assert Cache()._select_hits({}) == {}
 
 
 #######################################
@@ -1182,29 +1182,45 @@ def test_purge_reads_every_batch(monkeypatch: pytest.MonkeyPatch, clock: list[fl
 
 
 def test_purge_reads_256_entries_at_a_time(cache: Cache, monkeypatch: pytest.MonkeyPatch) -> None:
-    iter_batches = MagicMock(return_value=iter([]))
-    monkeypatch.setattr(cache._store, "iter_batches", iter_batches)
+    cache.set_many({str(i): i for i in range(257)})
+    get_many = MagicMock(wraps=cache._store.get_many)
+    monkeypatch.setattr(cache._store, "get_many", get_many)
     cache.purge()
-    iter_batches.assert_called_once_with(batch_size=256)
+    assert [len(call.args[0]) for call in get_many.call_args_list] == [256, 1]
 
 
 async def test_apurge_reads_256_entries_at_a_time(
     cache: Cache, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    aiter_batches = MagicMock(return_value=cache._store.aiter_batches())
-    monkeypatch.setattr(cache._store, "aiter_batches", aiter_batches)
+    cache.set_many({str(i): i for i in range(257)})
+    aget_many = AsyncMock(wraps=cache._store.aget_many)
+    monkeypatch.setattr(cache._store, "aget_many", aget_many)
     await cache.apurge()
-    aiter_batches.assert_called_once_with(batch_size=256)
+    assert [len(call.args[0]) for call in aget_many.call_args_list] == [256, 1]
 
 
 def test_purge_entry_that_cannot_be_decoded(bad_cache: Cache) -> None:
-    with pytest.raises(DecodeError, match=r"Cannot decode"):
-        bad_cache.purge()
+    bad_cache.set("a", 1)
+    assert (bad_cache.purge(), list(bad_cache._store.keys())) == (1, ["a"])
 
 
 async def test_apurge_entry_that_cannot_be_decoded(bad_cache: Cache) -> None:
-    with pytest.raises(DecodeError, match=r"Cannot decode"):
-        await bad_cache.apurge()
+    await bad_cache.aset("a", 1)
+    assert (await bad_cache.apurge(), list(bad_cache._store.keys())) == (1, ["a"])
+
+
+def test_purge_read_only_with_nothing_to_delete_raises() -> None:
+    with (
+        Cache(InMemoryStore(read_only=True)) as cache,
+        pytest.raises(PermissionError, match=r"is read-only"),
+    ):
+        cache.purge()
+
+
+async def test_apurge_read_only_with_nothing_to_delete_raises() -> None:
+    async with Cache(InMemoryStore(read_only=True)) as cache:
+        with pytest.raises(PermissionError, match=r"is read-only"):
+            await cache.apurge()
 
 
 def test_purge_nothing_expired(cache: Cache) -> None:
@@ -1239,24 +1255,6 @@ async def test_apurge_nothing_expired() -> None:
 async def test_apurge_closed() -> None:
     with pytest.raises(RuntimeError, match=r"is not open"):
         await Cache().apurge()
-
-
-###########################################
-#     Tests for Cache._select_expired     #
-###########################################
-
-
-def test__select_expired(clock: list[float]) -> None:
-    entries = {
-        "expired": {"value": 1, "expires_at": clock[0] - 1},
-        "live": {"value": 2, "expires_at": clock[0] + 1},
-        "forever": {"value": 3, "expires_at": None},
-    }
-    assert Cache()._select_expired(entries) == ["expired"]
-
-
-def test__select_expired_empty() -> None:
-    assert Cache()._select_expired({}) == []
 
 
 ######################################
@@ -1390,40 +1388,28 @@ def test_auto_purge_disabled_by_default(clock: list[float]) -> None:
         assert cache._store.count() == 1025
 
 
-def test_auto_purge_failure_keeps_the_write(
+def test_auto_purge_failure_keeps_the_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
+    with Cache(auto_purge=True) as cache:
+        monkeypatch.setattr(cache, "purge", MagicMock(side_effect=OSError("disk failure")))
+        cache.set("a", 1)
+        assert cache.get("a") == 1
+
+
+async def test_auto_purge_failure_keeps_the_async_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
+    async with Cache(auto_purge=True) as cache:
+        monkeypatch.setattr(cache, "apurge", AsyncMock(side_effect=OSError("disk failure")))
+        await cache.aset("a", 1)
+        assert await cache.aget("a") == 1
+
+
+def test_auto_purge_deletes_unreadable_entry(
     bad_cache: Cache, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
     bad_cache.set("a", 1)
-    assert bad_cache.get("a") == 1
-
-
-async def test_auto_purge_failure_keeps_the_async_write(
-    bad_cache: Cache, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
-    await bad_cache.aset("a", 1)
-    assert await bad_cache.aget("a") == 1
-
-
-def test_auto_purge_failure_logs_one_warning(
-    bad_cache: Cache, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
-    bad_cache.set("a", 1)
-    assert [(record.levelname, record.exc_info[0]) for record in caplog.records] == [
-        ("WARNING", DecodeError)
-    ]
-
-
-async def test_auto_purge_failure_logs_one_async_warning(
-    bad_cache: Cache, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    monkeypatch.setattr("persista.cache.cache._MIN_WRITES_BETWEEN_PURGES", 0)
-    await bad_cache.aset("a", 1)
-    assert [(record.levelname, record.exc_info[0]) for record in caplog.records] == [
-        ("WARNING", DecodeError)
-    ]
+    assert list(bad_cache._store.keys()) == ["a"]
 
 
 def test__purge_after_write_deletes_expired_entries(cache: Cache, clock: list[float]) -> None:
@@ -1564,3 +1550,127 @@ def test_set_read_only(read_only_cache: Cache) -> None:
 @pytest.mark.parametrize("read_only", [False, True])
 def test_cache_read_only_property(read_only: bool) -> None:
     assert Cache(InMemoryStore(read_only=read_only)).read_only is read_only
+
+
+########################################
+#     Tests for unreadable entries     #
+########################################
+
+
+@pytest.mark.parametrize(
+    ("operation", "expected"),
+    [
+        pytest.param(lambda c: c.get("bad", "default"), "default", id="get"),
+        pytest.param(lambda c: c.contains("bad"), False, id="contains"),
+        pytest.param(lambda c: c.get_many(["good", "bad", "missing"]), {"good": 1}, id="get_many"),
+        pytest.param(lambda c: c.get_many(["bad"]), {}, id="get_many_only_bad"),
+        pytest.param(lambda c: c.get_or_compute("bad", lambda: 2), 2, id="get_or_compute"),
+    ],
+)
+def test_unreadable_entry_is_a_miss(
+    bad_cache: Cache, operation: Callable[[Cache], Any], expected: object
+) -> None:
+    bad_cache.set("good", 1)
+    assert operation(bad_cache) == expected
+
+
+@pytest.mark.parametrize(
+    ("operation", "expected"),
+    [
+        pytest.param(lambda c: c.aget("bad", "default"), "default", id="aget"),
+        pytest.param(lambda c: c.acontains("bad"), False, id="acontains"),
+        pytest.param(lambda c: c.aget_many(["good", "bad"]), {"good": 1}, id="aget_many"),
+        pytest.param(lambda c: c.aget_or_compute("bad", lambda: 2), 2, id="aget_or_compute"),
+    ],
+)
+async def test_unreadable_entry_is_a_miss_async(
+    bad_cache: Cache, operation: Callable[[Cache], Any], expected: object
+) -> None:
+    await bad_cache.aset("good", 1)
+    assert await operation(bad_cache) == expected
+
+
+def test_unreadable_expired_entry_is_a_miss(clock: list[float]) -> None:
+    store = InMemoryStore(codec=PickleCodec())
+    with Cache(store) as cache:
+        cache.set("a", 1, ttl=10)
+        store._put_many({"a": b"x"})
+        clock[0] += 11
+        assert cache.get("a", MISSING) is MISSING
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(lambda c: c.get("bad"), id="get"),
+        pytest.param(lambda c: c.get_many(["bad"]), id="get_many"),
+    ],
+)
+def test_unreadable_entry_is_not_deleted_by_a_read(
+    bad_cache: Cache, operation: Callable[[Cache], Any]
+) -> None:
+    operation(bad_cache)
+    assert list(bad_cache._store.keys()) == ["bad"]
+
+
+def test_get_or_compute_overwrites_unreadable_entry(bad_cache: Cache) -> None:
+    bad_cache.get_or_compute("bad", lambda: 2)
+    assert bad_cache.get("bad") == 2
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(lambda c: c.get("bad"), id="get"),
+        pytest.param(lambda c: c.get_many(["bad"]), id="get_many"),
+    ],
+)
+def test_unreadable_entry_logs_a_warning(
+    bad_cache: Cache, operation: Callable[[Cache], Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    operation(bad_cache)
+    assert [(record.levelname, record.exc_info[0]) for record in caplog.records] == [
+        ("WARNING", DecodeError)
+    ]
+
+
+def test__read(bad_cache: Cache) -> None:
+    assert bad_cache._read(["bad", "missing"]) == {"missing": None}
+
+
+async def test__aread(bad_cache: Cache) -> None:
+    assert await bad_cache._aread(["bad", "missing"]) == {"missing": None}
+
+
+def test__drop_unreadable(cache: Cache) -> None:
+    assert cache._drop_unreadable(["a", "b", "a"], DecodeError(["a"])) == ["b"]
+
+
+async def test__akey_batches(cache: Cache, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("persista.cache.cache._PURGE_BATCH_SIZE", 2)
+    cache.set_many({"a": 1, "b": 2, "c": 3})
+    assert [batch async for batch in cache._akey_batches()] == [["a", "b"], ["c"]]
+
+
+async def test__akey_batches_empty(cache: Cache) -> None:
+    assert [batch async for batch in cache._akey_batches()] == []
+
+
+@pytest.mark.usefixtures("clock")
+def test__select_stale(cache: Cache) -> None:
+    entries = {
+        "live": {"value": 1, "expires_at": None},
+        "old": {"value": 1, "expires_at": NOW - 1},
+        "gone": None,
+    }
+    assert cache._select_stale(["live", "old", "bad", "gone"], entries) == ["old", "bad"]
+
+
+@pytest.mark.usefixtures("clock")
+def test__count_live(cache: Cache) -> None:
+    entries = {
+        "live": {"value": 1, "expires_at": None},
+        "old": {"value": 1, "expires_at": NOW - 1},
+        "gone": None,
+    }
+    assert cache._count_live(entries) == 1

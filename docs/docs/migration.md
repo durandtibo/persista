@@ -369,6 +369,10 @@ Behaviour changes:
 - `get`, `get_many` and `contains` no longer delete the expired entries that they read: they never
   write to the store.
 - `Cache.purge` and `apurge` delete the expired entries.
+- An entry that cannot be decoded is a miss of `get`, `get_many`, `contains` and `get_or_compute`,
+  with a warning: it raised before. `purge` and `apurge` delete it, and count it.
+- `purge` and `apurge` of a read-only cache always raise `PermissionError`, also when there is
+  nothing to delete.
 - The default cache, of `Cache()` and of `get_cache()`, pickles its values instead of copying them,
   so a value that cannot be pickled raises. It is created by the first call of `get_cache()`.
 - The default cache of `get_cache()` purges its expired entries from time to time: a write sometimes

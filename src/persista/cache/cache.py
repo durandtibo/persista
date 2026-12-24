@@ -4,6 +4,7 @@ from __future__ import annotations
 
 __all__ = ["MISSING", "Cache"]
 
+import contextlib
 import inspect
 import logging
 import math
@@ -12,15 +13,22 @@ import time
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 
 from coola.display import MultilineDisplayMixin
+from coola.utils.batching import batchify
 
 from persista.cache.memoize import memoize_with
 from persista.cache.ttl import DEFAULT, validate_ttl
-from persista.store.codec import PickleCodec
+from persista.store.codec import DecodeError, PickleCodec
 from persista.store.in_memory import InMemoryStore
-from persista.store.validation import validate_is_open, validate_keys
+from persista.store.validation import validate_is_open, validate_is_writable, validate_keys
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Collection, Mapping
+    from collections.abc import (
+        AsyncGenerator,
+        Awaitable,
+        Callable,
+        Collection,
+        Mapping,
+    )
     from typing import Self
 
     from persista.store.base import BaseStore
@@ -38,9 +46,11 @@ _MIN_WRITES_BETWEEN_PURGES = 1024
 # The number of entries that a purge reads at a time.
 _PURGE_BATCH_SIZE = 256
 
-_PURGE_FAILED_MESSAGE = (
-    "The automatic purge of the cache failed, but the write succeeded. If an entry cannot be "
-    "decoded, it stops every purge until it is deleted, cleared or overwritten"
+_PURGE_FAILED_MESSAGE = "The automatic purge of the cache failed, but the write succeeded"
+
+_UNREADABLE_MESSAGE = (
+    "Cannot read the entries of the key(s) %s of the cache: they are misses, and purge() "
+    "deletes them"
 )
 
 MISSING: Any = object()
@@ -98,9 +108,12 @@ class Cache(MultilineDisplayMixin):
     have not expired (or 1,024 more). The write that triggers the purge
     waits for it, after its own entries are written. An error of an
     automatic purge does not make this write raise: it is logged as a
-    warning. An entry that cannot be decoded stops every purge at that
-    point, until it is removed by :meth:`delete`, :meth:`clear` or an
-    overwrite.
+    warning.
+
+    An entry that the codec of the store cannot decode, for example a
+    pickle of a class that no longer exists, is a miss: a warning is
+    logged, :meth:`get_or_compute` computes and overwrites it, and
+    :meth:`purge` deletes it. The errors of the backend are not misses.
 
     Concurrent misses on the same key can compute the value several
     times.
@@ -222,13 +235,13 @@ class Cache(MultilineDisplayMixin):
     def get(self, key: str, default: Any = None) -> Any:
         """Retrieve a value by its key.
 
-        An expired entry is a miss. It is not deleted: see
-        :meth:`purge`.
+        An expired entry, or an entry that cannot be decoded, is a miss. It
+        is not deleted: see :meth:`purge`.
 
         Args:
             key: The key to look up.
-            default: The value to return if the key is missing or its
-                entry has expired. Pass the
+            default: The value to return if the key is missing, or its
+                entry has expired or cannot be decoded. Pass the
                 :data:`~persista.cache.cache.MISSING` sentinel here
                 to distinguish a cache miss from a cached ``None``.
 
@@ -257,7 +270,11 @@ class Cache(MultilineDisplayMixin):
 
             ```
         """
-        entry = self._store.get(key)
+        try:
+            entry = self._store.get(key)
+        except DecodeError as error:
+            logger.warning(_UNREADABLE_MESSAGE, error.keys, exc_info=True)
+            return default
         if entry is None:
             return default
         if self._is_expired(entry, time.time()):
@@ -267,7 +284,11 @@ class Cache(MultilineDisplayMixin):
 
     async def aget(self, key: str, default: Any = None) -> Any:
         """Async equivalent of :meth:`get`."""
-        entry = await self._store.aget(key)
+        try:
+            entry = await self._store.aget(key)
+        except DecodeError as error:
+            logger.warning(_UNREADABLE_MESSAGE, error.keys, exc_info=True)
+            return default
         if entry is None:
             return default
         if self._is_expired(entry, time.time()):
@@ -284,8 +305,8 @@ class Cache(MultilineDisplayMixin):
 
         Returns:
             The cached value of each key that is a hit, keyed by the key.
-            A missing or expired key is not in the result, so a cached
-            ``None`` is distinguished from a miss with ``in``.
+            A missing, expired or unreadable key is not in the result, so a
+            cached ``None`` is distinguished from a miss with ``in``.
 
         Raises:
             RuntimeError: If the cache is closed.
@@ -304,13 +325,13 @@ class Cache(MultilineDisplayMixin):
         """
         validate_is_open(self._store)
         keys = validate_keys(keys)
-        return self._select_hits(keys, self._store.get_many(keys))
+        return self._select_hits(self._read(keys))
 
     async def aget_many(self, keys: list[str]) -> dict[str, Any]:
         """Async equivalent of :meth:`get_many`."""
         validate_is_open(self._store)
         keys = validate_keys(keys)
-        return self._select_hits(keys, await self._store.aget_many(keys))
+        return self._select_hits(await self._aread(keys))
 
     def contains(self, key: str) -> bool:
         """Indicate whether a key is present and unexpired.
@@ -319,8 +340,8 @@ class Cache(MultilineDisplayMixin):
             key: The key to check.
 
         Returns:
-            ``True`` if ``key`` has an entry that has not expired,
-            otherwise ``False``.
+            ``True`` if ``key`` has an entry that can be decoded and has not
+            expired, otherwise ``False``.
 
         Raises:
             RuntimeError: If the cache is closed.
@@ -525,17 +546,20 @@ class Cache(MultilineDisplayMixin):
         await self._store.aclear()
 
     def purge(self) -> int:
-        """Delete every expired entry from the backing store.
+        """Delete every expired or unreadable entry from the backing
+        store.
 
-        It reads the whole store, one batch at a time. An entry that
-        another writer replaces while its batch is checked can be deleted.
-        An entry that cannot be decoded raises the error of the codec, and
-        the entries that were not read yet are kept.
+        It reads the whole store, one batch of keys at a time. An entry
+        that another writer replaces while its batch is checked can be
+        deleted. So can an entry that another program could read, for
+        example with a newer version of a class or with another codec.
 
         Returns:
-            The number of expired entries that were found and deleted.
+            The number of entries that were found and deleted.
 
         Raises:
+            PermissionError: If the cache is read-only, also when there is
+                nothing to delete.
             RuntimeError: If the cache is closed.
 
         Example:
@@ -552,23 +576,29 @@ class Cache(MultilineDisplayMixin):
 
             ```
         """
+        validate_is_writable(self._store)
         count = kept = 0
-        for batch in self._store.iter_batches(batch_size=_PURGE_BATCH_SIZE):
-            if expired := self._select_expired(batch):
-                self._store.delete_many(expired)
-                count += len(expired)
-            kept += len(batch) - len(expired)
+        for batch in batchify(self._store.keys(), size=_PURGE_BATCH_SIZE):
+            keys = list(batch)
+            entries = self._read(keys)
+            if stale := self._select_stale(keys, entries):
+                self._store.delete_many(stale)
+                count += len(stale)
+            kept += self._count_live(entries)
         self._record_purge(kept)
         return count
 
     async def apurge(self) -> int:
         """Async equivalent of :meth:`purge`."""
+        validate_is_writable(self._store)
         count = kept = 0
-        async for batch in self._store.aiter_batches(batch_size=_PURGE_BATCH_SIZE):
-            if expired := self._select_expired(batch):
-                await self._store.adelete_many(expired)
-                count += len(expired)
-            kept += len(batch) - len(expired)
+        async with contextlib.aclosing(self._akey_batches()) as batches:
+            async for keys in batches:
+                entries = await self._aread(keys)
+                if stale := self._select_stale(keys, entries):
+                    await self._store.adelete_many(stale)
+                    count += len(stale)
+                kept += self._count_live(entries)
         self._record_purge(kept)
         return count
 
@@ -771,6 +801,63 @@ class Cache(MultilineDisplayMixin):
         """
         return memoize_with(lambda: self, ttl=ttl, ignore=ignore, key=key)
 
+    def _read(self, keys: list[str]) -> dict[str, dict[str, Any] | None]:
+        """Read the entries of the keys that can be decoded.
+
+        The unreadable keys are dropped, with a warning, and the others
+        are read again.
+
+        Args:
+            keys: The keys to read. It is not modified.
+
+        Returns:
+            The entry of each key that is not unreadable, with ``None`` for
+            the missing keys.
+        """
+        while True:
+            try:
+                return dict(zip(keys, self._store.get_many(keys), strict=True))
+            except DecodeError as error:
+                keys = self._drop_unreadable(keys, error)
+
+    async def _aread(self, keys: list[str]) -> dict[str, dict[str, Any] | None]:
+        """Async equivalent of :meth:`_read`."""
+        while True:
+            try:
+                return dict(zip(keys, await self._store.aget_many(keys), strict=True))
+            except DecodeError as error:
+                keys = self._drop_unreadable(keys, error)
+
+    def _drop_unreadable(self, keys: list[str], error: DecodeError) -> list[str]:
+        """Remove the unreadable keys of a read, and log them.
+
+        Args:
+            keys: The keys of the read. It is not modified.
+            error: The error of the read.
+
+        Returns:
+            The keys that are not named by ``error``.
+        """
+        logger.warning(_UNREADABLE_MESSAGE, error.keys, exc_info=error)
+        unreadable = set(error.keys)
+        return [key for key in keys if key not in unreadable]
+
+    async def _akey_batches(self) -> AsyncGenerator[list[str]]:
+        """Yield the keys of the store in the batches of a purge.
+
+        Yields:
+            Non-empty lists of at most ``_PURGE_BATCH_SIZE`` keys.
+        """
+        batch: list[str] = []
+        async with contextlib.aclosing(self._store.akeys()) as keys:
+            async for key in keys:
+                batch.append(key)
+                if len(batch) == _PURGE_BATCH_SIZE:
+                    yield batch
+                    batch = []
+        if batch:
+            yield batch
+
     def _record_writes(self, count: int) -> bool:
         """Count the entries written, to decide when to purge.
 
@@ -869,25 +956,49 @@ class Cache(MultilineDisplayMixin):
         expires_at = entry["expires_at"]
         return expires_at is not None and now > expires_at
 
-    def _select_expired(self, entries: Mapping[str, dict[str, Any]]) -> list[str]:
-        """Select the keys of the expired entries of a batch.
+    def _select_stale(
+        self, keys: list[str], entries: Mapping[str, dict[str, Any] | None]
+    ) -> list[str]:
+        """Select the keys of a batch that a purge deletes.
 
         Args:
-            entries: The entries, keyed by their keys. It is not modified.
+            keys: The keys of the batch.
+            entries: The entries of the keys that can be decoded, with
+                ``None`` for the missing ones. It is not modified.
 
         Returns:
-            The keys of the entries that have expired.
+            The keys that are unreadable or whose entry has expired, in the
+            order of ``keys``.
         """
         now = time.time()
-        return [key for key, entry in entries.items() if self._is_expired(entry, now)]
+        return [
+            key
+            for key in keys
+            if key not in entries
+            or ((entry := entries[key]) is not None and self._is_expired(entry, now))
+        ]
 
-    def _select_hits(self, keys: list[str], entries: list[dict[str, Any] | None]) -> dict[str, Any]:
+    def _count_live(self, entries: Mapping[str, dict[str, Any] | None]) -> int:
+        """Count the entries of a batch that exist and have not expired.
+
+        Args:
+            entries: The entries, with ``None`` for the missing keys. It is
+                not modified.
+
+        Returns:
+            The number of entries that have not expired.
+        """
+        now = time.time()
+        return sum(
+            entry is not None and not self._is_expired(entry, now) for entry in entries.values()
+        )
+
+    def _select_hits(self, entries: Mapping[str, dict[str, Any] | None]) -> dict[str, Any]:
         """Select the hits of a batch of entries of the store.
 
         Args:
-            keys: The keys that were looked up.
-            entries: The entries of ``keys``, in the same order, with
-                ``None`` for the missing keys.
+            entries: The entry of each key that was looked up, with
+                ``None`` for the missing keys. It is not modified.
 
         Returns:
             The cached value of each key that is a hit, keyed by the key.
@@ -895,7 +1006,7 @@ class Cache(MultilineDisplayMixin):
         now = time.time()
         return {
             key: entry["value"]
-            for key, entry in zip(keys, entries, strict=True)
+            for key, entry in entries.items()
             if entry is not None and not self._is_expired(entry, now)
         }
 
