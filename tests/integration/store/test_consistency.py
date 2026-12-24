@@ -21,6 +21,7 @@ import copy
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Generator, Iterator
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -37,12 +38,16 @@ from persista.store import (
     PostgresStore,
     RedisStore,
     SQLiteStore,
+    store_from_uri,
 )
 from persista.testing.fixtures import duckdb_available, lmdb_available
+from tests.integration.store.codec_helpers import GzipJsonCodec, TextJsonCodec
 from tests.integration.store.postgres_helpers import drop_tables, get_postgres_conninfo
 from tests.integration.store.redis_helpers import REDIS_URL, redis_server_reachable
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from persista.store import Codec
 
 
@@ -113,7 +118,46 @@ def _store_factories() -> list[pytest.mark.ParameterSet]:
             id="pickle_postgres",
             marks=postgres_skip,
         ),
+        *_custom_codec_factories(redis_skip, postgres_conninfo, postgres_skip),
     ]
+
+
+def _custom_codec_factories(
+    redis_skip: pytest.MarkDecorator,
+    postgres_conninfo: str | None,
+    postgres_skip: pytest.MarkDecorator,
+) -> list[pytest.mark.ParameterSet]:
+    r"""Return the stores that keep their values with a codec that is not
+    built in, one binary and one text."""
+    params = []
+    for codec, prefix in [(GzipJsonCodec(), "gzip"), (TextJsonCodec(), "text")]:
+        params += [
+            pytest.param(partial(InMemoryStore, codec=codec), id=f"{prefix}_in_memory"),
+            pytest.param(partial(SQLiteStore, ":memory:", codec=codec), id=f"{prefix}_sqlite"),
+            pytest.param(
+                partial(DuckDBStore, ":memory:", codec=codec),
+                id=f"{prefix}_duckdb",
+                marks=duckdb_available,
+            ),
+            pytest.param(partial(redis_store, codec), id=f"{prefix}_redis", marks=redis_skip),
+            pytest.param(
+                lambda codec=codec: LmdbStore(tempfile.mkdtemp(), codec=codec),
+                id=f"{prefix}_lmdb",
+                marks=lmdb_available,
+            ),
+            pytest.param(
+                lambda codec=codec: FileStore(tempfile.mkdtemp(), codec=codec),
+                id=f"{prefix}_file",
+            ),
+            pytest.param(
+                lambda codec=codec: PostgresStore(
+                    postgres_conninfo, codec=codec, table=f"{POSTGRES_PREFIX}{uuid.uuid4().hex}"
+                ),
+                id=f"{prefix}_postgres",
+                marks=postgres_skip,
+            ),
+        ]
+    return params
 
 
 @pytest.fixture(params=_store_factories())
@@ -1214,3 +1258,24 @@ async def test_record_store_aset_batches(record_store: RecordStore, records: lis
     await record_store.aset_batches(records, batch_size=3)
     result = [record async for record in record_store.avalues()]
     assert sorted(result, key=lambda record: record.id) == records
+
+
+@pytest.mark.parametrize("codec", [PickleCodec(), GzipJsonCodec(), TextJsonCodec()])
+@pytest.mark.parametrize(
+    "store_cls",
+    [
+        pytest.param(FileStore, id="file"),
+        pytest.param(SQLiteStore, id="sqlite"),
+        pytest.param(DuckDBStore, id="duckdb", marks=duckdb_available),
+        pytest.param(LmdbStore, id="lmdb", marks=lmdb_available),
+    ],
+)
+def test_uri_round_trip_with_codec(
+    tmp_path: Path, store_cls: type[BaseStore], codec: Codec
+) -> None:
+    r"""Test that the URI of a store reopens its data with its codec."""
+    with store_cls(tmp_path / "data", codec=codec) as store:
+        store.set("a", {"x": 1})
+        uri = store.to_uri()
+    with store_from_uri(uri, codec=codec) as reopened:
+        assert reopened.get("a") == {"x": 1}

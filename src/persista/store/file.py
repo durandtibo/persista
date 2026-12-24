@@ -37,9 +37,9 @@ if TYPE_CHECKING:
 
 logger: logging.Logger = logging.getLogger(__name__)
 
-# The URI scheme and the file extension for each codec name.
-_SCHEMES: dict[str, str] = {"json": "file+json", "pickle": "file+pickle"}
-_EXTENSIONS: dict[str, str] = {"json": ".json", "pickle": ".pkl"}
+# The endings of the extensions that a codec cannot share: the files of
+# these codecs, or the temporary files, would look like its own.
+_RESERVED_EXTENSIONS = (".json", ".pkl", ".tmp")
 
 # The longest file name, in bytes, that the common file systems accept.
 # The names are ASCII, so it is also a number of characters.
@@ -93,14 +93,15 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         path: The directory where the files are kept. Opening the store
             creates it, with its parents, if it does not exist.
         codec: The codec of the values, a
-            :class:`~persista.store.JsonCodec` (default) or a
-            :class:`~persista.store.PickleCodec`. Decoding a pickle
-            payload can execute arbitrary code: only use it with a
-            trusted directory.
+            :class:`~persista.store.JsonCodec` by default. The extension of
+            the files is ``.<name>`` of the codec (``.pkl`` for
+            ``pickle``). Decoding a pickle payload can execute arbitrary
+            code: only use it with a trusted directory.
 
     Raises:
         NotADirectoryError: If ``path`` exists and is not a directory.
-        ValueError: If the codec is not supported.
+        ValueError: If the name of the codec is invalid, or if its
+            extension ends like that of another codec.
 
     Example:
         ```pycon
@@ -147,8 +148,8 @@ class FileStore(BaseStore, MultilineDisplayMixin):
 
     def __init__(self, path: str | PathLike[str], *, codec: Codec | None = None) -> None:
         super().__init__(codec=codec)
-        self._scheme = codec_uri_scheme(self._codec, _SCHEMES)
-        self._extension = _EXTENSIONS[self._codec.name]
+        self._scheme = codec_uri_scheme(self._codec, "file", json_suffix=True)
+        self._extension = _file_extension(self._codec.name)
         self._path = sanitize_path(path)
         if self._path.exists() and not self._path.is_dir():
             msg = f"path must be a directory: {self._path}"
@@ -181,7 +182,9 @@ class FileStore(BaseStore, MultilineDisplayMixin):
             ValueError: If the scheme of ``uri`` is not one of this class,
                 or if ``codec`` does not match it.
         """
-        path, codec = decode_codec_uri(uri, schemes=_SCHEMES, codec=kwargs.pop("codec", None))
+        path, codec = decode_codec_uri(
+            uri, prefix="file", json_suffix=True, codec=kwargs.pop("codec", None)
+        )
         return cls(path, codec=codec, **kwargs)
 
     ######################
@@ -292,6 +295,28 @@ class FileStore(BaseStore, MultilineDisplayMixin):
         if self._codec.name != "json":
             kwargs["codec"] = self._codec
         return kwargs
+
+
+def _file_extension(name: str) -> str:
+    r"""Return the extension of the files of a codec.
+
+    Args:
+        name: The name of the codec.
+
+    Returns:
+        ``".pkl"`` for ``"pickle"``, so that existing files are read, else
+        ``".<name>"``.
+
+    Raises:
+        ValueError: If the extension ends like the one of another codec or
+            of the temporary files, whose files the store would list.
+    """
+    if name == "pickle":
+        return ".pkl"
+    if name != "json" and (extension := f".{name}").endswith(_RESERVED_EXTENSIONS):
+        msg = f"FileStore cannot use a codec named {name!r}: its extension {extension!r} is taken"
+        raise ValueError(msg)
+    return f".{name}"
 
 
 def _encode_file_name(key: str, extension: str) -> str:

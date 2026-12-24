@@ -19,7 +19,7 @@ from coola.display import MultilineDisplayMixin
 
 from persista.store.base import BaseStore
 from persista.store.loop_clients import LoopClients
-from persista.store.sql import build_where, can_push_down, check_sql_codec, check_table_layout
+from persista.store.sql import build_where, can_push_down, check_table_layout
 from persista.store.validation import check_is_open, validate_field_name, validate_table_name
 from persista.utils.imports import check_psycopg
 from persista.utils.lazy import lazy_import
@@ -83,9 +83,6 @@ _SCAN_BATCH_SIZE = 256
 
 # The name of the server-side cursor of filter().
 _FILTER_CURSOR = "persista_filter"
-
-# The type of the value column for each codec name.
-_VALUE_COLUMN_TYPES: dict[str, str] = {"json": "JSONB", "pickle": "BYTEA"}
 
 _URL_SCHEMES = frozenset({"postgres", "postgresql"})
 
@@ -236,11 +233,10 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             )
             raise ValueError(msg)
         super().__init__(codec=codec)
-        check_sql_codec(self._codec)
         self._conninfo = conninfo
         self._table = table
         self._kwargs = kwargs
-        self._value_type = _VALUE_COLUMN_TYPES[self._codec.name]
+        self._value_type = _value_column_type(self._codec)
         # The name of the table, as a SQL identifier.
         self._regclass = f'"{table}"'
         self._conn: psycopg.Connection | None = None
@@ -527,8 +523,9 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         # JSONB is read as text, which the codec decodes.
         value: LiteralString = "value::text" if self._value_type == "JSONB" else "value"
         # The type of the array of the values of a write.
-        array: LiteralString = "text[]" if self._value_type == "JSONB" else "bytea[]"
-        value_type: LiteralString = "jsonb" if self._value_type == "JSONB" else "bytea"
+        array: LiteralString = "bytea[]" if self._value_type == "BYTEA" else "text[]"
+        types: dict[str, LiteralString] = {"JSONB": "jsonb", "BYTEA": "bytea", "TEXT": "text"}
+        value_type = types[self._value_type]
         parts: dict[str, sql.Composable] = {
             "value": sql.SQL(value),
             "value_type": sql.SQL(value_type),
@@ -594,7 +591,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             key_type="TEXT",
             database=_redact_conninfo(self._conninfo, self._kwargs),
             table=self._table,
-            column_types=_VALUE_COLUMN_TYPES,
+            value_type=self._value_type,
         )
         rows = self._fetch(
             "SELECT c.relname::text FROM pg_index AS i "
@@ -689,6 +686,8 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         values: Iterable[Payload] = (items[key] for key in keys)
         if self._value_type == "JSONB":
             values = map(_to_jsonb, values)
+        elif self._value_type == "TEXT":
+            values = map(_check_text, values)
         return keys, list(values)
 
     def _upsert_statement(self, items: Mapping[str, Payload]) -> tuple[sql.Composed, _Params]:
@@ -1016,6 +1015,39 @@ def _check_keys(keys: list[str]) -> None:
         if chr(0) in key:
             msg = f"A key of PostgresStore cannot contain a NUL character: {key!r}"
             raise ValueError(msg)
+
+
+def _value_column_type(codec: Codec) -> str:
+    r"""Return the type of the value column for a codec.
+
+    Args:
+        codec: The codec of the store.
+
+    Returns:
+        ``"JSONB"`` for a codec named ``"json"``, else ``"BYTEA"`` for a
+        binary codec and ``"TEXT"`` for a text codec.
+    """
+    if codec.name == "json":
+        return "JSONB"
+    return "BYTEA" if codec.binary else "TEXT"
+
+
+def _check_text(payload: Payload) -> Payload:
+    r"""Check that a ``TEXT`` column can keep a payload.
+
+    Args:
+        payload: The payload of a text codec.
+
+    Returns:
+        The payload.
+
+    Raises:
+        ValueError: If the payload contains a NUL character.
+    """
+    if isinstance(payload, str) and chr(0) in payload:
+        msg = "PostgresStore cannot keep a NUL character in the payload of a text codec"
+        raise ValueError(msg)
+    return payload
 
 
 def _to_jsonb(payload: Payload) -> str:

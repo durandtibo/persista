@@ -99,9 +99,10 @@ def test_init_rejects_managed_options(tmp_path: Path, name: str) -> None:
 
 
 @lmdb_available
-def test_init_unsupported_codec(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=r"needs a codec named \['json', 'pickle'\]"):
-        LmdbStore(tmp_path, codec=CustomCodec())
+def test_init_custom_codec(tmp_path: Path) -> None:
+    with LmdbStore(tmp_path, map_size=MAP_SIZE, codec=CustomCodec()) as store:
+        store.set("a", {"x": 1})
+        assert (store.to_uri().split(":")[0], store.get("a")) == ("lmdb+custom", {"x": 1})
 
 
 @lmdb_available
