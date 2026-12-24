@@ -215,3 +215,25 @@ def test_close_while_threads_use_the_store(tmp_path: Path) -> None:
     for thread in threads:
         thread.join(timeout=TIMEOUT)
     assert ["is not open" in error for error in errors] == [True] * 4
+
+
+def test_iteration_during_writes_and_deletes_of_threads(tmp_path: Path) -> None:
+    r"""Test that an iteration yields every key that stays present
+    exactly once while another thread writes and deletes around it."""
+    stable = [f"stable-{i:03d}" for i in range(NUM_WRITES)]
+    visited: list[str] = []
+    with open_store(tmp_path) as store:
+        store.set_many({key: {} for key in stable})
+
+        def write() -> None:
+            for i in range(NUM_WRITES):
+                store.set(f"stable-{i:03d}-other", {})
+                store.set(stable[i], {"updated": True})
+                store.delete(f"stable-{i - 1:03d}-other")
+
+        thread = threading.Thread(target=write)
+        thread.start()
+        for batch in store.iter_batches(batch_size=3):
+            visited.extend(batch)
+        thread.join()
+    assert sorted(key for key in visited if not key.endswith("other")) == stable

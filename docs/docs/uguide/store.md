@@ -1023,8 +1023,9 @@ in mini-batches, which is useful when the source data does not fit comfortably i
 
 With every store, a key that is present during a whole iteration is yielded exactly once, even if you
 write or delete keys during the iteration (for example, you can delete each batch after processing
-it). The SQL stores and `PostgresStore` read the keys in order and start each batch after the last key
-of the previous one (keyset pagination). `InMemoryStore`, `FileStore`, `LmdbStore` and `RedisStore`
+it). The SQL stores, `PostgresStore` and `LmdbStore` read the keys in order and start each batch after
+the last key of the previous one (keyset pagination), so they can also yield a key written during the
+iteration. `InMemoryStore`, `FileStore` and `RedisStore`
 take a snapshot of all the keys when the iteration starts, which they keep in memory, so a batch can
 be smaller than `batch_size` (`keys` of `RedisStore` can also yield a key deleted during the
 iteration). `keys` and `akeys` do not
