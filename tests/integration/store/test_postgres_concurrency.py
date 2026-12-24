@@ -139,7 +139,7 @@ class OtherProgramCodec(JsonCodec):
             id="insert",
         ),
         pytest.param(
-            """UPDATE {} SET value = value || '{{"theirs": 1}}' WHERE key = 'a'""",
+            """UPDATE {} SET value = (value::jsonb || '{{"theirs": 1}}')::json WHERE key = 'a'""",
             [{"old": 1, "theirs": 1, "mine": 1}, {"mine": 1}],
             id="update",
         ),
@@ -163,7 +163,9 @@ async def test_amerge_keeps_the_change_of_another_program(table: str) -> None:
     codec = OtherProgramCodec(table)
     with create_store(table, codec) as store:
         await store.aset("a", {"old": 1})
-        codec.statement = """UPDATE {} SET value = value || '{{"theirs": 1}}' WHERE key = 'a'"""
+        codec.statement = (
+            """UPDATE {} SET value = (value::jsonb || '{{"theirs": 1}}')::json WHERE key = 'a'"""
+        )
         await store.aset("a", {"mine": 1}, on_conflict="merge")
         assert await store.aget("a") == {"old": 1, "theirs": 1, "mine": 1}
         await store.aclose()

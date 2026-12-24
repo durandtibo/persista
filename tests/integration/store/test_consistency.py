@@ -1309,3 +1309,16 @@ def test_sql_stores_keep_the_tables_apart(cls: type[BaseStore], tmp_path: Path) 
         store.set("1", {"b": 1}, on_conflict="merge")
         store.delete("2")
         assert (store.get("1"), store.count()) == ({"a": 2, "b": 1}, 1)
+
+
+##############################################
+#     Tests for the round trip of values     #
+##############################################
+
+
+def test_round_trip_keeps_the_numbers_and_the_order_of_the_keys(store: BaseStore) -> None:
+    r"""Test that -0.0, a large float and the order of the keys are read
+    back as they were written."""
+    value = {"zebra": -0.0, "a": 1e22, "middle": {"y": 1.0, "b": 1}}
+    store.set("1", value)
+    assert repr(store.get("1")) == repr(value)

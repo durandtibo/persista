@@ -155,7 +155,7 @@ def test_read_only_open_without_table_raises(conninfo: str, table: str, server: 
 @pytest.mark.parametrize(
     ("codec", "column_type"),
     [
-        pytest.param(JsonCodec(), "jsonb", id="json"),
+        pytest.param(JsonCodec(), "json", id="json"),
         pytest.param(PickleCodec(), "bytea", id="pickle"),
     ],
 )
@@ -172,9 +172,24 @@ def test_open_creates_the_table(
     assert rows == [("key", "text", "NO"), ("value", column_type, "NO")]
 
 
-def test_open_reads_a_table_of_an_earlier_version(conninfo: str, table: str, server: Any) -> None:
+def create_jsonb_table(server: Any, table: str) -> None:
+    r"""Create the table of an earlier version, with one value."""
     execute(server, "CREATE TABLE {table} (key TEXT PRIMARY KEY, value JSONB NOT NULL)", table)
     execute(server, "INSERT INTO {table} VALUES ('1', %s::jsonb)", table, ('{"a": 1.50}',))
+
+
+def test_open_rejects_a_jsonb_table(conninfo: str, table: str, server: Any) -> None:
+    create_jsonb_table(server, table)
+    with pytest.raises(ValueError, match=r"does not match the codec"):
+        PostgresStore(conninfo, table=table).open()
+
+
+def test_open_reads_a_migrated_jsonb_table(conninfo: str, table: str, server: Any) -> None:
+    r"""Test the statement of the migration guide."""
+    create_jsonb_table(server, table)
+    execute(
+        server, "ALTER TABLE {table} ALTER COLUMN value TYPE json USING value::text::json", table
+    )
     with PostgresStore(conninfo, table=table) as store:
         assert store.get("1") == {"a": 1.5}
 
@@ -183,10 +198,10 @@ def test_open_reads_a_table_of_an_earlier_version(conninfo: str, table: str, ser
     "columns",
     [
         pytest.param("key TEXT PRIMARY KEY, value BYTEA NOT NULL", id="other_codec"),
-        pytest.param("key TEXT PRIMARY KEY, value JSON NOT NULL", id="json_type"),
-        pytest.param("key VARCHAR(10) PRIMARY KEY, value JSONB NOT NULL", id="key_type"),
-        pytest.param("key TEXT, value JSONB NOT NULL", id="no_primary_key"),
-        pytest.param("key TEXT PRIMARY KEY, value JSONB, extra INT", id="extra_column"),
+        pytest.param("key TEXT PRIMARY KEY, value JSONB NOT NULL", id="jsonb_type"),
+        pytest.param("key VARCHAR(10) PRIMARY KEY, value JSON NOT NULL", id="key_type"),
+        pytest.param("key TEXT, value JSON NOT NULL", id="no_primary_key"),
+        pytest.param("key TEXT PRIMARY KEY, value JSON, extra INT", id="extra_column"),
     ],
 )
 def test_open_table_that_does_not_match_the_codec(
@@ -279,7 +294,7 @@ def test_longest_table_name(conninfo: str, table: str) -> None:
         assert store.count() == 2
 
 
-def test_jsonb_values_can_be_queried(store: PostgresStore, server: Any, table: str) -> None:
+def test_json_values_can_be_queried(store: PostgresStore, server: Any, table: str) -> None:
     store.set("1", {"author": "Alice"})
     rows = execute(server, "SELECT value->>'author' FROM {table}", table).fetchall()
     assert rows == [("Alice",)]
@@ -379,11 +394,6 @@ def test_json_numbers_keep_their_type(
     assert repr(store.get("1")) == repr({"a": number})
 
 
-def test_json_negative_zero_is_read_as_zero(store: PostgresStore) -> None:
-    store.set("1", {"a": -0.0})
-    assert repr(store.get("1")) == "{'a': 0.0}"
-
-
 @pytest.mark.parametrize("size", [1, 2, 64, 65, 1000])
 @pytest.mark.parametrize("codec", [JsonCodec(), PickleCodec()], ids=["json", "pickle"])
 def test_write_of_any_size(conninfo: str, table: str, codec: Codec, size: int) -> None:
@@ -438,31 +448,28 @@ def write_json(store: PostgresStore, key: str, document: str) -> None:
     r"""Write a JSON document as another program would, with the text of
     its numbers."""
     store.connection.execute(
-        sql.SQL("INSERT INTO {} (key, value) VALUES (%s, %s::jsonb)").format(
+        sql.SQL("INSERT INTO {} (key, value) VALUES (%s, %s::json)").format(
             sql.Identifier(store._table)
         ),
         (key, document),
     )
 
 
-@pytest.mark.parametrize("number", ["7", "7.0", "7.00", "7.000000000000000000000000", "0.7e1"])
-def test_filter_int_matches_every_representation_of_a_number(
-    store: PostgresStore, number: str
+@pytest.mark.parametrize(("number", "value"), [("7", 7), ("7.0", 7), ("0", 0), ("-0.0", 0)])
+def test_filter_int_matches_the_numbers_that_the_store_writes(
+    store: PostgresStore, number: str, value: int
 ) -> None:
-    r"""Test that the query of an int filter selects the numbers that
-    Python reads as this int."""
     write_json(store, "1", f'{{"v": {number}}}')
     write_json(store, "2", '{"v": 7.5}')
-    write_json(store, "3", '{"v": "7"}')
-    assert list(store.filter(v=7)) == ["1"]
+    write_json(store, "3", f'{{"v": "{value}"}}')
+    assert list(store.filter(v=value)) == ["1"]
 
 
-def test_filter_int_excludes_a_number_with_more_digits_than_a_float(
-    store: PostgresStore,
-) -> None:
+@pytest.mark.parametrize("number", ["7.00", "0.7e1", "6.99999999999999999999"])
+def test_filter_int_excludes_another_form_of_a_number(store: PostgresStore, number: str) -> None:
     r"""Test the documented limitation of the int filters: Python reads
     this number, which another program wrote, as 7.0."""
-    write_json(store, "1", '{"v": 6.99999999999999999999}')
+    write_json(store, "1", f'{{"v": {number}}}')
     assert (store.get("1"), store.filter(v=7)) == ({"v": 7.0}, {})
 
 
@@ -473,23 +480,30 @@ def test_filter_largest_pushed_down_int(store: PostgresStore, value: int) -> Non
 
 
 @pytest.mark.parametrize(
-    ("index", "fields"),
+    ("field", "value"),
     [
-        pytest.param("((value->>'author'))", {"author": "author-1"}, id="str"),
-        pytest.param("USING gin (value jsonb_path_ops)", {"year": 1}, id="int"),
+        ("author", "author-1"),
+        ("year", 1),
+        ("year", 0),
+        ("year", -0.0),
+        ("year", 2**53 - 1),
+        ("year", "1"),
     ],
 )
-def test_filter_uses_expression_index(
-    store: PostgresStore, index: str, fields: dict[str, Any]
-) -> None:
-    r"""Test that PostgreSQL uses the documented indexes for the query
-    of a filter."""
+def test_filter_uses_expression_index(store: PostgresStore, field: str, value: str | float) -> None:
+    r"""Test that PostgreSQL uses the documented index of a field for the
+    query of a filter."""
     store.set_many({str(i): {"author": f"author-{i % 500}", "year": i % 500} for i in range(5000)})
     table = sql.Identifier(store._table)
     name = sql.Identifier(f"{store._table[-20:]}_index")
-    store.connection.execute(sql.SQL("CREATE INDEX {} ON {} " + index).format(name, table))
+    store.connection.execute(
+        sql.SQL("CREATE INDEX {} ON {} ((value->>{}))").format(name, table, sql.Literal(field))
+    )
     store.connection.execute(sql.SQL("ANALYZE {}").format(table))
-    where, params = build_where(fields, store._filter_condition)
+    # A float is not pushed down: filter() reads every row.
+    where, params = build_where(
+        {field: int(value) if value == 0 else value}, store._filter_condition
+    )
     query = f"EXPLAIN {store._select} WHERE {where}"
     plan = store.connection.execute(query, params).fetchall()
     assert any(name.as_string(None).strip('"') in row[0] for row in plan)
