@@ -5,7 +5,6 @@ from __future__ import annotations
 
 __all__ = [
     "ON_CONFLICT_VALUES",
-    "check_is_closed",
     "check_is_open",
     "is_valid_field_name",
     "normalize_on_conflict",
@@ -323,27 +322,4 @@ def check_is_open(store: BaseStore) -> None:
             f"{type(store).__name__} is not open; call open()/aopen() or use it as a "
             "context manager."
         )
-        raise RuntimeError(msg)
-
-
-def check_is_closed(store: BaseStore) -> None:
-    """Check that a store is closed, raising if it is not.
-
-    Args:
-        store: The :class:`~persista.store.base.BaseStore` to check.
-
-    Raises:
-        RuntimeError: If ``store`` is open.
-
-    Example:
-        ```pycon
-        >>> from persista.store import InMemoryStore
-        >>> from persista.store.validation import check_is_closed
-        >>> store = InMemoryStore()
-        >>> check_is_closed(store)
-
-        ```
-    """
-    if not store.closed:
-        msg = f"{type(store).__name__} is not closed; call close()/aclose() first."
         raise RuntimeError(msg)

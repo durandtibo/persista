@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
@@ -13,28 +11,15 @@ from persista.store.file import (
     _decode_file_name,
     _encode_file_name,
     _escape_upper,
-    _find_shadowed_names,
     _write_file,
 )
 from persista.store.plan import build_plan
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
+    from pathlib import Path
 
     from persista.store import Codec
-
-
-def _ignores_case() -> bool:
-    r"""Indicate whether the file system of the temporary directory
-    ignores the case of the file names."""
-    with tempfile.TemporaryDirectory() as path:
-        (Path(path) / "a").touch()
-        return (Path(path) / "A").exists()
-
-
-ignores_case = pytest.mark.skipif(
-    not _ignores_case(), reason="Requires a file system that ignores case"
-)
 
 
 class CustomCodec(JsonCodec):
@@ -66,15 +51,6 @@ def file_names(store: FileStore) -> list[str]:
 def list_directory(path: Path) -> list[str]:
     r"""Return the sorted names of the files of a directory."""
     return sorted(file.name for file in path.iterdir())
-
-
-def occupy_name(store: FileStore, monkeypatch: pytest.MonkeyPatch) -> None:
-    r"""Make the store behave as on a file system that ignores case,
-    with the file ``User.json`` that occupies the name ``user.json``."""
-    (store.path / "User.json").write_text('{"old": true}')
-    store._shadowed = {"user.json"}
-    exists = Path.exists
-    monkeypatch.setattr(Path, "exists", lambda path: path.name == "user.json" or exists(path))
 
 
 ###############################
@@ -214,12 +190,6 @@ def test__open_path_that_became_a_file(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError, match=r"data"):
         store.open()
     assert store.closed
-
-
-def test__close_forgets_occupied_names(store: FileStore) -> None:
-    store._shadowed = {"user.json"}
-    store._close()
-    assert store._shadowed == set()
 
 
 def test_close_keeps_the_files(filled_store: FileStore) -> None:
@@ -378,41 +348,6 @@ def test__iter_key_batches_skips_keys_deleted_since_the_snapshot(
 # --- a file name occupied by another file ---
 
 
-def test_occupied_name_is_a_missing_key(store: FileStore, monkeypatch: pytest.MonkeyPatch) -> None:
-    occupy_name(store, monkeypatch)
-    assert store._get_many(["user"]) == {}
-
-
-def test_occupied_name_is_not_contained(store: FileStore, monkeypatch: pytest.MonkeyPatch) -> None:
-    occupy_name(store, monkeypatch)
-    assert store._contains_many(["user"]) == set()
-
-
-@pytest.mark.parametrize("on_conflict", ["raise", "skip", "overwrite", "merge"])
-def test_write_of_occupied_name_raises_and_writes_nothing(
-    store: FileStore, monkeypatch: pytest.MonkeyPatch, on_conflict: str
-) -> None:
-    occupy_name(store, monkeypatch)
-    with pytest.raises(ValueError, match=r"cannot be written"):
-        store.set_many({"other": {}, "user": {}}, on_conflict=on_conflict)
-    assert file_names(store) == ["User.json"]
-
-
-def test_delete_of_occupied_name_keeps_the_file(
-    store: FileStore, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    occupy_name(store, monkeypatch)
-    store.delete("user")
-    assert file_names(store) == ["User.json"]
-
-
-@ignores_case
-def test_open_finds_occupied_names(tmp_path: Path) -> None:
-    (tmp_path / "User.json").write_text('{"old": true}')
-    with FileStore(tmp_path) as store:
-        assert store.get("user") is None
-
-
 # --- uri ---
 
 
@@ -497,48 +432,6 @@ def test__list_keys(filled_store: FileStore) -> None:
     assert sorted(filled_store._list_keys()) == ["1", "2", "3", "A/b"]
 
 
-@pytest.mark.parametrize(("name", "expected"), [("1.json", True), ("4.json", False)])
-def test__is_file_of_key(filled_store: FileStore, name: str, expected: bool) -> None:
-    assert filled_store._is_file_of_key(name) is expected
-
-
-def test__is_file_of_key_occupied_name(store: FileStore, monkeypatch: pytest.MonkeyPatch) -> None:
-    occupy_name(store, monkeypatch)
-    monkeypatch.setattr("os.path.isfile", lambda _path: True)
-    assert not store._is_file_of_key("user.json")
-
-
-def test__is_shadowed(store: FileStore, monkeypatch: pytest.MonkeyPatch) -> None:
-    occupy_name(store, monkeypatch)
-    assert store._is_shadowed("user.json")
-
-
-def test__is_shadowed_unknown_name(filled_store: FileStore) -> None:
-    assert not filled_store._is_shadowed("1.json")
-
-
-def test__is_shadowed_once_the_other_file_is_removed(store: FileStore) -> None:
-    store._shadowed = {"user.json"}
-    assert not store._is_shadowed("user.json")
-
-
-def test__is_shadowed_name_that_exists(filled_store: FileStore) -> None:
-    filled_store._shadowed = {"1.json"}
-    assert not filled_store._is_shadowed("1.json")
-
-
-def test__check_not_shadowed(filled_store: FileStore) -> None:
-    assert filled_store._check_not_shadowed({"1": "1.json"}) is None
-
-
-def test__check_not_shadowed_occupied_name(
-    store: FileStore, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    occupy_name(store, monkeypatch)
-    with pytest.raises(ValueError, match=r"The key 'user' cannot be written"):
-        store._check_not_shadowed({"a": "a.json", "user": "user.json"})
-
-
 #######################################
 #     Tests for _encode_file_name     #
 #######################################
@@ -616,58 +509,6 @@ def test__decode_file_name(key: str) -> None:
 )
 def test__decode_file_name_not_a_key(name: str) -> None:
     assert _decode_file_name(name, ".json") is None
-
-
-##########################################
-#     Tests for _find_shadowed_names     #
-##########################################
-
-
-@ignores_case
-@pytest.mark.parametrize(
-    ("name", "occupied"),
-    [("User.json", "user.json"), ("A%3Ab.json", "a%3Ab.json"), ("%C3%A9A.json", "%C3%A9a.json")],
-)
-def test__find_shadowed_names(tmp_path: Path, name: str, occupied: str) -> None:
-    (tmp_path / name).write_text("{}")
-    assert _find_shadowed_names(tmp_path, ".json") == {occupied}
-
-
-def test__find_shadowed_names_file_system_that_ignores_case(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / "User.json").write_text("{}")
-    monkeypatch.setattr(Path, "exists", lambda _path: True)
-    assert _find_shadowed_names(tmp_path, ".json") == {"user.json"}
-
-
-@pytest.mark.parametrize(
-    "names",
-    [
-        pytest.param([], id="empty"),
-        pytest.param(["user.json", "%55ser.json"], id="key_files"),
-        pytest.param(["User.txt"], id="other_extension"),
-        pytest.param(["%c3%a9.json"], id="no_upper_case_letter"),
-        pytest.param(["A B.json"], id="no_key_in_another_case"),
-        pytest.param(["A" + "é" * 50 + ".json"], id="too_long"),
-    ],
-)
-def test__find_shadowed_names_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: list[str]
-) -> None:
-    for name in names:
-        (tmp_path / name).write_text("{}")
-    monkeypatch.setattr(Path, "exists", lambda _path: True)
-    assert _find_shadowed_names(tmp_path, ".json") == set()
-
-
-def test__find_shadowed_names_name_of_another_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # A file system that keeps both names: the key file is not occupied.
-    monkeypatch.setattr("os.listdir", lambda _path: ["User.json", "user.json"])
-    monkeypatch.setattr(Path, "exists", lambda _path: True)
-    assert _find_shadowed_names(tmp_path, ".json") == set()
 
 
 #################################

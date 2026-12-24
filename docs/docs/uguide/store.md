@@ -406,9 +406,9 @@ default `JsonCodec`, the files are JSON files (`.json`) that any tool can read; 
 
 :warning: Earlier versions had `JsonFileStore` and `PickleFileStore`, replaced by `FileStore(path)`
 and `FileStore(path, codec=PickleCodec())`. Their files are read if the key has no upper-case ASCII
-letter; the other files are not found. On a file system that ignores case, such a file (for example
-`User.json`) occupies the name of the key `user`: this key reads as missing, and writing it raises
-`ValueError` until the file is removed. There is no migration code: to keep the data, read it with
+letter; the other files are not listed. A file system that ignores case does not distinguish such a
+file (for example `User.json`) from the file of the key `user`: rename or remove it before you use
+the directory. There is no migration code: to keep the data, read it with
 the earlier version and write it with the new one, into a new directory.
 
 ## SQL-Backed Stores

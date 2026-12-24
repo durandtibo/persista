@@ -34,8 +34,8 @@ between, or use two environments. Make a copy of your data first.
 - **NaN and infinity.** A JSON value that the old version stored with `NaN` or an infinity is
   read, but writing it back, also through `on_conflict="merge"`, raises `ValueError`.
 - **File stores on a case-insensitive file system** (the default of macOS and Windows). An old file
-  such as `User.json` occupies the name of the key `user`: this key reads as missing, and writing it
-  raises `ValueError` until the file is renamed or removed.
+  such as `User.json` is not listed, but the file system gives it to the key `user`, which reads it
+  and overwrites it. Rename or remove these files before you use the directory.
 - **Mixed versions.** Do not let the two versions write the same data at the same time. In
   PostgreSQL, their advisory locks differ, so they do not exclude each other.
 
@@ -48,6 +48,7 @@ between, or use two environments. Make a copy of your data first.
 | `persista.utils.imports.raise_<name>_missing_error`        | `check_<name>()`                                             |
 | the modules `persista.utils.imports.<name>`                | `persista.utils.imports`, now one module                     |
 | `persista.utils.asyncio` (`EmptyAsyncIterator`)            | an async generator of your own                               |
+| `persista.utils.path.prepare_store_path`                   | `coola.utils.path.sanitize_path`, then `Path.mkdir`          |
 
 `rich` got the functions `is_rich_available` and `check_rich`, and `persista.testing.fixtures` the
 marks `rich_available` and `rich_not_available`. The markers of the other libraries did not change:
@@ -284,7 +285,8 @@ Behaviour changes:
 | `SQLiteRecordStore(database)`, `DuckDBRecordStore(database)`                 | `RecordStore(SQLiteStore(database))`, ... |
 | `TypedSQLiteRecordStore`, `TypedDuckDBRecordStore`                           | `RecordStore` over a JSON store           |
 | `BaseRecordStore`                                                            | `RecordStore`                             |
-| `persista.record.store.check_is_open`, `check_is_closed`                     | `persista.store.validation`               |
+| `persista.record.store.check_is_open`                                        | `persista.store.validation`               |
+| `check_is_closed`                                                            | `not store.closed`                        |
 | `resolve_record_store`, `persista.record.store.factory`                      | [`resolve_object`](#factories)            |
 | `compute_value_frequency(..., hll_precision=...)`, `distinct_count_estimate` | `distinct_count`, which is exact          |
 | `MetadataStats`                                                              | `compute_metadata_stats`                  |
