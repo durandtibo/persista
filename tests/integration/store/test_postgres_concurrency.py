@@ -128,15 +128,13 @@ class OtherProgramCodec(JsonCodec):
             with psycopg.connect(get_postgres_conninfo(), autocommit=True) as other:
                 other.execute(query)
         return super().decode(payload)
+
+
 @pytest.mark.parametrize(
     ("statement", "expected"),
     [
         pytest.param(
-            """INSERT INTO {} (key, value) VALUES ('b', '{{"theirs":
-
-            1}}')
-            """
-                    ,
+            "INSERT INTO {} (key, value) VALUES ('b', '{{\"theirs\": 1}}')",
             [{"old": 1, "mine": 1}, {"theirs": 1, "mine": 1}],
             id="insert",
         ),

@@ -33,8 +33,9 @@ between, or use two environments. Make a copy of your data first.
   name of your table:
   `ALTER TABLE store ALTER COLUMN value TYPE json USING value::text::json`. An integer filter now
   uses a B-tree index on `((value->>'<field>'))`, as a string filter does: drop a GIN index on
-  `value` before the `ALTER TABLE`, which fails with it. A key of more than 2692 UTF-8 bytes is listed by `keys` and by the iterations
-  and removed by `clear`, but the methods that take a key reject it.
+  `value` before the `ALTER TABLE`, which fails with it. A key of more than 2692 UTF-8 bytes is
+  listed by `keys` and by the iterations and removed by `clear`, but the methods that take a key
+  reject it.
 - **NaN and infinity.** A JSON value that the old version stored with `NaN` or an infinity is
   read, but writing it back, also through `on_conflict="merge"`, raises `ValueError`.
 - **File stores on a case-insensitive file system** (the default of macOS and Windows). An old file

@@ -670,10 +670,10 @@ stop its statement: set a `statement_timeout` to limit it, for example
 
 #### PostgreSQL Changes from Earlier Versions
 
-:warning: `BasePostgresStore` was removed. The column of an earlier table is `JSONB`: change it with the statement of the
-[migration guide](../migration.md#stored-data).
-`codec` and `table` are keyword-only arguments. A table with other columns, which was accepted
-before, is now rejected when the store is opened.
+:warning: `BasePostgresStore` was removed. The column of an earlier table is `JSONB`: change it with
+the statement of the [migration guide](../migration.md#stored-data). `codec` and `table` are
+keyword-only arguments. A table with other columns, which was accepted before, is now rejected when
+the store is opened.
 
 ## Indexing a Filtered Field
 
@@ -1048,8 +1048,8 @@ are:
 | `_clear()`, `_count()`      | delete everything, count the keys                                |
 | `_iter_batches(batch_size)` | yield the payloads in batches                                    |
 
-`_contains_many`, `_iter_candidates` and `_iter_key_batches` have a default that you can replace by a
-faster one. `_iter_key_batches(batch_size)` yields lists of keys, for `keys`: by default it reads
+`_contains_many`, `_iter_candidates` and `_iter_key_batches` have a default that you can replace by
+a faster one. `_iter_key_batches(batch_size)` yields lists of keys, for `keys`: by default it reads
 the values with `_iter_batches`.
 
 `_iter_candidates(fields)` yields batches of payloads for [`filter`](#filtering), which decodes them
