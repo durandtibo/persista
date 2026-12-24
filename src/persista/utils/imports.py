@@ -1,8 +1,9 @@
 r"""Contain utilities for optional dependencies.
 
 Each optional library has two functions: ``is_<name>_available``, which
-indicates if the library is installed, and ``check_<name>``, which
-raises an error if it is not. Neither of them imports the library.
+indicates if the library can be imported, and ``check_<name>``, which
+raises an error if it cannot. ``is_<name>_available`` imports the
+library, so a broken installation counts as missing.
 """
 
 from __future__ import annotations
@@ -26,9 +27,13 @@ __all__ = [
     "is_rich_available",
 ]
 
-from functools import cache
-
-from coola.utils.imports import package_available, raise_package_missing_error
+from coola.utils.imports import (
+    availability_cache,
+    check_rich,
+    is_rich_available,
+    module_available,
+    raise_package_missing_error,
+)
 
 ##################
 #     duckdb     #
@@ -52,9 +57,9 @@ def check_duckdb() -> None:
         raise_package_missing_error("duckdb")
 
 
-@cache
+@availability_cache
 def is_duckdb_available() -> bool:
-    r"""Indicate if the ``duckdb`` package is installed or not.
+    r"""Indicate if the ``duckdb`` package can be imported.
 
     Returns:
         ``True`` if ``duckdb`` is available otherwise ``False``.
@@ -66,7 +71,7 @@ def is_duckdb_available() -> bool:
 
         ```
     """
-    return package_available("duckdb")
+    return module_available("duckdb")
 
 
 #################
@@ -91,9 +96,9 @@ def check_faker() -> None:
         raise_package_missing_error("faker")
 
 
-@cache
+@availability_cache
 def is_faker_available() -> bool:
-    r"""Indicate if the ``faker`` package is installed or not.
+    r"""Indicate if the ``faker`` package can be imported.
 
     Returns:
         ``True`` if ``faker`` is available otherwise ``False``.
@@ -105,7 +110,7 @@ def is_faker_available() -> bool:
 
         ```
     """
-    return package_available("faker")
+    return module_available("faker")
 
 
 #################
@@ -130,9 +135,9 @@ def check_httpx() -> None:
         raise_package_missing_error("httpx")
 
 
-@cache
+@availability_cache
 def is_httpx_available() -> bool:
-    r"""Indicate if the ``httpx`` package is installed or not.
+    r"""Indicate if the ``httpx`` package can be imported.
 
     Returns:
         ``True`` if ``httpx`` is available otherwise ``False``.
@@ -144,7 +149,7 @@ def is_httpx_available() -> bool:
 
         ```
     """
-    return package_available("httpx")
+    return module_available("httpx")
 
 
 ################
@@ -169,9 +174,9 @@ def check_lmdb() -> None:
         raise_package_missing_error("lmdb")
 
 
-@cache
+@availability_cache
 def is_lmdb_available() -> bool:
-    r"""Indicate if the ``lmdb`` package is installed or not.
+    r"""Indicate if the ``lmdb`` package can be imported.
 
     Returns:
         ``True`` if ``lmdb`` is available otherwise ``False``.
@@ -183,7 +188,7 @@ def is_lmdb_available() -> bool:
 
         ```
     """
-    return package_available("lmdb")
+    return module_available("lmdb")
 
 
 ###################
@@ -208,9 +213,9 @@ def check_psycopg() -> None:
         raise_package_missing_error("psycopg", install="psycopg[binary]")
 
 
-@cache
+@availability_cache
 def is_psycopg_available() -> bool:
-    r"""Indicate if the ``psycopg`` package is installed or not.
+    r"""Indicate if the ``psycopg`` package can be imported.
 
     Returns:
         ``True`` if ``psycopg`` is available otherwise ``False``.
@@ -222,7 +227,7 @@ def is_psycopg_available() -> bool:
 
         ```
     """
-    return package_available("psycopg")
+    return module_available("psycopg")
 
 
 #################
@@ -247,9 +252,9 @@ def check_redis() -> None:
         raise_package_missing_error("redis")
 
 
-@cache
+@availability_cache
 def is_redis_available() -> bool:
-    r"""Indicate if the ``redis`` package is installed or not.
+    r"""Indicate if the ``redis`` package can be imported.
 
     Returns:
         ``True`` if ``redis`` is available otherwise ``False``.
@@ -261,7 +266,7 @@ def is_redis_available() -> bool:
 
         ```
     """
-    return package_available("redis")
+    return module_available("redis")
 
 
 ####################
@@ -286,9 +291,9 @@ def check_requests() -> None:
         raise_package_missing_error("requests")
 
 
-@cache
+@availability_cache
 def is_requests_available() -> bool:
-    r"""Indicate if the ``requests`` package is installed or not.
+    r"""Indicate if the ``requests`` package can be imported.
 
     Returns:
         ``True`` if ``requests`` is available otherwise ``False``.
@@ -300,43 +305,4 @@ def is_requests_available() -> bool:
 
         ```
     """
-    return package_available("requests")
-
-
-################
-#     rich     #
-################
-
-
-def check_rich() -> None:
-    r"""Check if the ``rich`` package is installed.
-
-    Raises:
-        RuntimeError: if the ``rich`` package is not installed.
-
-    Example:
-        ```pycon
-        >>> from persista.utils.imports import check_rich
-        >>> check_rich()
-
-        ```
-    """
-    if not is_rich_available():
-        raise_package_missing_error("rich")
-
-
-@cache
-def is_rich_available() -> bool:
-    r"""Indicate if the ``rich`` package is installed or not.
-
-    Returns:
-        ``True`` if ``rich`` is available otherwise ``False``.
-
-    Example:
-        ```pycon
-        >>> from persista.utils.imports import is_rich_available
-        >>> is_rich_available()
-
-        ```
-    """
-    return package_available("rich")
+    return module_available("requests")

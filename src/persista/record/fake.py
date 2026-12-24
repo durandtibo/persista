@@ -12,8 +12,10 @@ from typing import TYPE_CHECKING
 from persista.record.record import Record
 from persista.utils.imports import check_faker, is_faker_available
 
-if TYPE_CHECKING or is_faker_available():  # pragma: no cover
+if TYPE_CHECKING or is_faker_available():
     import faker
+else:  # pragma: no cover
+    from persista.utils.fallback.faker import faker
 
 
 def generate_fake_records(

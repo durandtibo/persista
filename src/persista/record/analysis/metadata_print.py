@@ -6,10 +6,9 @@ __all__ = ["print_metadata_stats_report"]
 
 from typing import TYPE_CHECKING, Any
 
-from persista.utils.imports import check_rich
-from persista.utils.lazy import lazy_import
+from persista.utils.imports import check_rich, is_rich_available
 
-if TYPE_CHECKING:
+if TYPE_CHECKING or is_rich_available():
     import rich
     from rich import (
         console as rich_console,
@@ -18,14 +17,15 @@ if TYPE_CHECKING:
         table as rich_table,
         text as rich_text,
     )
-else:
-    # Imported when the first report is printed.
-    rich = lazy_import("rich")
-    rich_console = lazy_import("rich.console")
-    rich_markup = lazy_import("rich.markup")
-    rich_panel = lazy_import("rich.panel")
-    rich_table = lazy_import("rich.table")
-    rich_text = lazy_import("rich.text")
+else:  # pragma: no cover
+    from persista.utils.fallback.rich import (
+        rich,
+        rich_console,
+        rich_markup,
+        rich_panel,
+        rich_table,
+        rich_text,
+    )
 
 
 def _format_count(count: int, total: int) -> str:

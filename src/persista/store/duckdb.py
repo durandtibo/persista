@@ -15,8 +15,7 @@ from coola.utils.path import sanitize_path
 
 from persista.store.sql import SQLStore
 from persista.store.validation import validate_field_name
-from persista.utils.imports import check_duckdb
-from persista.utils.lazy import lazy_import
+from persista.utils.imports import check_duckdb, is_duckdb_available
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator, Sequence
@@ -24,11 +23,10 @@ if TYPE_CHECKING:
 
     from persista.store.codec import Codec
 
-if TYPE_CHECKING:
+if TYPE_CHECKING or is_duckdb_available():
     import duckdb
-else:
-    # Imported when the first store is opened.
-    duckdb = lazy_import("duckdb")
+else:  # pragma: no cover
+    from persista.utils.fallback.duckdb import duckdb
 
 logger: logging.Logger = logging.getLogger(__name__)
 

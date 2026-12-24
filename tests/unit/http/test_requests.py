@@ -113,6 +113,7 @@ def test_fetch_response_invalid_argument(
     session.get.assert_not_called()
 
 
+@requests_available
 def test_fetch_response_raises_http_error_on_4xx() -> None:
     response = Mock(status_code=404, content=b"")
     response.raise_for_status.side_effect = requests.exceptions.HTTPError("404")
@@ -135,6 +136,7 @@ def test_fetch_response_raises_when_requests_not_available() -> None:
         fetch_response("https://example.com")
 
 
+@requests_available
 def test_fetch_response_does_not_log_the_password(caplog: pytest.LogCaptureFixture) -> None:
     session = Mock()
     session.get.return_value = Mock(status_code=200, content=b"")

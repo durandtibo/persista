@@ -14,8 +14,10 @@ from persista.http.retry import DEFAULT_MAX_DELAY, DEFAULT_RETRY_STATUS_CODES, R
 from persista.utils.imports import check_requests, is_requests_available
 from persista.utils.url import redact_url_credentials
 
-if TYPE_CHECKING or is_requests_available():  # pragma: no cover
+if TYPE_CHECKING or is_requests_available():
     import requests
+else:  # pragma: no cover
+    from persista.utils.fallback.requests import requests
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
