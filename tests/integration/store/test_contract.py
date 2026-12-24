@@ -7,9 +7,9 @@ implements the primitives. The behaviour that every backend already
 shares is tested in ``test_consistency.py``.
 
 The writes of several instances of the same data are tested in
-``test_sql_concurrency.py``, ``test_lmdb_concurrency.py``,
-``test_redis_concurrency.py`` and ``test_postgres_concurrency.py``. A file
-store makes no such guarantee.
+``test_sql_concurrency.py`` (also for ``FileStore``),
+``test_lmdb_concurrency.py``, ``test_redis_concurrency.py`` and
+``test_postgres_concurrency.py``.
 The credentials of the Redis URLs are tested in ``test_redis.py``, and
 those of the PostgreSQL connection strings in ``test_postgres.py``.
 

@@ -1,22 +1,24 @@
-r"""Concurrency tests of the SQL stores: several writers of the same
-database (threads, tasks, instances and processes).
+r"""Concurrency tests of the SQL stores and of ``FileStore``: several
+writers of the same data (threads, tasks, instances and processes).
 
 Each test uses two stores on the same data, so no lock of an instance
-protects the writes: only the database, or the lock that the stores
-share, does.
+protects the writes: only the database, the lock of the directory, or the lock
+that the stores share, does. The processes of ``FileStore`` are tested
+in ``test_file_store.py``.
 """
 
 from __future__ import annotations
 
 import asyncio
 import multiprocessing
+import sys
 import threading
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from persista.store import DuckDBStore, PickleCodec, SQLiteStore
+from persista.store import DuckDBStore, FileStore, PickleCodec, SQLiteStore
 from persista.testing.fixtures import duckdb_available
 
 if TYPE_CHECKING:
@@ -58,7 +60,17 @@ def duckdb_file(path: Path) -> BaseStore:
     return DuckDBStore(path / "data.duckdb")
 
 
+def file_directory(path: Path) -> BaseStore:
+    r"""Return a store of a directory of files."""
+    return FileStore(path / "files")
+
+
 FACTORIES = [
+    pytest.param(
+        file_directory,
+        id="file",
+        marks=pytest.mark.skipif(sys.platform == "win32", reason="Requires fcntl"),
+    ),
     pytest.param(sqlite_file, id="sqlite"),
     pytest.param(sqlite_pickle, id="sqlite_pickle"),
     pytest.param(sqlite_shared_cache, id="sqlite_shared_cache"),
