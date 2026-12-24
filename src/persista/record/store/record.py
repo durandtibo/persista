@@ -155,8 +155,8 @@ class RecordStore(MultilineDisplayMixin):
     def set_batches(
         self,
         records: Iterable[Record],
-        batch_size: int = 32,
         *,
+        batch_size: int = 32,
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         r"""Add records from an iterable, writing them to the store in
@@ -210,8 +210,8 @@ class RecordStore(MultilineDisplayMixin):
     async def aset_batches(
         self,
         records: Iterable[Record],
-        batch_size: int = 32,
         *,
+        batch_size: int = 32,
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         r"""Async equivalent of :meth:`set_batches`."""
@@ -390,7 +390,7 @@ class RecordStore(MultilineDisplayMixin):
         async for key in keys:
             yield key
 
-    def values(self, batch_size: int = 32) -> Iterator[Record]:
+    def values(self, *, batch_size: int = 32) -> Iterator[Record]:
         r"""Iterate over all records without loading them all into memory
         at once.
 
@@ -407,14 +407,14 @@ class RecordStore(MultilineDisplayMixin):
         for batch in self.iter_batches(batch_size=batch_size):
             yield from batch
 
-    async def avalues(self, batch_size: int = 32) -> AsyncIterator[Record]:
+    async def avalues(self, *, batch_size: int = 32) -> AsyncIterator[Record]:
         r"""Async equivalent of :meth:`values`."""
         batches = self.aiter_batches(batch_size=batch_size)
         async for batch in batches:
             for record in batch:
                 yield record
 
-    def iter_batches(self, batch_size: int = 32) -> Iterator[list[Record]]:
+    def iter_batches(self, *, batch_size: int = 32) -> Iterator[list[Record]]:
         r"""Yield records in batches, avoiding loading the whole store
         into memory at once.
 
@@ -430,7 +430,7 @@ class RecordStore(MultilineDisplayMixin):
         for batch in self._store.iter_batches(batch_size=batch_size):
             yield [self._from_value(record_id, value) for record_id, value in batch.items()]
 
-    async def aiter_batches(self, batch_size: int = 32) -> AsyncIterator[list[Record]]:
+    async def aiter_batches(self, *, batch_size: int = 32) -> AsyncIterator[list[Record]]:
         r"""Async equivalent of :meth:`iter_batches`."""
         batches = self._store.aiter_batches(batch_size=batch_size)
         async for batch in batches:

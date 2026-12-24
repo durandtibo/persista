@@ -544,3 +544,8 @@ def test_is_member_true(value: object) -> None:
 @pytest.mark.parametrize("value", [0, "1", None, [1], (True,)])
 def test_is_member_false(value: object) -> None:
     assert not _is_member(value, *_index_values([1, "a", [2], (1.5,)]))
+
+
+def test_filter_by_metadata_range_bounds_are_keyword_only() -> None:
+    with pytest.raises(TypeError, match=r"positional argument"):
+        filter_by_metadata_range([], "page", 1, 2)

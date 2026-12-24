@@ -345,8 +345,8 @@ class BaseStore(ABC):
     def set_batches(
         self,
         items: Iterable[tuple[str, dict[str, Any]]],
-        batch_size: int = 32,
         *,
+        batch_size: int = 32,
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         """Add key-value pairs from an iterable, writing them to the
@@ -391,8 +391,8 @@ class BaseStore(ABC):
     async def aset_batches(
         self,
         items: Iterable[tuple[str, dict[str, Any]]],
-        batch_size: int = 32,
         *,
+        batch_size: int = 32,
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         """Async equivalent of :meth:`set_batches`."""
@@ -605,7 +605,7 @@ class BaseStore(ABC):
                 for key in batch:
                     yield key
 
-    def values(self, batch_size: int = 32) -> Iterator[dict[str, Any]]:
+    def values(self, *, batch_size: int = 32) -> Iterator[dict[str, Any]]:
         """Iterate over all values without loading them all into memory
         at once.
 
@@ -627,14 +627,14 @@ class BaseStore(ABC):
         for batch in self.iter_batches(batch_size=batch_size):
             yield from batch.values()
 
-    async def avalues(self, batch_size: int = 32) -> AsyncIterator[dict[str, Any]]:
+    async def avalues(self, *, batch_size: int = 32) -> AsyncIterator[dict[str, Any]]:
         """Async equivalent of :meth:`values`."""
         batches = self.aiter_batches(batch_size=batch_size)
         async for batch in batches:
             for value in batch.values():
                 yield value
 
-    def iter_batches(self, batch_size: int = 32) -> Iterator[dict[str, dict[str, Any]]]:
+    def iter_batches(self, *, batch_size: int = 32) -> Iterator[dict[str, dict[str, Any]]]:
         """Yield key-value pairs in batches, avoiding loading the whole
         store into memory at once.
 
@@ -667,7 +667,9 @@ class BaseStore(ABC):
         for batch in self._batches(self._iter_batches, batch_size):
             yield {key: self._decode(payload) for key, payload in batch.items()}
 
-    async def aiter_batches(self, batch_size: int = 32) -> AsyncIterator[dict[str, dict[str, Any]]]:
+    async def aiter_batches(
+        self, *, batch_size: int = 32
+    ) -> AsyncIterator[dict[str, dict[str, Any]]]:
         """Async equivalent of :meth:`iter_batches`."""
         validate_is_open(self)
         validate_int(batch_size, name="batch_size")

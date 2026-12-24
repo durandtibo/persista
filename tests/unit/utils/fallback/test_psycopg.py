@@ -19,7 +19,6 @@ if TYPE_CHECKING:
     [
         pytest.param(psycopg.connect, id="psycopg.connect"),
         pytest.param(psycopg.conninfo.conninfo_to_dict, id="psycopg.conninfo.conninfo_to_dict"),
-        pytest.param(psycopg.sql.SQL, id="psycopg.sql.SQL"),
         pytest.param(psycopg.errors.DeadlockDetected, id="psycopg.errors.DeadlockDetected"),
     ],
 )

@@ -1314,7 +1314,9 @@ def test_set_batches_duplicate_keys_merge(
     backend: str, codec: Codec, batch_size: int, tmp_path: Path
 ) -> None:
     with BACKENDS[backend](codec, tmp_path) as store:
-        store.set_batches([("a", {"x": 1}), ("a", {"y": 2})], batch_size, on_conflict="merge")
+        store.set_batches(
+            [("a", {"x": 1}), ("a", {"y": 2})], batch_size=batch_size, on_conflict="merge"
+        )
         assert store.get("a") == {"x": 1, "y": 2}
 
 
@@ -1327,7 +1329,7 @@ def test_set_batches_duplicate_keys_raise(
         BACKENDS[backend](codec, tmp_path) as store,
         pytest.raises(KeyError, match=r"already exist|appear more than once"),
     ):
-        store.set_batches([("a", {}), ("a", {})], batch_size, on_conflict="raise")
+        store.set_batches([("a", {}), ("a", {})], batch_size=batch_size, on_conflict="raise")
 
 
 ######################################
