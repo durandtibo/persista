@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from persista.record import Record, sort_by_metadata
@@ -174,3 +176,21 @@ def test_sort_by_metadata_incomparable_types_raises() -> None:
     ]
     with pytest.raises(TypeError):
         sort_by_metadata(records, "page")
+
+
+# --- None and NaN ---
+
+
+@pytest.mark.parametrize("value", [None, math.nan])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_sort_by_metadata_unordered_value_placed_last(value: float | None, reverse: bool) -> None:
+    records = [Record(id="x", metadata={"page": value}), Record(id="a", metadata={"page": 1})]
+    result = sort_by_metadata(records, "page", reverse=reverse)
+    assert [r.id for r in result] == ["a", "x"]
+
+
+@pytest.mark.parametrize("value", [None, math.nan])
+def test_sort_by_metadata_unordered_value_removed(value: float | None) -> None:
+    records = [Record(id="x", metadata={"page": value}), Record(id="a", metadata={"page": 1})]
+    result = sort_by_metadata(records, "page", keep_missing=False)
+    assert [r.id for r in result] == ["a"]

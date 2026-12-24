@@ -21,8 +21,9 @@ the filters and ``Record.__eq__`` use, compares them:
 
 from __future__ import annotations
 
-__all__ = ["encode_value", "hash_metadata"]
+__all__ = ["encode_value", "hash_metadata", "is_unordered_value"]
 
+import math
 from typing import TYPE_CHECKING, Any
 
 from persista.utils.canonical import encode_canonical
@@ -30,6 +31,30 @@ from persista.utils.hashing import hash_bytes
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+
+def is_unordered_value(value: Any) -> bool:
+    r"""Indicate whether a metadata value has no place in an order.
+
+    The range filter and the sort of the records leave such a value out,
+    as they leave out a record without the key.
+
+    Args:
+        value: The value to check.
+
+    Returns:
+        ``True`` if ``value`` is ``None``, which is an absent value, or a
+        ``float`` ``NaN``, which is not ordered.
+
+    Example:
+        ```pycon
+        >>> from persista.record.equality import is_unordered_value
+        >>> is_unordered_value(None), is_unordered_value(float("nan")), is_unordered_value(0)
+        (True, True, False)
+
+        ```
+    """
+    return value is None or (isinstance(value, float) and math.isnan(value))
 
 
 def encode_value(value: Any) -> bytes:

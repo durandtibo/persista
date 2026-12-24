@@ -290,18 +290,27 @@ def test_filter_by_metadata_range_incomparable_types_raises() -> None:
         filter_by_metadata_range(records, "page", lower=1)
 
 
-def test_filter_by_metadata_range_explicit_none_value_raises() -> None:
-    """A record explicitly storing ``None`` for the key (as opposed to
-    missing the key entirely) is not treated as "missing" and is
-    compared against the bounds like any other value."""
-    records = [Record(id="a", metadata={"page": None})]
-    with pytest.raises(TypeError, match=r"not supported between instances"):
-        filter_by_metadata_range(records, "page", lower=1)
+@pytest.mark.parametrize("value", [None, math.nan])
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        pytest.param({}, id="no-bound"),
+        pytest.param({"lower": 1}, id="lower"),
+        pytest.param({"upper": 10}, id="upper"),
+        pytest.param({"lower": 1, "upper": 10}, id="both"),
+    ],
+)
+def test_filter_by_metadata_range_excludes_unordered_value(
+    value: float | None, bounds: dict[str, int]
+) -> None:
+    records = [Record(id="a", metadata={"page": value})]
+    assert filter_by_metadata_range(records, "page", **bounds) == []
 
 
-def test_filter_by_metadata_range_explicit_none_value_no_bounds_included() -> None:
-    records = [Record(id="a", metadata={"page": None})]
-    assert filter_by_metadata_range(records, "page") == records
+@pytest.mark.parametrize("bounds", [{"lower": math.nan}, {"upper": math.nan}])
+def test_filter_by_metadata_range_nan_bound_matches_nothing(bounds: dict[str, float]) -> None:
+    records = [Record(id="a", metadata={"page": 5})]
+    assert filter_by_metadata_range(records, "page", **bounds) == []
 
 
 ###################################################

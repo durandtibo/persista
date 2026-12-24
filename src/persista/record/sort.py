@@ -6,6 +6,8 @@ __all__ = ["sort_by_metadata"]
 
 from typing import TYPE_CHECKING
 
+from persista.record.equality import is_unordered_value
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -25,15 +27,18 @@ def sort_by_metadata(
     ``metadata_key`` by default, or descending order if
     ``reverse=True``.  Records that do not contain ``metadata_key``
     in their metadata are placed at the end of the result by default,
-    or removed entirely if ``keep_missing=False``.
+    or removed entirely if ``keep_missing=False``.  A value of ``None``
+    is an absent value, and ``NaN`` is not ordered: these records are
+    treated in the same way.
 
     Args:
         records: The :class:`~persista.record.Record` instances to sort.
             Any iterable is accepted; it is consumed once.
         metadata_key: The metadata key to sort by.
         keep_missing: If ``True`` (the default), records without
-            ``metadata_key`` in their metadata are kept and placed at
-            the end of the result.  If ``False``, they are excluded
+            ``metadata_key`` in their metadata (or with ``None`` or
+            ``NaN``) are kept, in their order, at the end of the
+            result.  If ``False``, they are excluded
             from the result entirely.
         reverse: If ``True``, the result is sorted in descending order.
             Defaults to ``False``, matching the behaviour of
@@ -70,6 +75,7 @@ def sort_by_metadata(
     present: list[Record] = []
     missing: list[Record] = []
     for record in records:
-        (present if metadata_key in record.metadata else missing).append(record)
+        unordered = is_unordered_value(record.metadata.get(metadata_key))
+        (missing if unordered else present).append(record)
     present.sort(key=lambda r: r.metadata[metadata_key], reverse=reverse)
     return present + missing if keep_missing else present

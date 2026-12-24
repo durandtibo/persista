@@ -12,16 +12,13 @@ __all__ = ["filter_by_metadata", "filter_by_metadata_range", "filter_by_metadata
 from itertools import chain
 from typing import TYPE_CHECKING, Any
 
+from persista.record.equality import is_unordered_value
 from persista.store.predicate import matches_filter, values_equal
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from persista.record.record import Record
-
-# Sentinel used to distinguish "metadata key absent" from "metadata key
-# present with a value of None" in the range filter below.
-_MISSING = object()
 
 
 def filter_by_metadata(
@@ -80,12 +77,14 @@ def filter_by_metadata_range(
     ``metadata_key`` with a value within the specified range
     ``[lower, upper]`` (inclusive on both ends).  Either bound can be
     set to ``None`` to indicate no constraint on that side.  If both
-    bounds are ``None``, all records that contain ``metadata_key`` are
-    returned.  Records missing ``metadata_key`` are always excluded.
+    bounds are ``None``, all records that have a value for
+    ``metadata_key`` are returned.  Records missing ``metadata_key``,
+    or whose value is ``None`` (an absent value) or ``NaN`` (not
+    ordered), are always excluded.
 
-    The bounds are compared with the order of Python (``<`` and ``>``),
-    not with the equality of the filters: for example, ``True`` is
-    ordered as ``1``.
+    The bounds are compared with the order of Python (``>=`` and
+    ``<=``), not with the equality of the filters: for example, ``True``
+    is ordered as ``1``.
 
     Args:
         records: The :class:`~persista.record.Record` instances to
@@ -127,12 +126,13 @@ def filter_by_metadata_range(
     """
 
     def in_range(record: Record) -> bool:
-        value = record.metadata.get(metadata_key, _MISSING)
-        if value is _MISSING:
+        value = record.metadata.get(metadata_key)
+        if is_unordered_value(value):
             return False
-        if lower is not None and value < lower:
+        # Not the negation of ``<`` and ``>``, which a NaN bound passes.
+        if lower is not None and not value >= lower:
             return False
-        return not (upper is not None and value > upper)
+        return upper is None or bool(value <= upper)
 
     return [r for r in records if in_range(r)]
 

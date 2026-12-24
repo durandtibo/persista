@@ -364,3 +364,45 @@ def test_print_metadata_stats_report_without_rich(stats: dict) -> None:
         pytest.raises(RuntimeError, match=r"'rich' package is required but not installed."),
     ):
         print_metadata_stats_report(stats)
+
+
+@pytest.mark.parametrize("key", ["[bold]title", "a[/b]"])
+def test_print_metadata_stats_report_shows_markup_of_key(key: str) -> None:
+    info = {
+        "present_in_records": 1,
+        "missing_in_records": 0,
+        "value_types": ["str"],
+        "none_or_empty_count": 0,
+        "unique_values_sample": ["x"],
+        "unique_values_sample_truncated": False,
+    }
+    stats = {
+        "count": 1,
+        "missing_metadata_count": 0,
+        "avg_keys": 1.0,
+        "min_keys": 1,
+        "max_keys": 1,
+        "per_key": {key: info},
+    }
+    output = io.StringIO()
+    print_metadata_stats_report(stats, console=Console(file=output, width=200))
+    assert key in output.getvalue()
+
+
+def test_print_metadata_stats_report_shows_markup_of_title(stats: dict) -> None:
+    output = io.StringIO()
+    print_metadata_stats_report(stats, title="a[/b]", console=Console(file=output, width=200))
+    assert "a[/b]" in output.getvalue()
+
+
+def test_build_per_key_table_escapes_type_names() -> None:
+    info = {
+        "present_in_records": 1,
+        "missing_in_records": 0,
+        "value_types": ["[x]"],
+        "none_or_empty_count": 0,
+        "unique_values_sample": [],
+        "unique_values_sample_truncated": False,
+    }
+    table = _build_per_key_table({"k": info}, 1)
+    assert list(table.columns[2].cells) == ["\\[x]"]
