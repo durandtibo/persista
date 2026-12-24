@@ -13,13 +13,12 @@ from coola.display import MultilineDisplayMixin
 from coola.utils.batching import batchify
 
 from persista.store.base import BaseStore
-from persista.store.uri import split_uri
 from persista.store.validation import validate_namespace
 from persista.utils.imports import check_redis, is_redis_available
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
-    from typing import Self
+    from urllib.parse import SplitResult
 
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
@@ -170,7 +169,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
     ) -> None:
         check_redis()
         validate_namespace(namespace)
-        if "decode_responses" in kwargs or "decode_responses" in parse_qs(split_uri(url).query):
+        if "decode_responses" in kwargs or "decode_responses" in parse_qs(_split_url(url).query):
             msg = (
                 "RedisStore reads the payloads as bytes: it does not accept decode_responses, "
                 "as an argument or in the URL"
@@ -204,38 +203,6 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
             msg = f"{type(self).__name__} is not open."
             raise RuntimeError(msg)
         return self._client
-
-    def to_uri(self) -> str:
-        r"""Return the URL of the Redis server.
-
-        The URL is the one given to the constructor, so it contains the
-        password if there is one: treat it as a secret. It does not
-        describe the namespace, the codec or the other arguments.
-
-        Returns:
-            The URL.
-        """
-        return self._url
-
-    @classmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
-        r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
-
-        The URI does not describe the namespace, the codec or the other
-        arguments of the constructor: pass them again, otherwise the new
-        store uses the namespace ``"persista"`` and the
-        :class:`~persista.store.JsonCodec`. The URI contains the password
-        if there is one: treat it as a secret.
-
-        Args:
-            uri: A Redis connection URL.
-            **kwargs: The keyword arguments of the constructor, such as
-                ``codec`` or ``namespace``.
-
-        Returns:
-            A new store instance, not opened.
-        """
-        return cls(uri, **kwargs)
 
     ######################
     #     Primitives     #
@@ -479,6 +446,33 @@ def _present(keys: list[str], values: list[Any]) -> dict[str, Payload]:
         The value of each key that exists.
     """
     return {key: value for key, value in zip(keys, values, strict=True) if value is not None}
+
+
+def _split_url(url: str) -> SplitResult:
+    r"""Split a URL into its components, with an error that does not quote
+    it.
+
+    The errors of :func:`urllib.parse.urlsplit` can quote the location of a
+    URL, which can contain a password.
+
+    Args:
+        url: A Redis connection URL.
+
+    Returns:
+        The components of the URL.
+
+    Raises:
+        ValueError: If the URL cannot be parsed.
+    """
+    try:
+        return urlsplit(url)
+    except ValueError:
+        msg = (
+            "Invalid Redis URL: it cannot be parsed. Percent-encode the special characters of "
+            "the username and of the password"
+        )
+        # The original error is hidden because it can quote the password.
+        raise ValueError(msg) from None
 
 
 def _validate_url(url: str) -> None:

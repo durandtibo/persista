@@ -34,14 +34,6 @@ class DictStore(BaseStore):
         self.contexts: list[str] = []
         self.closed_iterators = 0
 
-    def to_uri(self) -> str:
-        return "dict://"
-
-    @classmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> DictStore:
-        del uri
-        return cls(**kwargs)
-
     def record(self, *call: Any) -> None:
         self.calls.append(call)
         self.lock_held.append(self._lock._is_owned())
@@ -146,8 +138,6 @@ class KeysOnlyStore(DictStore):
 class NoCountStore(BaseStore):
     r"""Implement every primitive but ``_count``."""
 
-    to_uri = DictStore.to_uri
-    from_uri = DictStore.from_uri
     _open = DictStore._open
     _close = DictStore._close
     _get_many = DictStore._get_many
@@ -155,20 +145,6 @@ class NoCountStore(BaseStore):
     _update = DictStore._update
     _delete_many = DictStore._delete_many
     _clear = DictStore._clear
-    _iter_batches = DictStore._iter_batches
-
-
-class NoURIStore(BaseStore):
-    r"""Implement the primitives but not the URI methods."""
-
-    _open = DictStore._open
-    _close = DictStore._close
-    _get_many = DictStore._get_many
-    _put_many = DictStore._put_many
-    _update = DictStore._update
-    _delete_many = DictStore._delete_many
-    _clear = DictStore._clear
-    _count = DictStore._count
     _iter_batches = DictStore._iter_batches
 
 
@@ -273,11 +249,6 @@ def test_base_store_is_abstract() -> None:
 def test_base_store_is_abstract_missing_primitive() -> None:
     with pytest.raises(TypeError, match=r"abstract.*_count"):
         NoCountStore()
-
-
-def test_base_store_is_abstract_missing_to_uri_from_uri() -> None:
-    with pytest.raises(TypeError, match=r"abstract.*from_uri"):
-        NoURIStore()
 
 
 def test_base_store_default_codec() -> None:

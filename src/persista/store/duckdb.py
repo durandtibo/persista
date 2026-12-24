@@ -123,7 +123,6 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
         ```
     """
 
-    _scheme = "duckdb"
     _key_type = "VARCHAR"
 
     def __init__(

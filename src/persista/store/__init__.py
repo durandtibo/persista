@@ -16,8 +16,6 @@ __all__ = [
     "PostgresStore",
     "RedisStore",
     "SQLiteStore",
-    "register_scheme",
-    "store_from_uri",
 ]
 
 from typing import TYPE_CHECKING
@@ -29,7 +27,6 @@ from persista.store.codec import Codec, JsonCodec, PickleCodec
 from persista.store.file import FileStore
 from persista.store.in_memory import InMemoryStore
 from persista.store.null import NullStore
-from persista.store.registry import register_scheme, store_from_uri
 from persista.store.sqlite import SQLiteStore
 from persista.store.types import OnConflict
 

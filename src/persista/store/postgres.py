@@ -10,7 +10,6 @@ import re
 import secrets
 import time
 from typing import TYPE_CHECKING, Any, cast
-from urllib.parse import quote, urlencode
 
 from coola.display import MultilineDisplayMixin
 
@@ -20,7 +19,7 @@ from persista.utils.imports import check_psycopg, is_psycopg_available
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
-    from typing import LiteralString, Self
+    from typing import LiteralString
 
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
@@ -60,8 +59,6 @@ _MAX_RETRY_DELAY_MS = 100
 
 # The name of the server-side cursor of filter().
 _FILTER_CURSOR = "persista_filter"
-
-_URL_SCHEMES = frozenset({"postgres", "postgresql"})
 
 # How a JSON document writes a NUL character in a string.
 _NUL_ESCAPE = chr(92) + "u0000"
@@ -221,48 +218,6 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
             logger.info("Reconnecting to Postgres for table %s", self._table)
             self._conn = self._connect()
         return self._conn
-
-    def to_uri(self) -> str:
-        r"""Return a URI of the database.
-
-        A connection string that is already a URI is returned as is, and
-        a keyword/value connection string is turned into a URI. The URI
-        contains the password if the connection string has one: treat it
-        as a secret. It does not describe the table, the codec or the
-        other arguments of the constructor.
-
-        Returns:
-            The URI.
-
-        Raises:
-            ValueError: If a keyword/value connection string cannot be
-                read. The message does not quote it.
-        """
-        scheme, separator, _ = self._conninfo.partition("://")
-        if separator and scheme.lower() in _URL_SCHEMES:
-            return self._conninfo
-        # The errors of the client library can quote the password.
-        _validate_conninfo(self._conninfo)
-        return _conninfo_to_uri(self._conninfo)
-
-    @classmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
-        r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
-
-        The URI does not describe the table, the codec or the other
-        arguments of the constructor: pass them again, otherwise the new
-        store uses the table ``store`` and the
-        :class:`~persista.store.JsonCodec`.
-
-        Args:
-            uri: A PostgreSQL connection URI.
-            **kwargs: The keyword arguments of the constructor, such as
-                ``codec`` or ``table``.
-
-        Returns:
-            A new store instance, not opened.
-        """
-        return cls(uri, **kwargs)
 
     ######################
     #     Primitives     #
@@ -723,49 +678,3 @@ def _redact_conninfo(conninfo: str, kwargs: Mapping[str, Any]) -> str:
     host, port, dbname = location
     netloc = f"{host}:{port}" if port else host
     return f"postgresql://{netloc}/{dbname}"
-
-
-def _conninfo_to_uri(conninfo: str) -> str:
-    r"""Turn a keyword/value connection string into a URI.
-
-    Args:
-        conninfo: A connection string such as ``"dbname=foo host=bar"``.
-
-    Returns:
-        The equivalent ``postgresql://`` URI, with the special characters
-        percent-encoded.
-
-    Example:
-        ```pycon
-        >>> from persista.store.postgres import _conninfo_to_uri
-        >>> _conninfo_to_uri("host=localhost dbname=db user=ann password=p@ss")
-        'postgresql://ann:p%40ss@localhost/db'
-
-        ```
-    """
-    params = {
-        name: str(value) for name, value in psycopg.conninfo.conninfo_to_dict(conninfo).items()
-    }
-    user = params.pop("user", None)
-    password = params.pop("password", None)
-    host = params.pop("host", "")
-    port = params.pop("port", "")
-    dbname = params.pop("dbname", "")
-    netloc = ""
-    if "," in host or "," in port:
-        # The hosts and ports of several servers cannot be written in the
-        # location of a URI.
-        params |= {name: value for name, value in (("host", host), ("port", port)) if value}
-    else:
-        # A colon is part of an IPv6 address, written between brackets.
-        netloc = f"[{host}]" if ":" in host else quote(host, safe="")
-        if port:
-            netloc = f"{netloc}:{port}"
-    if user or password:
-        auth = quote(user or "", safe="")
-        if password:
-            auth = f"{auth}:{quote(password, safe='')}"
-        netloc = f"{auth}@{netloc}"
-    query = urlencode(params, quote_via=quote)
-    uri = f"postgresql://{netloc}/{quote(dbname, safe='')}"
-    return f"{uri}?{query}" if query else uri

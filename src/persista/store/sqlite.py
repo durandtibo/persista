@@ -144,7 +144,6 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
         ```
     """
 
-    _scheme = "sqlite"
     _key_type = "TEXT"
     _max_variables = _MAX_SQL_VARIABLES
 
@@ -195,11 +194,6 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
             msg = f"{type(self).__name__} is not open."
             raise RuntimeError(msg)
         return self._conn
-
-    @classmethod
-    def _uri_kwargs(cls, database: str) -> dict[str, Any]:
-        # A SQLite URI needs uri=True.
-        return {"uri": True} if database.startswith("file:") else {}
 
     def _open(self) -> None:
         database = self._database

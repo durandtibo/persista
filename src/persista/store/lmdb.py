@@ -13,14 +13,12 @@ from coola.utils.batching import batchify
 from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
-from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
 from persista.utils.imports import check_lmdb, is_lmdb_available
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from os import PathLike
     from pathlib import Path
-    from typing import Self
 
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
@@ -153,7 +151,6 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
             msg = f"Use read_only: LmdbStore does not accept {managed}"
             raise ValueError(msg)
         super().__init__(codec=codec, read_only=read_only)
-        self._scheme = codec_uri_scheme(self._codec, "lmdb")
         self._path = sanitize_path(path)
         self._map_size = map_size
         self._kwargs = kwargs
@@ -178,33 +175,6 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
             msg = f"{type(self).__name__} is not open."
             raise RuntimeError(msg)
         return self._env
-
-    def to_uri(self) -> str:
-        return encode_path_uri(self._scheme, str(self._path))
-
-    @classmethod
-    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
-        r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
-
-        The scheme of the URI gives the codec. The other arguments of the
-        constructor, such as ``map_size``, are not part of the URI: pass
-        them again. The path is absolute, so the URI is only valid on a
-        machine with the same files.
-
-        Args:
-            uri: A URI produced by :meth:`to_uri`.
-            **kwargs: The keyword arguments of the constructor, such as
-                ``read_only``. A ``codec`` must have the name of the codec of the scheme.
-
-        Returns:
-            A new store instance, not opened.
-
-        Raises:
-            ValueError: If the scheme of ``uri`` is not one of this class,
-                or if ``codec`` does not match it.
-        """
-        path, codec = decode_codec_uri(uri, prefix="lmdb", codec=kwargs.pop("codec", None))
-        return cls(path, codec=codec, **kwargs)
 
     ######################
     #     Primitives     #

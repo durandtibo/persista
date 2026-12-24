@@ -187,8 +187,7 @@ The `check_<library>` functions of `persista.utils.imports` keep their names.
   [values and codecs](uguide/store.md#values-and-codecs). Tables and files of the built-in codecs
   keep their layout.
 - `persista.store.sql.check_sql_codec` is removed, and `validate_table_layout` takes `value_type`
-  instead of `column_types`. `persista.store.uri.codec_uri_scheme` and `decode_codec_uri` take the
-  scheme of the backend instead of a mapping of schemes.
+  instead of `column_types`.
 
 ### Errors and Lifecycle
 
@@ -251,22 +250,26 @@ an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-fiel
 
 ### URIs
 
-- The schemes `sqlite+typed` and `duckdb+typed` are gone; `duckdb+pickle` and `unix` are new.
-- `from_uri` accepts keyword arguments for the constructor, such as `namespace` or `codec`.
-  `store_from_uri` forwards them too.
-- `store_from_uri` returns a store that is **not open**: use it in a `with` block, or call `open`
-  or `aopen`.
-- `from_uri` no longer has a `read_only` parameter of its own: it is an option of the
-  constructors.
-- `read_only` is an option of every store, and a write to a read-only store raises
-  `PermissionError`, not `sqlite3.OperationalError`, `duckdb.InvalidInputException` or
-  `lmdb.ReadonlyError`. A custom store passes `read_only` to `BaseStore.__init__`.
-- The scheme given to `register_scheme` ignores its case, and the errors no longer quote the URI.
+Stores have no URI any more. `to_uri`, `from_uri`, `store_from_uri`, `register_scheme`,
+`persista.store.uri`, `persista.store.registry`, `encode_sql_uri` and `decode_sql_uri` are removed.
+Configure a store with `resolve_object` of `coola.factory`, or with its constructor:
+
+```python
+from coola.factory import resolve_object
+from persista.store import BaseStore
+
+config = {"_target_": "persista.store.RedisStore", "url": url, "namespace": "documents"}
+store = resolve_object(config, cls=BaseStore)
+```
+
+`read_only` is an option of every store, and a write to a read-only store raises
+`PermissionError`, not `sqlite3.OperationalError`, `duckdb.InvalidInputException` or
+`lmdb.ReadonlyError`. A custom store passes `read_only` to `BaseStore.__init__`.
 
 ### Custom Stores
 
 A subclass of `BaseStore` no longer implements the public methods. It calls `super().__init__()`,
-implements `to_uri`, `from_uri(uri, **kwargs)` and the primitives, which receive
+implements the primitives, which receive
 checked keys and encoded payloads. A faster `filter` is written in `_iter_candidates(fields)`, which
 replaces `_filter_candidates` and `_filter(fields, select)`: it yields batches of payloads, and
 `filter` applies the predicate. On a backend that is not thread-safe, `filter` now holds the lock

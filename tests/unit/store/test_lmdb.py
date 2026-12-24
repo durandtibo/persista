@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from pathlib import Path
 
-    from persista.store import Codec
 
 MAP_SIZE = 2**24
 
@@ -102,7 +101,7 @@ def test_init_rejects_managed_options(tmp_path: Path, name: str) -> None:
 def test_init_custom_codec(tmp_path: Path) -> None:
     with LmdbStore(tmp_path, map_size=MAP_SIZE, codec=CustomCodec()) as store:
         store.set("a", {"x": 1})
-        assert (store.to_uri().split(":")[0], store.get("a")) == ("lmdb+custom", {"x": 1})
+        assert store.get("a") == {"x": 1}
 
 
 @lmdb_available
@@ -450,61 +449,6 @@ def test__iter_key_batches_empty_store(store: LmdbStore) -> None:
 @lmdb_available
 def test__snapshot_keys(filled_store: LmdbStore) -> None:
     assert filled_store._snapshot_keys() == [b"1", b"2", b"3"]
-
-
-# --- uri ---
-
-
-@lmdb_available
-@pytest.mark.parametrize(
-    ("codec", "scheme"), [(JsonCodec(), "lmdb"), (PickleCodec(), "lmdb+pickle")]
-)
-def test_to_uri(codec: Codec, scheme: str) -> None:
-    assert LmdbStore("/data/a dir", codec=codec).to_uri() == f"{scheme}:/data/a%20dir"
-
-
-@lmdb_available
-@pytest.mark.parametrize("codec", [JsonCodec(), PickleCodec()])
-def test_from_uri_gives_the_path_and_the_codec(tmp_path: Path, codec: Codec) -> None:
-    restored = LmdbStore.from_uri(LmdbStore(tmp_path, codec=codec).to_uri())
-    assert (restored.path, type(restored._codec)) == (tmp_path.resolve(), type(codec))
-
-
-@lmdb_available
-def test_from_uri_passes_the_options(path: Path) -> None:
-    uri = LmdbStore(path).to_uri()
-    with LmdbStore.from_uri(uri, map_size=2**25) as store:
-        assert store.environment.info()["map_size"] == 2**25
-
-
-@lmdb_available
-def test_from_uri_read_only(path: Path) -> None:
-    uri = LmdbStore(path).to_uri()
-    with (
-        LmdbStore.from_uri(uri, read_only=True) as store,
-        pytest.raises(PermissionError, match=r"LmdbStore is read-only"),
-    ):
-        store.set("2", {})
-
-
-@lmdb_available
-def test_from_uri_keeps_given_codec(tmp_path: Path) -> None:
-    codec = PickleCodec()
-    uri = LmdbStore(tmp_path, codec=codec).to_uri()
-    assert LmdbStore.from_uri(uri, codec=codec)._codec is codec
-
-
-@lmdb_available
-def test_from_uri_codec_mismatch(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=r"does not match the scheme"):
-        LmdbStore.from_uri(LmdbStore(tmp_path).to_uri(), codec=PickleCodec())
-
-
-@lmdb_available
-@pytest.mark.parametrize("uri", ["sqlite:/data", "lmdb+json:/data", "/data"])
-def test_from_uri_other_scheme(uri: str) -> None:
-    with pytest.raises(ValueError, match=r"Invalid scheme"):
-        LmdbStore.from_uri(uri)
 
 
 # --- repr ---

@@ -140,18 +140,20 @@ def test_resolve_object_server_store_not_opened(name: str, kwargs: dict[str, Any
     assert store.closed
 
 
-def test_resolve_object_store_class_method(tmp_path: Path) -> None:
-    """Test that ``_init_`` selects a class method of a store."""
+def test_resolve_object_store_keeps_every_option(tmp_path: Path) -> None:
+    """Test that a configuration reopens a store with its codec, built
+    first, and its table."""
     path = tmp_path / "data.sqlite"
-    with SQLiteStore(path) as store:
-        store.set("1", {"name": "Alice"})
+    with SQLiteStore(path, codec=PickleCodec(), table="docs") as store:
+        store.set("1", {"tags": {"a"}})
     config = {
         "_target_": "persista.store.SQLiteStore",
-        "_init_": "from_uri",
-        "uri": SQLiteStore(path).to_uri(),
+        "database": path,
+        "codec": PickleCodec(),
+        "table": "docs",
     }
     with resolve_object(config, cls=BaseStore) as reloaded:
-        assert reloaded.get("1") == {"name": "Alice"}
+        assert reloaded.get("1") == {"tags": {"a"}}
 
 
 def test_resolve_object_store_instance() -> None:

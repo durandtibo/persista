@@ -29,7 +29,6 @@ from persista.store import (
     PickleCodec,
     PostgresStore,
     SQLiteStore,
-    store_from_uri,
 )
 from persista.store.plan import build_plan
 from persista.store.sql import build_where
@@ -49,7 +48,7 @@ if TYPE_CHECKING:
 if is_psycopg_available():
     import psycopg
     from psycopg import sql
-    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+    from psycopg.conninfo import conninfo_to_dict
 
 pytestmark = [psycopg_available, postgres_available]
 
@@ -798,40 +797,6 @@ def test_open_malformed_conninfo_hides_the_password(template: str) -> None:
     with pytest.raises(ValueError, match=r"Invalid PostgreSQL connection string") as info:
         store.open()
     assert password not in str(info.value) + repr(store)
-
-
-# --- URI ---
-
-
-def test_from_uri_with_the_options_reads_the_data(conninfo: str, table: str) -> None:
-    codec = PickleCodec()
-    with PostgresStore(conninfo, codec=codec, table=table) as store:
-        store.set("1", {"tags": {"a"}})
-        uri = store.to_uri()
-    with PostgresStore.from_uri(uri, codec=codec, table=table) as restored:
-        assert restored.get("1") == {"tags": {"a"}}
-
-
-def test_connection_string_round_trips_through_a_uri(conninfo: str, table: str) -> None:
-    secrets = ["p@ss word/?#%"]
-    dsn = make_conninfo(conninfo, password=secrets[0], application_name="a b")
-    with PostgresStore(dsn, table=table) as store:
-        store.set("1", {})
-        uri = store.to_uri()
-    with PostgresStore.from_uri(uri, table=table) as restored:
-        assert restored.get("1") == {}
-
-
-def test_store_from_uri_uses_the_default_options(conninfo: str, server: Any) -> None:
-    schema = f"persista_{uuid.uuid4().hex}"
-    server.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
-    separator = "&" if "?" in conninfo else "?"
-    uri = f"{conninfo}{separator}options=-c%20search_path%3D{schema}"
-    try:
-        with store_from_uri(uri) as restored:
-            assert (type(restored), restored._table) == (PostgresStore, "store")
-    finally:
-        server.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
 
 def test_sqlite_data_moves_to_postgres(store: PostgresStore) -> None:

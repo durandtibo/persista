@@ -45,42 +45,41 @@ each backend), and can freely mix sync and async calls on the same store instanc
 What every store guarantees, and where each guarantee stops. The
 [properties of the package](package.md) apply too.
 
-| Property             | Guarantee                                                                                                                                                                                                                                              | Limits                                                                                                                                                                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Key domain           | A key is a `str`, compared exactly (case-sensitive). A backend that accepts fewer keys raises `ValueError` before it writes; its limit applies to it only.                                                                                             | See [key limits](#key-limits).                                                                                                                                                                                                                            |
-| Value domain         | A value is a `dict` that the codec of the store can encode (`JsonCodec` by default, `PickleCodec` on request).                                                                                                                                         | `PostgresStore` with a `JsonCodec` rejects a NUL character in a string. The libraries limit the size of a value.                                                                                                                                          |
-| Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`, the same on every backend that uses the same codec. A value that would lose data raises.                                                                                                       | `JsonCodec` reads a tuple back as a list, and a subclass of a built-in type as that type. `PostgresStore` with a `JsonCodec` reads `-0.0` back as `0.0` and does not keep the order of the keys of a `dict`.                                              |
-| Isolation            | Mutating a value that was passed to a store or returned by it never changes the stored value.                                                                                                                                                          | None.                                                                                                                                                                                                                                                     |
-| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                                                                   | `FileStore`: one instance only. SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                                                                      |
-| One conflict rule    | Two writes of one key in one call or batch follow `on_conflict`, like two calls.                                                                                                                                                                       | None.                                                                                                                                                                                                                                                     |
-| One filter semantics | `filter` matches the equality of top-level fields with the types of JSON (`True` is not `1`, `1` is `1.0`); `None` matches a null or absent field. Any field name works.                                                                               | A list and a tuple are equal. A PostgreSQL integer filter does not select a number that [another program wrote](#indexing-a-filtered-field) with more digits than a float keeps.                                                                          |
-| Bounded reads        | An iteration holds at most `batch_size` values, and a `filter` its matches and one batch.                                                                                                                                                              | Some backends keep [all the keys](#iterating-over-a-store) in memory.                                                                                                                                                                                     |
-| Stable iteration     | A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted.                                                                                                                                             | Some backends keep [all the keys](#iterating-over-a-store) in memory. `filter` is not an iteration: it returns all the matches. `FileStore`: if another instance or process writes while the directory is listed, the file system decides what is listed. |
-| Durable              | No TTL: a value stays until it is deleted or the store is cleared.                                                                                                                                                                                     | `InMemoryStore` and `NullStore` are not persistent. A Redis server can evict or lose keys, depending on its configuration. `FileStore` does not flush its files to the disk (`fsync`), so a power failure can lose recent writes.                         |
-| Read only            | With `read_only=True`, every write raises `PermissionError` on every backend, and nothing is changed or created.                                                                                                                                       | It applies to the store object: other programs can still write the data.                                                                                                                                                                                  |
-| Owned data           | A store only reads, counts and clears the data under its own path, table or namespace.                                                                                                                                                                 | Two stores with the same location share their data. A SQL database file always uses the table `store`.                                                                                                                                                    |
-| Small extension      | A new backend implements the primitives (about ten methods) and its two URI methods, and inherits validation, codec, conflicts, filtering and the async twins. A new [codec](#values-and-codecs) implements four members and works with every backend. | A backend that is shared between instances must make `_update` atomic itself (see [writing a custom store](#writing-a-custom-store)).                                                                                                                     |
+| Property             | Guarantee                                                                                                                                                                                                                     | Limits                                                                                                                                                                                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Key domain           | A key is a `str`, compared exactly (case-sensitive). A backend that accepts fewer keys raises `ValueError` before it writes; its limit applies to it only.                                                                    | See [key limits](#key-limits).                                                                                                                                                                                                                            |
+| Value domain         | A value is a `dict` that the codec of the store can encode (`JsonCodec` by default, `PickleCodec` on request).                                                                                                                | `PostgresStore` with a `JsonCodec` rejects a NUL character in a string. The libraries limit the size of a value.                                                                                                                                          |
+| Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`, the same on every backend that uses the same codec. A value that would lose data raises.                                                                              | `JsonCodec` reads a tuple back as a list, and a subclass of a built-in type as that type. `PostgresStore` with a `JsonCodec` reads `-0.0` back as `0.0` and does not keep the order of the keys of a `dict`.                                              |
+| Isolation            | Mutating a value that was passed to a store or returned by it never changes the stored value.                                                                                                                                 | None.                                                                                                                                                                                                                                                     |
+| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                                          | `FileStore`: one instance only. SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                                                                      |
+| One conflict rule    | Two writes of one key in one call or batch follow `on_conflict`, like two calls.                                                                                                                                              | None.                                                                                                                                                                                                                                                     |
+| One filter semantics | `filter` matches the equality of top-level fields with the types of JSON (`True` is not `1`, `1` is `1.0`); `None` matches a null or absent field. Any field name works.                                                      | A list and a tuple are equal. A PostgreSQL integer filter does not select a number that [another program wrote](#indexing-a-filtered-field) with more digits than a float keeps.                                                                          |
+| Bounded reads        | An iteration holds at most `batch_size` values, and a `filter` its matches and one batch.                                                                                                                                     | Some backends keep [all the keys](#iterating-over-a-store) in memory.                                                                                                                                                                                     |
+| Stable iteration     | A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted.                                                                                                                    | Some backends keep [all the keys](#iterating-over-a-store) in memory. `filter` is not an iteration: it returns all the matches. `FileStore`: if another instance or process writes while the directory is listed, the file system decides what is listed. |
+| Durable              | No TTL: a value stays until it is deleted or the store is cleared.                                                                                                                                                            | `InMemoryStore` and `NullStore` are not persistent. A Redis server can evict or lose keys, depending on its configuration. `FileStore` does not flush its files to the disk (`fsync`), so a power failure can lose recent writes.                         |
+| Read only            | With `read_only=True`, every write raises `PermissionError` on every backend, and nothing is changed or created.                                                                                                              | It applies to the store object: other programs can still write the data.                                                                                                                                                                                  |
+| Owned data           | A store only reads, counts and clears the data under its own path, table or namespace.                                                                                                                                        | Two stores with the same location share their data. A SQL database file always uses the table `store`.                                                                                                                                                    |
+| Small extension      | A new backend implements the primitives (about ten methods) and inherits validation, codec, conflicts, filtering and the async twins. A new [codec](#values-and-codecs) implements four members and works with every backend. | A backend that is shared between instances must make `_update` atomic itself (see [writing a custom store](#writing-a-custom-store)).                                                                                                                     |
 
 ## Limits of the Backends
 
 These limits apply to their backend only.
 
-| Backend         | Limits                                                                                                                                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FileStore`     | [key length](#key-limits); writes of several keys are atomic per file only; `raise`, `skip` and `merge` are atomic within one instance only                                                                                           |
-| `SQLiteStore`   | no lone surrogate in a key; a writer gives up after `timeout` seconds; a value nested about 1000 levels deep makes `filter` read every row                                                                                            |
-| `DuckDBStore`   | no lone surrogate in a key; one process can write to a database                                                                                                                                                                       |
-| `LmdbStore`     | a key has 1 to 511 UTF-8 bytes; the data is at most `map_size` bytes (`lmdb.MapFullError` beyond); one open store per path in a process                                                                                               |
-| `RedisStore`    | no lone surrogate in a key; a limited number of connections; `clear` is [not atomic](#concurrency) against the writes of new keys                                                                                                     |
-| `PostgresStore` | no NUL character and at most 2692 UTF-8 bytes in a key; with a `JsonCodec`, no NUL character in a string, `-0.0` read back as `0.0` and no key order; a heavily contended key makes writes [run again](#postgresql-concurrent-writes) |
-| `NullStore`     | keeps nothing                                                                                                                                                                                                                         |
+| Backend         | Limits                                                                                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FileStore`     | [key length](#key-limits); writes of several keys are atomic per file only; `raise`, `skip` and `merge` are atomic within one instance only                                               |
+| `SQLiteStore`   | no lone surrogate in a key; a writer gives up after `timeout` seconds; a value nested about 1000 levels deep makes `filter` read every row                                                |
+| `DuckDBStore`   | no lone surrogate in a key; one process can write to a database                                                                                                                           |
+| `LmdbStore`     | a key has 1 to 511 UTF-8 bytes; the data is at most `map_size` bytes (`lmdb.MapFullError` beyond); one open store per path in a process                                                   |
+| `RedisStore`    | no lone surrogate in a key; a limited number of connections; `clear` is [not atomic](#concurrency) against the writes of new keys                                                         |
+| `PostgresStore` | no NUL character and at most 2692 UTF-8 bytes in a key; with a `JsonCodec`, no NUL character in a string; a heavily contended key makes writes [run again](#postgresql-concurrent-writes) |
+| `NullStore`     | keeps nothing                                                                                                                                                                             |
 
 ## Not Guaranteed
 
 - **Transactions** across several calls.
 - **Cancellation**: cancelling an async call that runs in a thread does not stop the operation.
 - **Iteration order**, and whether a key written during an iteration is yielded.
-- **URIs** do not describe a whole store (see [limitations of the URIs](#limitations-of-the-uris)).
 - **Library errors** are not rewritten.
 - **`pickle`**: decoding a payload can execute arbitrary code. Only use `PickleCodec` with trusted
   data.
@@ -112,16 +111,15 @@ prefer it over calling `open()`/`close()` manually so the underlying resources a
 ## Imports, Representation and Secrets
 
 - Importing `persista.store` imports no optional library. The driver of a store (`duckdb`, `lmdb`,
-  `redis`, `psycopg`) is imported when a store is first opened (the representation and the URI of a
-  `PostgresStore` also use `psycopg` to read the connection string). The constructor of a store whose
+  `redis`, `psycopg`) is imported when a store is first opened (the representation of a
+  `PostgresStore` also uses `psycopg` to read the connection string). The constructor of a store whose
   library is not installed raises `RuntimeError`.
 - The representation of a store (`repr` and `str`) shows where its data is and whether it is closed.
   It runs no query, so it does not show the number of values (use `count()`), and it does not show
   the arguments of the driver.
 - A password never appears in a representation, a log message or an error of `persista`: the URL of
-  a server and the parameters of a SQLite `file:` URI that could be secrets are removed. `to_uri` is
-  the exception, because it returns what is needed to reconnect. Errors raised by a driver are not
-  rewritten.
+  a server and the parameters of a SQLite `file:` URI that could be secrets are removed. Errors
+  raised by a driver are not rewritten.
 
 ```pycon
 >>> from persista.store import SQLiteStore
@@ -200,25 +198,21 @@ object with four members, and it works with every store:
 >>> with SQLiteStore(":memory:", codec=GzipJsonCodec()) as store:
 ...     store.set("1", {"name": "Alice"})
 ...     print(store.get("1"))
-...     print(store.to_uri())
 ...
 {'name': 'Alice'}
-sqlite+json+gzip:%3Amemory%3A
 
 ```
 
 The name decides how a store keeps the payloads:
 
-| Store                                 | Codec named `"json"` | Other binary codec | Other text codec |
-| ------------------------------------- | -------------------- | ------------------ | ---------------- |
-| SQLite and DuckDB `value` column      | `JSON`               | `BLOB`             | text             |
-| PostgreSQL `value` column             | `JSON`               | `BYTEA`            | `TEXT`           |
-| `FileStore` extension                 | `.json`              | `.<name>`          | `.<name>`        |
-| Scheme of the URI, such as for SQLite | `sqlite`             | `sqlite+<name>`    | `sqlite+<name>`  |
+| Store                            | Codec named `"json"` | Other binary codec | Other text codec |
+| -------------------------------- | -------------------- | ------------------ | ---------------- |
+| SQLite and DuckDB `value` column | `JSON`               | `BLOB`             | text             |
+| PostgreSQL `value` column        | `JSON`               | `BYTEA`            | `TEXT`           |
+| `FileStore` extension            | `.json`              | `.<name>`          | `.<name>`        |
 
-The files of the `pickle` codec keep the extension `.pkl`, and a `FileStore` URI is
-`file+<name>` for every codec. `FileStore` refuses a name whose extension would be taken, such as
-`tmp`. To reopen a store from a URI with your codec, pass it: `store_from_uri(uri, codec=codec)`.
+The files of the `pickle` codec keep the extension `.pkl`. `FileStore` refuses a name whose
+extension would be taken, such as `tmp`.
 A filter is applied by a database only with `JsonCodec` itself (see [filtering](#filtering)).
 
 All the stores take a codec. `NullStore` uses its codec to check the values that it discards.
@@ -644,7 +638,7 @@ with PostgresStore("postgresql://user:pass@localhost/dbname", table="documents")
 - `repr` shows the host, the port and the database without the credentials, and runs no query.
   Percent-encode the special characters of a username or a password in a URI, and quote the values
   that contain spaces in a keyword/value string: `open` raises `ValueError` for a string it cannot
-  read, without quoting it. `to_uri` returns the password: treat the URI as a secret.
+  read, without quoting it.
 
 :warning: Decoding a `pickle` payload can execute arbitrary code. Only use `PickleCodec` with a
 trusted database.
@@ -841,8 +835,7 @@ with RedisStore("redis://localhost:6379/0", namespace="documents") as store:
   `redis.Redis.from_url`. `decode_responses` is not accepted.
 - A key can be any string without a lone surrogate (see [key limits](#key-limits)).
 - `repr` shows the URL without its credentials and runs no command, and the logs do not contain the
-  password. Percent-encode the special characters of a username or a password. `to_uri` returns the
-  URL as given, password included.
+  password. Percent-encode the special characters of a username or a password.
 
 :warning: Decoding a `pickle` payload can execute arbitrary code. Only use `PickleCodec` with a
 trusted server.
@@ -1040,7 +1033,7 @@ guarantee in `_iter_batches`. Closing a store during an iteration raises `Runtim
 
 `BaseStore` implements the public methods once: it checks that the store is open, validates the
 arguments, applies the codec, resolves the conflicts, filters, and derives the async methods. A new
-backend implements `to_uri`, `from_uri`, and the _primitives_, which are called with the store open,
+backend implements the _primitives_, which are called with the store open,
 with validated and non-empty arguments, and with encoded payloads (`str` or `bytes`). The writing
 primitives are never called on a read-only store: pass `read_only` to `super().__init__`. It does not
 override the other public methods, which are the contract that every store shares. The primitives
@@ -1066,22 +1059,12 @@ least every match. `fields` is the mapping of the expected values, to select few
 it yields every pair with `_iter_batches`. The lock of a backend that is not thread-safe is held for
 the whole scan.
 
-`from_uri` is a class method with the signature `from_uri(uri, **kwargs)`: pass
-`kwargs` to the constructor, so that a caller can give the options that the URI does not describe.
-
 ```pycon
 >>> from persista.store import BaseStore
 >>> class DictStore(BaseStore):
 ...     def __init__(self, *, codec=None, read_only=False):
 ...         super().__init__(codec=codec, read_only=read_only)
 ...         self._data = {}
-...
-...     def to_uri(self):
-...         return "dict://"
-...
-...     @classmethod
-...     def from_uri(cls, uri, **kwargs):
-...         return cls(**kwargs)
 ...
 ...     def _open(self):
 ...         pass
@@ -1129,90 +1112,6 @@ the whole scan.
   calls use the default executor.
 - A backend implements the sync primitives only: the async methods run the sync path in a thread.
 
-## Store URIs
-
-Every store implements `to_uri()`, which returns a URI identifying where its data lives, and the
-matching `from_uri(uri, **kwargs)` class method, which reconstructs a store of
-the same class from that URI. The new store is not open.
-
-```pycon
->>> from persista.store import SQLiteStore
->>> with SQLiteStore("tmp/data.sqlite") as store:
-...     uri = store.to_uri()
->>> with SQLiteStore.from_uri(uri, timeout=10) as reloaded:
-...     pass
-
-```
-
-### Limitations of the URIs
-
-A URI says **where the data is**, not how the store was configured.
-
-| Limitation                   | Detail                                                                                                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Constructor options are lost | `table`, `namespace`, `read_only`, `map_size` and the arguments of the drivers are not in the URI. Pass them again to `from_uri` or `store_from_uri`.                          |
-| Codec                        | The scheme of a local store carries the name of its codec: pass `codec=` if it is not built in. `redis://` and `postgresql://` URIs do not carry it: pass `codec=`.            |
-| Unsupported options          | An option that the store does not have, such as `map_size` for `FileStore`, raises `TypeError`.                                                                                |
-| In-memory data               | `memory://`, `null://` and the `:memory:` databases give a new, empty store. `InMemoryStore` is built with the `JsonCodec`, and a `:memory:` database cannot be read-only.     |
-| Credentials                  | The URI of a server store contains the password. Treat it as a secret.                                                                                                         |
-| Machine-specific paths       | A local path is made absolute, so the URI is valid on a machine with the same files. A SQLite `file:` URI is kept as it was given, so a relative one depends on the directory. |
-
-The scheme carries the codec of the local stores:
-
-| Store         | `JsonCodec` | `PickleCodec`   |
-| ------------- | ----------- | --------------- |
-| `FileStore`   | `file+json` | `file+pickle`   |
-| `SQLiteStore` | `sqlite`    | `sqlite+pickle` |
-| `DuckDBStore` | `duckdb`    | `duckdb+pickle` |
-| `LmdbStore`   | `lmdb`      | `lmdb+pickle`   |
-
-The other schemes are `memory`, `null`, `postgresql`, `postgres`, `redis`, `rediss` and `unix` (a
-Redis server on a Unix socket).
-
-```pycon
->>> from persista.store import PickleCodec, SQLiteStore
->>> uri = SQLiteStore(":memory:", codec=PickleCodec()).to_uri()
->>> uri
-'sqlite+pickle:%3Amemory%3A'
->>> SQLiteStore.from_uri(uri, timeout=10).closed
-True
-
-```
-
-### Opening a Store from Any URI
-
-If you don't know the concrete store class ahead of time, `store_from_uri` dispatches on the
-URI's scheme to the right class. Like a constructor, it does not open the store:
-
-```pycon
->>> from persista.store import FileStore, store_from_uri
->>> with FileStore("data") as store:
-...     store.set("1", {"title": "Intro to Python"})
-...     uri = store.to_uri()
->>> with store_from_uri(uri) as reloaded:
-...     print(isinstance(reloaded, FileStore))
-...     print(reloaded.get("1"))
-True
-{'title': 'Intro to Python'}
-
-```
-
-The options that are not in the URI have their default values: for a `redis://` URL, a
-`RedisStore` with the `JsonCodec` and the `persista` namespace. Pass the others as keyword
-arguments, for example `store_from_uri(uri, codec=PickleCodec(), namespace="documents")`.
-
-Use `register_scheme` to register a custom store class (or override a built-in one) under a
-given scheme (its case is ignored):
-
-```python
-from persista.store import register_scheme, store_from_uri
-from my_project.stores import MyCustomStore
-
-register_scheme("mycustom", MyCustomStore)
-with store_from_uri("mycustom://...") as store:
-    ...
-```
-
 ## Building a Store from a Configuration
 
 `persista` has no factory classes. To choose a store in a configuration file, describe it with a
@@ -1238,10 +1137,14 @@ SQLiteStore
   returned as it is, so a function can accept either a store or its configuration.
 - `resolve_object` raises `TypeError` if the `dict` has no `_target_` key, or if the result is not an
   instance of `cls`. Like the constructor, it does not open the store.
+- A store is reopened on the same data with the same configuration, which holds every option, such
+  as `namespace`, `table` or `read_only`. A configuration can hold a password: treat it as a secret.
 - Only the outer `dict` is built: a configuration nested in one of its values is passed to the
   constructor as a plain `dict`. Build the inner object first, as shown for
   [a cache](cache.md#building-a-cache-from-a-configuration) and
-  [a record store](record.md#building-a-record-store-from-a-configuration).
+  [a record store](record.md#building-a-record-store-from-a-configuration). In particular, build
+  a `codec` first:
+  `{"_target_": "persista.store.SQLiteStore", "database": path, "codec": PickleCodec()}`.
 
 :warning: `resolve_object` imports and calls whatever `_target_` names, so a configuration can run
 arbitrary code. Only use it with a configuration from a trusted source.

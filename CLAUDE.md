@@ -103,9 +103,8 @@
   `tests/integration/store/test_consistency.py` checks it.
 - A name interpolated into SQL (field, table) must be validated first (`validate_field_name`,
   `validate_table_name`). Pass the values as bound parameters.
-- A new backend also needs an export in `persista.store`, a URI scheme if it can be built from a
-  URI (`persista.store.registry`), and the documentation. If it needs a library, add an optional
-  extra in `pyproject.toml`, its `is_*_available`/`check_*` functions in `persista.utils.imports`
+- A new backend also needs an export in `persista.store` and the documentation. If it needs a
+  library, add an optional extra in `pyproject.toml`, its `is_*_available`/`check_*` functions in `persista.utils.imports`
   and its entry in `EXTRA_MODULES` of `tests/package/checks.py`.
 
 ## Tests

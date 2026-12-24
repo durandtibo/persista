@@ -89,14 +89,10 @@ def test_init_unknown_option(tmp_path: Path) -> None:
         FileStore(tmp_path, indent=2)
 
 
-def test_init_custom_codec_gives_the_extension_and_the_uri(tmp_path: Path) -> None:
+def test_init_custom_codec_gives_the_extension(tmp_path: Path) -> None:
     with FileStore(tmp_path, codec=CustomCodec()) as store:
         store.set("a", {"x": 1})
-        assert (file_names(store), store.to_uri().split(":")[0], store.get("a")) == (
-            ["a.custom"],
-            "file+custom",
-            {"x": 1},
-        )
+        assert (file_names(store), store.get("a")) == (["a.custom"], {"x": 1})
 
 
 @pytest.mark.parametrize("name", ["pkl", "tmp", "my.json"])
@@ -362,39 +358,6 @@ def test__iter_key_batches_skips_keys_deleted_since_the_snapshot(
 # --- a file name occupied by another file ---
 
 
-# --- uri ---
-
-
-@pytest.mark.parametrize(
-    ("codec", "scheme"), [(JsonCodec(), "file+json"), (PickleCodec(), "file+pickle")]
-)
-def test_to_uri(codec: Codec, scheme: str) -> None:
-    assert FileStore("/data/a dir", codec=codec).to_uri() == f"{scheme}:/data/a%20dir"
-
-
-@pytest.mark.parametrize("codec", [JsonCodec(), PickleCodec()])
-def test_from_uri_gives_the_path_and_the_codec(tmp_path: Path, codec: Codec) -> None:
-    restored = FileStore.from_uri(FileStore(tmp_path, codec=codec).to_uri())
-    assert (restored.path, type(restored._codec)) == (tmp_path.resolve(), type(codec))
-
-
-def test_from_uri_keeps_given_codec(tmp_path: Path) -> None:
-    codec = PickleCodec()
-    uri = FileStore(tmp_path, codec=codec).to_uri()
-    assert FileStore.from_uri(uri, codec=codec)._codec is codec
-
-
-def test_from_uri_read_only(tmp_path: Path) -> None:
-    uri = FileStore(tmp_path).to_uri()
-    assert FileStore.from_uri(uri, read_only=True).read_only
-
-
-def test_from_uri_unknown_option_raises(tmp_path: Path) -> None:
-    uri = FileStore(tmp_path).to_uri()
-    with pytest.raises(TypeError, match=r"unexpected keyword argument 'map_size'"):
-        FileStore.from_uri(uri, map_size=1)
-
-
 def test_read_only_open_missing_directory_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match=r"No FileStore directory"):
         FileStore(tmp_path / "missing", read_only=True).open()
@@ -410,22 +373,6 @@ def test_read_only_reads(tmp_path: Path) -> None:
 
 def test_repr_read_only(tmp_path: Path) -> None:
     assert "read_only" in repr(FileStore(tmp_path, read_only=True))
-
-
-def test_from_uri_unknown_option(tmp_path: Path) -> None:
-    with pytest.raises(TypeError, match=r"unexpected keyword argument"):
-        FileStore.from_uri(FileStore(tmp_path).to_uri(), indent=2)
-
-
-def test_from_uri_codec_mismatch(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=r"does not match the scheme"):
-        FileStore.from_uri(FileStore(tmp_path).to_uri(), codec=PickleCodec())
-
-
-@pytest.mark.parametrize("uri", ["lmdb:/data", "file:/data", "/data"])
-def test_from_uri_other_scheme(uri: str) -> None:
-    with pytest.raises(ValueError, match=r"Invalid scheme"):
-        FileStore.from_uri(uri)
 
 
 # --- repr ---
