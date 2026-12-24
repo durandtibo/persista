@@ -284,8 +284,7 @@ class SQLStore(BaseStore):
 
     Args:
         database: The database of the store.
-        codec: The codec of the store. Its name must be ``"json"`` or
-            ``"pickle"``. Defaults to a
+        codec: The codec of the store. Defaults to a
             :class:`~persista.store.JsonCodec`.
         read_only: If ``True``, every write raises ``PermissionError``, and
             the store only reads an existing database.
@@ -294,7 +293,9 @@ class SQLStore(BaseStore):
         **kwargs: The keyword arguments of the driver.
 
     Raises:
-        ValueError: If the codec or the table name is not supported.
+        TypeError: If the codec does not have the members of a codec.
+        ValueError: If the name of the codec or of the table is not
+            supported.
 
     Example:
         ```pycon

@@ -49,7 +49,7 @@ What every store guarantees, and where each guarantee stops. The
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Key domain           | A key is a `str`, compared exactly (case-sensitive). A backend that accepts fewer keys raises `ValueError` before it writes; its limit applies to it only.                                                                    | See [key limits](#key-limits).                                                                                                                                                                                                                            |
 | Value domain         | A value is a `dict` that the codec of the store can encode (`JsonCodec` by default, `PickleCodec` on request).                                                                                                                | `PostgresStore` with a `JsonCodec` rejects a NUL character in a string. The libraries limit the size of a value.                                                                                                                                          |
-| Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`, the same on every backend that uses the same codec. A value that would lose data raises.                                                                              | `JsonCodec` reads a tuple back as a list, and a subclass of a built-in type as that type. `PostgresStore` with a `JsonCodec` reads `-0.0` back as `0.0` and does not keep the order of the keys of a `dict`.                                              |
+| Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`, the same on every backend that uses the same codec. A value that would lose data raises.                                                                              | `JsonCodec` reads a tuple back as a list, and a subclass of a built-in type as that type.                                                                                                                                                                 |
 | Isolation            | Mutating a value that was passed to a store or returned by it never changes the stored value.                                                                                                                                 | None.                                                                                                                                                                                                                                                     |
 | Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                                          | `FileStore`: one instance only. SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                                                                      |
 | One conflict rule    | Two writes of one key in one call or batch follow `on_conflict`, like two calls.                                                                                                                                              | None.                                                                                                                                                                                                                                                     |
@@ -58,7 +58,7 @@ What every store guarantees, and where each guarantee stops. The
 | Stable iteration     | A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted.                                                                                                                    | Some backends keep [all the keys](#iterating-over-a-store) in memory. `filter` is not an iteration: it returns all the matches. `FileStore`: if another instance or process writes while the directory is listed, the file system decides what is listed. |
 | Durable              | No TTL: a value stays until it is deleted or the store is cleared.                                                                                                                                                            | `InMemoryStore` and `NullStore` are not persistent. A Redis server can evict or lose keys, depending on its configuration. `FileStore` does not flush its files to the disk (`fsync`), so a power failure can lose recent writes.                         |
 | Read only            | With `read_only=True`, every write raises `PermissionError` on every backend, and nothing is changed or created.                                                                                                              | It applies to the store object: other programs can still write the data.                                                                                                                                                                                  |
-| Owned data           | A store only reads, counts and clears the data under its own path, table or namespace.                                                                                                                                        | Two stores with the same location share their data. A SQL database file always uses the table `store`.                                                                                                                                                    |
+| Owned data           | A store only reads, counts and clears the data under its own path, table or namespace.                                                                                                                                        | Two stores with the same location share their data. The location of a SQL store is its database and its `table`.                                                                                                                                          |
 | Small extension      | A new backend implements the primitives (about ten methods) and inherits validation, codec, conflicts, filtering and the async twins. A new [codec](#values-and-codecs) implements four members and works with every backend. | A backend that is shared between instances must make `_update` atomic itself (see [writing a custom store](#writing-a-custom-store)).                                                                                                                     |
 
 ## Limits of the Backends
@@ -479,8 +479,8 @@ the earlier version and write it with the new one, into a new directory.
 
 ### SQLite
 
-`SQLiteStore` persists values in a SQLite database, in the table `store` with a `key` column and a
-`value` column, which holds JSON by default. It works both with a file path and with `":memory:"`
+`SQLiteStore` persists values in a SQLite database, in a table (`store` by default) with a `key`
+column and a `value` column, which holds JSON by default. It works both with a file path and with `":memory:"`
 (a private database that is new and empty each time the store is opened).
 
 Like `PostgresStore`, `SQLiteStore` and `DuckDBStore` take a keyword-only `table` option, so that one
@@ -560,7 +560,7 @@ Pass `codec=PickleCodec()` to store Python types in either SQL store. The `value
 bytes, so the database cannot read inside the values: `filter` reads and decodes every value.
 
 A [read-only](#read-only-stores) SQL store opens an existing database without writing to it, and
-never creates a file or a directory. It raises if the database has no `store` table, and
+never creates a file or a directory. It raises if the database has no table of the store, and
 `read_only` cannot be used with an in-memory database.
 
 ```pycon
@@ -578,7 +578,7 @@ never creates a file or a directory. It raises if the database has no `store` ta
 :warning: Decoding a `pickle` payload can execute arbitrary code. Only use `PickleCodec` with a
 trusted database.
 
-A database is tied to its codec: opening a store raises `ValueError` if the existing `store` table
+A database is tied to its codec: opening a store raises `ValueError` if its existing table
 does not have the columns of the codec (see [values and codecs](#values-and-codecs)).
 
 :warning: The typed stores of earlier versions (which `SQLiteRecordStore` and `DuckDBRecordStore`
