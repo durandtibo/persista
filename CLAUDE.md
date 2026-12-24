@@ -72,11 +72,16 @@
   own tests, not as private functions imported across modules.
 - Reuse the validation helpers (`persista.store.validation`, for example `validate_batch_size`,
   `check_is_open` or `normalize_on_conflict`) instead of writing the same check again.
-- Keep new options keyword-only (`*`), as `SQLiteStore.from_path` does with `read_only`.
+- Do not add a validator that is one `isinstance` or one comparison. For a new type, range or
+  membership check, use `coola.validation` (for example `validate_int`, `validate_gt` or
+  `validate_in`) instead of writing the `raise` yourself.
+- Prefer `coola.utils.singleton.LazySingleton` for lazily built process-wide objects, not
+  `functools.cache`.
+- Keep new options keyword-only (`*`), as `SQLiteStore` does with `read_only`.
 - Optional libraries (duckdb, httpx, lmdb, psycopg, redis, requests, ...) are optional: do not
-  import them unconditionally at module level in `src`. Guard the import with the helpers of
-  `persista.utils.imports` (`if is_redis_available(): import redis`, or under `TYPE_CHECKING`),
-  and call the matching `check_*` function before the library is used.
+  import them at module level in `src`. Import them under `TYPE_CHECKING` for the type checkers,
+  use `lazy_import` otherwise (see `persista/store/redis.py`), and call the matching `check_*`
+  function of `persista.utils.imports` before the library is used.
 - Every function, public or private (leading underscore), needs a docstring and its own unit
   tests. Private functions are not exempt. An override that adds nothing to the docstring of the
   method it overrides (same behaviour, arguments and exceptions) has no docstring: it inherits the
@@ -94,12 +99,12 @@
   (`open`/`aopen` do), and there is no per-key TTL.
 - All the backends behave the same. A change of behaviour applies to every backend, and
   `tests/integration/store/test_consistency.py` checks it.
-- A name interpolated into SQL (field, table, column type) must be validated first
-  (`validate_field_name`, `validate_table_name`, `validate_value_schema`). Pass the values as bound
-  parameters.
-- A new backend also needs a factory (`persista.store.factory`), a URI scheme if it can be built
-  from a URI (`persista.store.registry`), an optional extra in `pyproject.toml` if it needs a
-  library, and the documentation.
+- A name interpolated into SQL (field, table) must be validated first (`validate_field_name`,
+  `validate_table_name`). Pass the values as bound parameters.
+- A new backend also needs an export in `persista.store`, a URI scheme if it can be built from a
+  URI (`persista.store.registry`), and the documentation. If it needs a library, add an optional
+  extra in `pyproject.toml`, its `is_*_available`/`check_*` functions in `persista.utils.imports`
+  and its entry in `EXTRA_MODULES` of `tests/package/checks.py`.
 
 ## Tests
 
