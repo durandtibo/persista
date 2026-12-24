@@ -544,7 +544,7 @@ def test_memoize_with_preserves_metadata(cache: Cache) -> None:
 
 @pytest.mark.parametrize("ttl", [-1, float("nan")])
 def test_memoize_with_invalid_ttl(ttl: float) -> None:
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         memoize_with(Cache, ttl=ttl)
 
 

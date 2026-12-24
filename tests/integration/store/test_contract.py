@@ -1184,7 +1184,7 @@ async def test_async_operation_after_close_raises(
 def test_invalid_on_conflict_with_empty_input_raises(
     any_store: BaseStore, operation: Callable[[BaseStore], Any]
 ) -> None:
-    with any_store, pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with any_store, pytest.raises(ValueError, match=r"on_conflict must be one of"):
         operation(any_store)
 
 

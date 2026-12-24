@@ -250,7 +250,7 @@ def test_set_on_conflict_merge(store: BaseStore) -> None:
 
 
 def test_set_on_conflict_invalid_raises(store: BaseStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         store.set("1", {"text": "hello"}, on_conflict="bogus")
 
 
@@ -295,12 +295,12 @@ async def test_aset_batches_empty_closed_store_raises(unopened_store: BaseStore)
 
 
 def test_set_batches_empty_invalid_on_conflict_raises(store: BaseStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         store.set_batches([], on_conflict="bogus")
 
 
 async def test_aset_batches_empty_invalid_on_conflict_raises(store: BaseStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         await store.aset_batches([], on_conflict="bogus")
 
 
@@ -534,7 +534,7 @@ def test_iter_batches_yields_correct_batch_sizes(
 
 
 def test_iter_batches_zero_batch_size_raises(store: BaseStore) -> None:
-    with pytest.raises(ValueError, match="batch_size must be a positive integer"):
+    with pytest.raises(ValueError, match=r"batch_size must be greater than 0"):
         list(store.iter_batches(batch_size=0))
 
 
@@ -736,7 +736,7 @@ async def test_aset_on_conflict_merge(store: BaseStore) -> None:
 
 
 async def test_aset_on_conflict_invalid_raises(store: BaseStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         await store.aset("1", {"text": "hello"}, on_conflict="bogus")
 
 
@@ -987,7 +987,7 @@ async def test_aiter_batches_yields_correct_batch_sizes(
 
 
 async def test_aiter_batches_zero_batch_size_raises(store: BaseStore) -> None:
-    with pytest.raises(ValueError, match="batch_size must be a positive integer"):
+    with pytest.raises(ValueError, match=r"batch_size must be greater than 0"):
         async for _ in store.aiter_batches(batch_size=0):
             pass
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextvars
+import math
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -725,7 +726,7 @@ async def test_base_store_acontains_many_empty(store: DictStore) -> None:
 def test_base_store_invalid_on_conflict_raises(
     store: DictStore, operation: Callable[[BaseStore], Any]
 ) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         operation(store)
     assert store.calls == []
 
@@ -741,7 +742,7 @@ def test_base_store_invalid_on_conflict_raises(
 async def test_base_store_invalid_on_conflict_raises_async(
     store: DictStore, operation: Callable[[BaseStore], Any]
 ) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         await operation(store)
     assert store.calls == []
 
@@ -779,7 +780,7 @@ def test_base_store_on_conflict_is_keyword_only(
 def test_base_store_invalid_batch_size_raises(
     store: DictStore, operation: Callable[[BaseStore, int], Any], batch_size: int
 ) -> None:
-    with pytest.raises(ValueError, match=r"batch_size must be a positive integer"):
+    with pytest.raises(ValueError, match=r"batch_size must be greater than 0"):
         operation(store, batch_size)
     assert store.calls == []
 
@@ -796,7 +797,7 @@ def test_base_store_invalid_batch_size_raises(
 async def test_base_store_invalid_batch_size_raises_async(
     store: DictStore, operation: Callable[[BaseStore, int], Any], batch_size: int
 ) -> None:
-    with pytest.raises(ValueError, match=r"batch_size must be a positive integer"):
+    with pytest.raises(ValueError, match=r"batch_size must be greater than 0"):
         await operation(store, batch_size)
     assert store.calls == []
 
@@ -1660,3 +1661,17 @@ async def test_aset_batches_duplicate_keys_of_one_batch_raise() -> None:
         with pytest.raises(KeyError, match=r"appear more than once: \['a'\]"):
             await store.aset_batches([("a", {}), ("a", {})], on_conflict="raise")
         assert await store.acount() == 0
+
+
+###########################################
+#     Tests for batch_size of a store     #
+###########################################
+
+
+NOT_INTS = [True, 1.5, math.nan, "1"]
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_set_batches_batch_size_not_an_int(value: object) -> None:
+    with DictStore() as store, pytest.raises(TypeError, match=r"batch_size must be an int"):
+        store.set_batches([], batch_size=value)

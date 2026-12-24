@@ -134,12 +134,12 @@ def test_contains_many_returns_false(store: NullStore) -> None:
 def test_invalid_on_conflict_raises(
     store: NullStore, operation: Callable[[NullStore], None]
 ) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         operation(store)
 
 
 async def test_aset_invalid_on_conflict_raises(store: NullStore) -> None:
-    with pytest.raises(ValueError, match=r"Invalid on_conflict value"):
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         await store.aset("1", {}, on_conflict="bogus")
 
 

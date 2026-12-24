@@ -118,7 +118,7 @@ def test_count_approx_duplicate_records_value_that_cannot_be_compared(
 def test_count_approx_duplicate_records_invalid_expected_record_count(
     expected_record_count: int,
 ) -> None:
-    with pytest.raises(ValueError, match=r"'expected_record_count' must be positive"):
+    with pytest.raises(ValueError, match=r"expected_record_count must be greater than 0"):
         count_approx_duplicate_records([], expected_record_count=expected_record_count)
 
 
@@ -130,7 +130,7 @@ def test_count_approx_duplicate_records_invalid_fp_rate(fp_rate: float) -> None:
 
 def test_count_approx_duplicate_records_invalid_parameter_consumes_nothing() -> None:
     records = iter([Record(id="a")])
-    with pytest.raises(ValueError, match=r"'expected_record_count' must be positive"):
+    with pytest.raises(ValueError, match=r"expected_record_count must be greater than 0"):
         count_approx_duplicate_records(records, expected_record_count=0)
     assert list(records) == [Record(id="a")]
 
@@ -139,3 +139,17 @@ def test_count_approx_duplicate_records_does_not_modify_input() -> None:
     records = [Record(id="a", metadata={"x": [1.0]})]
     count_approx_duplicate_records(records, expected_record_count=100)
     assert repr(records) == "[Record(id='a', metadata={'x': [1.0]})]"
+
+
+###########################################
+#     Tests for expected_record_count     #
+###########################################
+
+
+NOT_INTS = [True, 1.5, math.nan, "1"]
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_count_approx_duplicate_records_count_not_an_int(value: object) -> None:
+    with pytest.raises(TypeError, match=r"expected_record_count must be an int"):
+        count_approx_duplicate_records([], expected_record_count=value)

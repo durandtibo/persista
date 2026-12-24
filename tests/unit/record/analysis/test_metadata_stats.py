@@ -419,7 +419,7 @@ def test_compute_metadata_stats_value_checked_when_sample_is_full() -> None:
 
 def test_compute_metadata_stats_negative_n_sample_values() -> None:
     records = iter(records_of(1))
-    with pytest.raises(ValueError, match=r"'n_sample_values' must be non-negative or None"):
+    with pytest.raises(ValueError, match=r"n_sample_values must be greater than or equal to 0"):
         compute_metadata_stats(records, n_sample_values=-1)
     assert list(records) == records_of(1)
 
@@ -603,7 +603,7 @@ def test_metadata_stats_custom_n_sample_values_constructor() -> None:
 
 
 def test_metadata_stats_negative_n_sample_values() -> None:
-    with pytest.raises(ValueError, match=r"'n_sample_values' must be non-negative or None"):
+    with pytest.raises(ValueError, match=r"n_sample_values must be greater than or equal to 0"):
         _MetadataStats(n_sample_values=-1)
 
 
@@ -618,3 +618,17 @@ def test_metadata_stats_to_dict_returns_new_sample_list() -> None:
     stats.update(Record(id="1", metadata={"x": 1}))
     stats.to_dict()["per_key"]["x"]["unique_values_sample"].append(2)
     assert stats.to_dict()["per_key"]["x"]["unique_values_sample"] == [1]
+
+
+#####################################
+#     Tests for n_sample_values     #
+#####################################
+
+
+NOT_INTS = [True, 1.5, math.nan, "1"]
+
+
+@pytest.mark.parametrize("value", NOT_INTS)
+def test_compute_metadata_stats_n_sample_values_not_an_int(value: object) -> None:
+    with pytest.raises(TypeError, match=r"n_sample_values must be an int"):
+        compute_metadata_stats([], n_sample_values=value)

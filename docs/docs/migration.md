@@ -74,6 +74,14 @@ driver is imported when it is first used.
   importing `persista.testing.fixtures` imports every installed one.
 - `persista.utils.lazy` (`LazyModule`, `lazy_import`) is removed.
 
+## Argument Checks
+
+- The checks of integers, ranges and `on_conflict` use `coola.validation`: the exception types are
+  the same (`TypeError`, `ValueError`), but the messages changed.
+- A `bool`, a float or another type is refused for every integer setting (`batch_size`,
+  `max_retries`, `top_k`, `num_hashes`, ...), and a `bool` for `ttl`.
+- `persista.store.validation.validate_batch_size` is removed.
+
 ## Stores
 
 ### Removed Classes, Functions and Modules
@@ -104,7 +112,7 @@ driver is imported when it is first used.
 
 ```pycon
 >>> from persista.store import InMemoryStore, PickleCodec, SQLiteStore
->>> from persista.store.validation import validate_batch_size  # not from persista.store
+>>> from persista.store.validation import validate_key  # not from persista.store
 >>> with SQLiteStore(":memory:", codec=PickleCodec()) as store:  # PickleSQLiteStore
 ...     store.set("1", {"tags": {"python"}})
 ...     store.get("1")

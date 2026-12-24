@@ -16,6 +16,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from coola.utils.batching import batchify
+from coola.validation import validate_gt, validate_int
 
 from persista.store.codec import JsonCodec, payload_decoder, validate_codec
 from persista.store.plan import build_plan, collect_items
@@ -23,7 +24,6 @@ from persista.store.predicate import matches_filter
 from persista.store.validation import (
     check_is_open,
     normalize_on_conflict,
-    validate_batch_size,
     validate_key,
     validate_keys,
 )
@@ -378,11 +378,13 @@ class BaseStore(ABC):
             KeyError: If ``on_conflict`` is ``"raise"`` and any key
                 already exists or appears twice.
             RuntimeError: If the store is closed.
+            TypeError: If ``batch_size`` is not an ``int``.
             ValueError: If ``batch_size`` or ``on_conflict`` is
                 invalid.
         """
         check_is_open(self)
-        validate_batch_size(batch_size)
+        validate_int(batch_size, name="batch_size")
+        validate_gt(batch_size, 0, name="batch_size")
         strategy = normalize_on_conflict(on_conflict)
         for batch in batchify(items, size=batch_size):
             self.set_many(collect_items(batch, strategy), on_conflict=strategy)
@@ -396,7 +398,8 @@ class BaseStore(ABC):
     ) -> None:
         """Async equivalent of :meth:`set_batches`."""
         check_is_open(self)
-        validate_batch_size(batch_size)
+        validate_int(batch_size, name="batch_size")
+        validate_gt(batch_size, 0, name="batch_size")
         strategy = normalize_on_conflict(on_conflict)
         for batch in batchify(items, size=batch_size):
             await self.aset_many(collect_items(batch, strategy), on_conflict=strategy)
@@ -611,6 +614,7 @@ class BaseStore(ABC):
 
         Raises:
             RuntimeError: If the store is closed.
+            TypeError: If ``batch_size`` is not an ``int``.
             ValueError: If ``batch_size`` is invalid.
         """
         for batch in self.iter_batches(batch_size=batch_size):
@@ -647,17 +651,20 @@ class BaseStore(ABC):
 
         Raises:
             RuntimeError: If the store is closed.
+            TypeError: If ``batch_size`` is not an ``int``.
             ValueError: If ``batch_size`` is invalid.
         """
         check_is_open(self)
-        validate_batch_size(batch_size)
+        validate_int(batch_size, name="batch_size")
+        validate_gt(batch_size, 0, name="batch_size")
         for batch in self._batches(self._iter_batches, batch_size):
             yield {key: self._decode(payload) for key, payload in batch.items()}
 
     async def aiter_batches(self, batch_size: int = 32) -> AsyncIterator[dict[str, dict[str, Any]]]:
         """Async equivalent of :meth:`iter_batches`."""
         check_is_open(self)
-        validate_batch_size(batch_size)
+        validate_int(batch_size, name="batch_size")
+        validate_gt(batch_size, 0, name="batch_size")
         async with contextlib.aclosing(self._aiter_batches(batch_size)) as batches:
             async for batch in batches:
                 yield {key: self._decode(payload) for key, payload in batch.items()}

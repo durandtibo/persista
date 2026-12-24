@@ -80,7 +80,7 @@ def test_cache_default_ttl(ttl: float | None) -> None:
 
 @pytest.mark.parametrize("ttl", [-1, math.nan])
 def test_cache_default_ttl_invalid(ttl: float) -> None:
-    with pytest.raises(ValueError, match=r"default_ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"default_ttl must be greater than or equal to 0"):
         Cache(default_ttl=ttl)
 
 
@@ -473,7 +473,7 @@ def test_set_ttl_zero_deletes_entry(cache: Cache) -> None:
 @pytest.mark.parametrize("ttl", [-1, math.nan])
 def test_set_ttl_invalid(cache: Cache, ttl: float) -> None:
     cache.set("key", "old")
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         cache.set("key", "new", ttl=ttl)
     assert cache.get("key") == "old"
 
@@ -521,7 +521,7 @@ async def test_aset_ttl_zero_deletes_entry(cache: Cache) -> None:
 
 
 async def test_aset_ttl_invalid(cache: Cache) -> None:
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         await cache.aset("key", "value", ttl=math.nan)
     assert cache._store.count() == 0
 
@@ -561,7 +561,7 @@ def test_set_many_ttl_zero_deletes_entries(cache: Cache) -> None:
 
 @pytest.mark.parametrize("ttl", [-1, math.nan])
 def test_set_many_ttl_invalid(cache: Cache, ttl: float) -> None:
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         cache.set_many({"a": 1}, ttl=ttl)
     assert cache._store.count() == 0
 
@@ -584,7 +584,7 @@ async def test_aset_many_ttl_zero_deletes_entries(cache: Cache) -> None:
 
 
 async def test_aset_many_ttl_invalid(cache: Cache) -> None:
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         await cache.aset_many({"a": 1}, ttl=-1)
     assert cache._store.count() == 0
 
@@ -685,14 +685,14 @@ def test_get_or_compute_default_ttl(clock: list[float]) -> None:
 @pytest.mark.parametrize("ttl", [-1, math.nan])
 def test_get_or_compute_ttl_invalid_does_not_call_fn(cache: Cache, ttl: float) -> None:
     calls = []
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         cache.get_or_compute("key", lambda: calls.append(1), ttl=ttl)
     assert calls == []
 
 
 def test_get_or_compute_ttl_invalid_on_hit(cache: Cache) -> None:
     cache.set("key", 1)
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         cache.get_or_compute("key", lambda: 2, ttl=-1)
 
 
@@ -736,7 +736,7 @@ async def test_aget_or_compute_ttl_zero_not_stored(cache: Cache) -> None:
 
 async def test_aget_or_compute_ttl_invalid_does_not_call_fn(cache: Cache) -> None:
     calls = []
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         await cache.aget_or_compute("key", lambda: calls.append(1), ttl=math.nan)
     assert calls == []
 
@@ -1031,7 +1031,7 @@ def test_memoize_closed_cache_raises() -> None:
 
 @pytest.mark.parametrize("ttl", [-1, math.nan])
 def test_memoize_ttl_invalid(cache: Cache, ttl: float) -> None:
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0"):
         cache.memoize(ttl=ttl)
 
 
@@ -1055,7 +1055,7 @@ def test_resolve_ttl_explicit(ttl: float | None) -> None:
 
 
 def test_resolve_ttl_invalid() -> None:
-    with pytest.raises(ValueError, match=r"ttl must be None, 0 or positive, got -1"):
+    with pytest.raises(ValueError, match=r"ttl must be greater than or equal to 0, got -1"):
         Cache()._resolve_ttl(-1)
 
 

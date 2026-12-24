@@ -2,6 +2,8 @@ r"""Near-duplicate record detection using MinHash/LSH."""
 
 from __future__ import annotations
 
+from coola.validation import validate_gt, validate_int
+
 __all__ = ["find_near_duplicate_record_ids"]
 
 import hashlib
@@ -96,6 +98,7 @@ def find_near_duplicate_record_ids(
         are never grouped with each other or with anything else.
 
     Raises:
+        TypeError: If ``num_hashes`` or ``num_bands`` is not an ``int``.
         ValueError: If ``num_hashes`` or ``num_bands`` is not positive, if
             ``num_hashes`` is not evenly divisible by ``num_bands``, or if
             the metadata of a record contains ``NaN`` or a value that
@@ -121,9 +124,10 @@ def find_near_duplicate_record_ids(
         ``find_duplicate_record_ids``: an exact variant that only
         groups records with equal metadata.
     """
-    if num_hashes <= 0 or num_bands <= 0:
-        msg = f"num_hashes ({num_hashes}) and num_bands ({num_bands}) must be positive"
-        raise ValueError(msg)
+    validate_int(num_hashes, name="num_hashes")
+    validate_gt(num_hashes, 0, name="num_hashes")
+    validate_int(num_bands, name="num_bands")
+    validate_gt(num_bands, 0, name="num_bands")
     if num_hashes % num_bands != 0:
         msg = f"num_hashes ({num_hashes}) must be evenly divisible by num_bands ({num_bands})"
         raise ValueError(msg)

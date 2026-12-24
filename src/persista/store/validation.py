@@ -8,7 +8,6 @@ __all__ = [
     "check_is_open",
     "is_valid_field_name",
     "normalize_on_conflict",
-    "validate_batch_size",
     "validate_field_name",
     "validate_key",
     "validate_keys",
@@ -19,6 +18,8 @@ __all__ = [
 
 import re
 from typing import TYPE_CHECKING, cast, get_args
+
+from coola.validation import validate_in
 
 from persista.store.types import OnConflict
 
@@ -77,9 +78,7 @@ def validate_on_conflict(on_conflict: str) -> None:
 
         ```
     """
-    if on_conflict not in ON_CONFLICT_VALUES:
-        msg = f"Invalid on_conflict value: {on_conflict!r}. Valid values are: {ON_CONFLICT_VALUES}"
-        raise ValueError(msg)
+    validate_in(on_conflict, ON_CONFLICT_VALUES, name="on_conflict")
 
 
 def validate_key(key: str) -> str:
@@ -273,27 +272,6 @@ def validate_table_name(name: str) -> None:
         msg = (
             f"Invalid table name: {name!r}. Table names must match {_FIELD_NAME_PATTERN.pattern!r}"
         )
-        raise ValueError(msg)
-
-
-def validate_batch_size(batch_size: int) -> None:
-    """Validate that a value is a valid ``batch_size`` strategy.
-
-    Args:
-        batch_size: The value to validate.
-
-    Raises:
-        ValueError: If ``batch_size`` is invalid.
-
-    Example:
-        ```pycon
-        >>> from persista.store.validation import validate_batch_size
-        >>> validate_batch_size(32)
-
-        ```
-    """
-    if batch_size < 1:
-        msg = f"batch_size must be a positive integer, got {batch_size}"
         raise ValueError(msg)
 
 

@@ -288,3 +288,37 @@ def test_cache_memoize_threads() -> None:
         with ThreadPoolExecutor(8) as executor:
             results = list(executor.map(call, range(8)))
     assert results == [[2 * x] * 50 for x in range(8)]
+
+
+async def test_set_cache_and_get_cache_from_threads() -> None:
+    """Test that threads that replace and read the default cache at the
+    same time only see caches that were installed or built."""
+    code = """
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+from persista.cache import Cache, get_cache, set_cache
+
+installed = [Cache() for _ in range(8)]
+barrier = threading.Barrier(16)
+
+def replace(cache):
+    barrier.wait(timeout=10)
+    set_cache(cache)
+
+def read(_):
+    barrier.wait(timeout=10)
+    return get_cache()
+
+with ThreadPoolExecutor(16) as executor:
+    writes = [executor.submit(replace, cache) for cache in installed]
+    reads = [executor.submit(read, i) for i in range(8)]
+    for future in writes:
+        future.result()
+    seen = [future.result() for future in reads]
+
+assert get_cache() in installed
+# Besides the installed caches, at most the one default cache was seen.
+print(len({id(cache) for cache in seen if cache not in installed}) <= 1)
+"""
+    assert await run_python(code) == "True"

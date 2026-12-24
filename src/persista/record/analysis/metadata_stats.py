@@ -2,6 +2,8 @@ r"""Record metadata statistics."""
 
 from __future__ import annotations
 
+from coola.validation import validate_ge, validate_int
+
 __all__ = ["compute_metadata_stats"]
 
 from collections import Counter
@@ -66,6 +68,7 @@ class _MetadataStats:
             been processed yet.
 
     Raises:
+        TypeError: If ``n_sample_values`` is not an ``int``.
         ValueError: If ``n_sample_values`` is negative.
     """
 
@@ -85,9 +88,9 @@ class _MetadataStats:
     _key_values_truncated: dict[str, bool] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if self.n_sample_values is not None and self.n_sample_values < 0:
-            msg = f"'n_sample_values' must be non-negative or None, got {self.n_sample_values}"
-            raise ValueError(msg)
+        if self.n_sample_values is not None:
+            validate_int(self.n_sample_values, name="n_sample_values")
+            validate_ge(self.n_sample_values, 0, name="n_sample_values")
 
     def update(self, record: Record) -> None:
         """Fold a single record's metadata into the running statistics.

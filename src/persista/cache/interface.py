@@ -5,8 +5,9 @@ from __future__ import annotations
 __all__ = ["cached", "get_cache", "set_cache"]
 
 
-import threading
 from typing import TYPE_CHECKING, ParamSpec, TypeVar
+
+from coola.utils.singleton import LazySingleton
 
 from persista.cache.cache import Cache
 from persista.cache.memoize import memoize_with
@@ -20,14 +21,6 @@ if TYPE_CHECKING:
 P = ParamSpec("P")
 R = TypeVar("R")
 
-# A dict, rather than a plain module-level variable, lets the functions
-# below assign the entry without a `global` statement. It is empty until
-# the default cache is needed.
-_state: dict[str, Cache] = {}
-# Held while the default cache is created or replaced, so that threads
-# share one default cache.
-_lock = threading.Lock()
-
 
 def _make_default_cache() -> Cache:
     """Create and open the shared default cache.
@@ -39,6 +32,10 @@ def _make_default_cache() -> Cache:
     cache = Cache(InMemoryStore(codec=PickleCodec()), default_ttl=300)
     cache.open()
     return cache
+
+
+# Built by the first get_cache(), once even if several threads call it.
+_default_cache: LazySingleton[Cache] = LazySingleton(_make_default_cache)
 
 
 def get_cache() -> Cache:
@@ -63,14 +60,7 @@ def get_cache() -> Cache:
 
         ```
     """
-    cache = _state.get("cache")
-    if cache is None:
-        with _lock:
-            # Another thread may have set it while this one was waiting.
-            cache = _state.get("cache")
-            if cache is None:
-                cache = _state["cache"] = _make_default_cache()
-    return cache
+    return _default_cache.get()
 
 
 def set_cache(cache: Cache) -> None:
@@ -97,8 +87,7 @@ def set_cache(cache: Cache) -> None:
 
         ```
     """
-    with _lock:
-        _state["cache"] = cache
+    _default_cache.set(cache)
 
 
 def cached(
