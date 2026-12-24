@@ -155,14 +155,18 @@ def filter_by_metadata_values(
         records: The :class:`~persista.record.Record` instances to
             filter. Any iterable is accepted; it is consumed once.
         metadata_key: The metadata key to filter by.
-        values: The accepted values, in any iterable, consumed once.
-            Python itself merges ``1`` and ``True`` in a set: use a list
+        values: The accepted values, in any iterable except a ``str``
+            or ``bytes``, consumed once. Python itself merges ``1`` and ``True`` in a set: use a list
             to accept both.
 
     Returns:
         A new list of the :class:`~persista.record.Record` instances
         whose ``metadata_key`` is one of ``values``, in their order.  The
         inputs are not modified.
+
+    Raises:
+        TypeError: If ``values`` is a ``str`` or ``bytes``, which would
+            be read as its characters or bytes.
 
     Example:
         ```pycon
@@ -179,6 +183,9 @@ def filter_by_metadata_values(
 
         ```
     """
+    if isinstance(values, str | bytes):
+        msg = f"values must be an iterable of values, not a {type(values).__name__}: {values!r}"
+        raise TypeError(msg)
     index, others = _index_values(values)
     return [r for r in records if _is_member(r.metadata.get(metadata_key), index, others)]
 

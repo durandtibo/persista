@@ -506,6 +506,28 @@ def test_filter_by_metadata_values_generator_inputs(category_records: list[Recor
     assert [r.id for r in result] == ["a", "d"]
 
 
+@pytest.mark.parametrize("values", ["abc", "", b"abc", b""])
+def test_filter_by_metadata_values_single_string_of_values(values: str | bytes) -> None:
+    records = [Record(id="a", metadata={"x": "a"})]
+    with pytest.raises(TypeError, match=r"values must be an iterable of values, not a"):
+        filter_by_metadata_values(records, "x", values)
+
+
+@pytest.mark.parametrize("values", ["abc", b"abc"])
+def test_filter_by_metadata_values_single_string_does_not_consume_records(
+    values: str | bytes,
+) -> None:
+    records = iter([Record(id="a")])
+    with pytest.raises(TypeError, match=r"values must be an iterable of values"):
+        filter_by_metadata_values(records, "x", values)
+    assert list(records) == [Record(id="a")]
+
+
+def test_filter_by_metadata_values_string_in_a_list() -> None:
+    records = [Record(id="a", metadata={"x": "a"}), Record(id="b", metadata={"x": "abc"})]
+    assert [r.id for r in filter_by_metadata_values(records, "x", ["abc"])] == ["b"]
+
+
 def test_filter_by_metadata_values_does_not_mutate_values() -> None:
     values = [[1], 2]
     filter_by_metadata_values([Record(id="a", metadata={"x": [1]})], "x", values)
