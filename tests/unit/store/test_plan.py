@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from persista.store.codec import JsonCodec, PickleCodec
-from persista.store.plan import build_plan
+from persista.store.plan import build_plan, collect_items
 
 ITEMS = {"a": '{"y": 2}', "b": '{"y": 3}'}
 EXISTING = {"a": '{"x": 1, "y": 1}'}
@@ -83,3 +83,53 @@ def test_build_plan_does_not_mutate_inputs(on_conflict: str) -> None:
     existing = dict(EXISTING)
     build_plan(items, on_conflict, JsonCodec())(existing)
     assert (items, existing) == (ITEMS, EXISTING)
+
+
+###################################
+#     Tests for collect_items     #
+###################################
+
+
+PAIRS = (("a", {"x": 1, "y": 1}), ("b", {"x": 2}), ("a", {"y": 3}))
+
+
+@pytest.mark.parametrize("on_conflict", ["raise", "skip", "overwrite", "merge"])
+def test_collect_items_empty(on_conflict: str) -> None:
+    assert collect_items([], on_conflict) == {}
+
+
+@pytest.mark.parametrize(
+    ("on_conflict", "expected"),
+    [
+        ("overwrite", {"a": {"y": 3}, "b": {"x": 2}}),
+        ("skip", {"a": {"x": 1, "y": 1}, "b": {"x": 2}}),
+        ("merge", {"a": {"x": 1, "y": 3}, "b": {"x": 2}}),
+    ],
+)
+def test_collect_items_duplicates(on_conflict: str, expected: dict) -> None:
+    assert collect_items(PAIRS, on_conflict) == expected
+
+
+def test_collect_items_keeps_the_order_of_first_appearance() -> None:
+    assert list(collect_items(PAIRS, "overwrite")) == ["a", "b"]
+
+
+def test_collect_items_duplicates_raise() -> None:
+    with pytest.raises(KeyError, match=r"appear more than once: \['a'\]"):
+        collect_items(PAIRS, "raise")
+
+
+def test_collect_items_consumes_a_generator() -> None:
+    assert collect_items((pair for pair in PAIRS[:2]), "raise") == dict(PAIRS[:2])
+
+
+@pytest.mark.parametrize("pairs", [[("a", 1), ("a", {})], [("a", {}), ("a", 1)]])
+def test_collect_items_merge_value_not_a_dict(pairs: list) -> None:
+    with pytest.raises(TypeError, match=r"A value must be a dict, not int"):
+        collect_items(pairs, "merge")
+
+
+def test_collect_items_does_not_modify_the_values() -> None:
+    first = {"x": 1}
+    collect_items([("a", first), ("a", {"y": 2})], "merge")
+    assert first == {"x": 1}

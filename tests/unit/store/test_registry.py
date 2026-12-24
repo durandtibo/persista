@@ -14,7 +14,6 @@ from persista.store import (
     LmdbStore,
     NullStore,
     PickleCodec,
-    RedisStore,
     SQLiteStore,
     register_scheme,
     store_from_uri,
@@ -77,9 +76,19 @@ def test_store_from_uri_sql_store_keeps_codec(
 
 
 async def test_store_from_uri_result_supports_async_methods() -> None:
-    store = store_from_uri("memory://")
-    await store.aset("1", {"a": 1})
-    assert await store.aget("1") == {"a": 1}
+    async with store_from_uri("memory://") as store:
+        await store.aset("1", {"a": 1})
+        assert await store.aget("1") == {"a": 1}
+
+
+def test_store_from_uri_returns_a_closed_store() -> None:
+    assert store_from_uri("memory://").closed
+
+
+def test_store_from_uri_read_only_without_the_option(tmp_path: Path) -> None:
+    uri = FileStore(tmp_path).to_uri()
+    with pytest.raises(TypeError, match=r"unexpected keyword argument 'read_only'"):
+        store_from_uri(uri, read_only=True)
 
 
 def test_register_scheme(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -121,24 +130,9 @@ def test_store_from_uri_typed_scheme_raises(scheme: str, tmp_path: Path) -> None
         store_from_uri(f"{scheme}:///{tmp_path.as_posix()}/data.db")
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "expected"), [({"read_only": True}, True), ({}, False)], ids=["true", "default"]
-)
-def test_store_from_uri_forwards_read_only(
-    monkeypatch: pytest.MonkeyPatch, kwargs: dict[str, bool], expected: bool
-) -> None:
-    received: dict[str, bool] = {}
-
-    class _SpyStore(InMemoryStore):
-        @classmethod
-        def from_uri(cls, uri: str, *, read_only: bool = False) -> _SpyStore:  # noqa: ARG003
-            received["read_only"] = read_only
-            return cls()
-
-    schemes = store_from_uri.__globals__["_SCHEMES"]
-    monkeypatch.setitem(schemes, "spy", _SpyStore)
-    store_from_uri("spy://", **kwargs)
-    assert received["read_only"] is expected
+def test_store_from_uri_forwards_the_options() -> None:
+    codec = PickleCodec()
+    assert store_from_uri("memory://", codec=codec)._codec is codec
 
 
 def test_store_package_has_no_async_prefixed_exports() -> None:
@@ -165,8 +159,7 @@ def test_register_scheme_ignores_the_case(monkeypatch: pytest.MonkeyPatch, schem
 @pytest.mark.parametrize(
     "uri", ["redis://localhost:6379/0", "rediss://localhost:6379/0", "unix:///tmp/redis.sock"]
 )
-def test_store_from_uri_redis_schemes(monkeypatch: pytest.MonkeyPatch, uri: str) -> None:
-    monkeypatch.setattr(RedisStore, "open", lambda _store: None)
+def test_store_from_uri_redis_schemes(uri: str) -> None:
     assert store_from_uri(uri).to_uri() == uri
 
 

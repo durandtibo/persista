@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 from coola.utils.batching import batchify
 
 from persista.store.codec import JsonCodec
-from persista.store.plan import build_plan
+from persista.store.plan import build_plan, collect_items
 from persista.store.predicate import matches_filter
 from persista.store.validation import (
     check_is_open,
@@ -365,15 +365,15 @@ class BaseStore(ABC):
                 positive integer.
             on_conflict: The strategy to use for keys that already
                 exist in the store. See :meth:`set` for the meaning
-                of each option. Applied independently per batch, so
+                of each option. It also applies to two pairs that share
+                a key, in one batch or in two, so the result does not
+                depend on ``batch_size``. Applied batch by batch, so
                 with ``"raise"`` a conflict is only detected once the
-                offending batch is written, not upfront. Two pairs of
-                one batch with the same key are not a conflict: a batch
-                is collected in a ``dict``, so the last pair wins.
+                offending batch is written, not upfront.
 
         Raises:
             KeyError: If ``on_conflict`` is ``"raise"`` and any key
-                already exists.
+                already exists or appears twice.
             RuntimeError: If the store is closed.
             ValueError: If ``batch_size`` or ``on_conflict`` is
                 invalid.
@@ -382,7 +382,7 @@ class BaseStore(ABC):
         validate_batch_size(batch_size)
         strategy = normalize_on_conflict(on_conflict)
         for batch in batchify(items, size=batch_size):
-            self.set_many(dict(batch), on_conflict=strategy)
+            self.set_many(collect_items(batch, strategy), on_conflict=strategy)
 
     async def aset_batches(
         self,
@@ -396,7 +396,7 @@ class BaseStore(ABC):
         validate_batch_size(batch_size)
         strategy = normalize_on_conflict(on_conflict)
         for batch in batchify(items, size=batch_size):
-            await self.aset_many(dict(batch), on_conflict=strategy)
+            await self.aset_many(collect_items(batch, strategy), on_conflict=strategy)
 
     def filter(self, /, **field_filters: Any) -> dict[str, dict[str, Any]]:
         r"""Retrieve the values whose fields match all the provided
@@ -787,14 +787,14 @@ class BaseStore(ABC):
 
     @classmethod
     @abstractmethod
-    def from_uri(cls, uri: str, *, read_only: bool = False, **kwargs: Any) -> Self:
+    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
         """Reconstruct a store from a URI produced by :meth:`to_uri`.
 
         A URI says where the data is, not how the store was configured:
 
         - the other arguments of the constructor (such as ``table``,
-          ``namespace``, ``map_size`` or the arguments of a driver) are
-          not in the URI: pass them again in ``kwargs``;
+          ``namespace``, ``read_only``, ``map_size`` or the arguments of
+          a driver) are not in the URI: pass them again in ``kwargs``;
         - the scheme of the URI of a local store carries its codec, but
           ``redis://`` and ``postgresql://`` URIs do not: pass
           ``codec=`` again;
@@ -810,13 +810,15 @@ class BaseStore(ABC):
         Args:
             uri: A URI produced by :meth:`to_uri` (of a store of this
                 same class).
-            read_only: If ``True`` and this store type supports a
-                read-only connection mode (SQLite, DuckDB, LMDB), open it
-                read-only. Ignored by the other store types.
-            **kwargs: The other keyword arguments of the constructor.
+            **kwargs: The keyword arguments of the constructor.
 
         Returns:
             A new store instance, not opened.
+
+        Raises:
+            TypeError: If an argument of ``kwargs`` is not an option of
+                the store, such as ``read_only`` for a
+                :class:`~persista.store.FileStore`.
         """
 
     def __enter__(self) -> Self:

@@ -36,8 +36,8 @@ class DictStore(BaseStore):
         return "dict://"
 
     @classmethod
-    def from_uri(cls, uri: str, *, read_only: bool = False, **kwargs: Any) -> DictStore:
-        del uri, read_only
+    def from_uri(cls, uri: str, **kwargs: Any) -> DictStore:
+        del uri
         return cls(**kwargs)
 
     def record(self, *call: Any) -> None:
@@ -1607,3 +1607,40 @@ def test_base_store__matching_items(store: DictStore) -> None:
 def test_base_store__matching_items_no_field(store: DictStore) -> None:
     batch = {"2": '{"a": 2}', "1": "{}"}
     assert list(store._matching_items(batch, {}).items()) == [("2", {"a": 2}), ("1", {})]
+
+
+#######################################################
+#     Tests for the duplicate keys of set_batches     #
+#######################################################
+
+
+@pytest.mark.parametrize("batch_size", [1, 3])
+@pytest.mark.parametrize(
+    ("on_conflict", "expected"),
+    [("overwrite", {"y": 2}), ("skip", {"x": 1}), ("merge", {"x": 1, "y": 2})],
+)
+def test_set_batches_duplicate_keys(batch_size: int, on_conflict: str, expected: dict) -> None:
+    with DictStore() as store:
+        store.set_batches([("a", {"x": 1}), ("a", {"y": 2})], batch_size, on_conflict=on_conflict)
+        assert store.get("a") == expected
+
+
+@pytest.mark.parametrize(("on_conflict", "expected"), [("skip", {"x": 1}), ("merge", {"x": 2})])
+async def test_aset_batches_duplicate_keys(on_conflict: str, expected: dict) -> None:
+    async with DictStore() as store:
+        await store.aset_batches([("a", {"x": 1}), ("a", {"x": 2})], on_conflict=on_conflict)
+        assert await store.aget("a") == expected
+
+
+def test_set_batches_duplicate_keys_of_one_batch_raise() -> None:
+    with DictStore() as store:
+        with pytest.raises(KeyError, match=r"appear more than once: \['a'\]"):
+            store.set_batches([("a", {}), ("a", {})], on_conflict="raise")
+        assert store.count() == 0
+
+
+async def test_aset_batches_duplicate_keys_of_one_batch_raise() -> None:
+    async with DictStore() as store:
+        with pytest.raises(KeyError, match=r"appear more than once: \['a'\]"):
+            await store.aset_batches([("a", {}), ("a", {})], on_conflict="raise")
+        assert await store.acount() == 0

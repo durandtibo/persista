@@ -982,9 +982,14 @@ def test_to_uri() -> None:
 
 
 @redis_available
-@pytest.mark.parametrize("read_only", [True, False])
-def test_from_uri(read_only: bool) -> None:
-    store = RedisStore.from_uri(URL, read_only=read_only)
+def test_from_uri_read_only_raises() -> None:
+    with pytest.raises(TypeError, match=r"RedisStore has no read_only option"):
+        RedisStore.from_uri(URL, read_only=True)
+
+
+@redis_available
+def test_from_uri() -> None:
+    store = RedisStore.from_uri(URL)
     assert (store.to_uri(), store.namespace, store.closed) == (URL, "persista", True)
 
 

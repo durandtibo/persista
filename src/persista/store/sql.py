@@ -431,7 +431,7 @@ class SQLStore(BaseStore):
         return encode_sql_uri(self._scheme, self._database, self._codec)
 
     @classmethod
-    def from_uri(cls, uri: str, *, read_only: bool = False, **kwargs: Any) -> Self:
+    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
         r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
 
         The scheme of the URI gives the codec. The other arguments of the
@@ -443,9 +443,8 @@ class SQLStore(BaseStore):
 
         Args:
             uri: A URI produced by :meth:`to_uri`.
-            read_only: Whether to open the database read-only.
-            **kwargs: The other keyword arguments of the constructor.
-                A ``codec`` must have the name of the codec of the scheme.
+            **kwargs: The keyword arguments of the constructor, such
+                as ``read_only``. A ``codec`` must have the name of the codec of the scheme.
 
         Returns:
             A new store instance, not opened.
@@ -456,7 +455,7 @@ class SQLStore(BaseStore):
         """
         database, codec = decode_sql_uri(uri, scheme=cls._scheme, codec=kwargs.pop("codec", None))
         kwargs = {**cls._uri_kwargs(database), **kwargs}
-        return cls(database, codec=codec, read_only=read_only, **kwargs)
+        return cls(database, codec=codec, **kwargs)
 
     @classmethod
     def _uri_kwargs(cls, database: str) -> dict[str, Any]:
