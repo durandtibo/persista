@@ -400,6 +400,13 @@ Behaviour changes:
   `filter` has the [semantics of the stores](#filtering).
 - `persista.record.analysis` can be imported without `rich`, which only
   `print_metadata_stats_report` needs.
+- `None` is an absent value for `sort_by_metadata`, which places these records with the ones without
+  the key (or removes them with `keep_missing=False`), and for `filter_by_metadata_range`, which
+  excludes them: both raised `TypeError` before, except for a range without bounds, which kept them.
+- `NaN` is not ordered: `filter_by_metadata_range` excludes it (it was kept in every range), and
+  `sort_by_metadata` places it with the missing values.
+- `print_metadata_stats_report` shows the title, the keys and the type names as they are: rich markup
+  in them is no longer interpreted.
 
 ## HTTP
 

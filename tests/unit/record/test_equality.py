@@ -7,7 +7,7 @@ from types import MappingProxyType
 
 import pytest
 
-from persista.record.equality import encode_value, hash_metadata
+from persista.record.equality import encode_value, hash_metadata, is_unordered_value
 from persista.store.predicate import values_equal
 
 ##################################
@@ -126,3 +126,18 @@ def test_hash_metadata_unsupported_type() -> None:
 def test_hash_metadata_nan() -> None:
     with pytest.raises(ValueError, match=r"Cannot encode NaN by value"):
         hash_metadata({"x": math.nan})
+
+
+########################################
+#     Tests for is_unordered_value     #
+########################################
+
+
+@pytest.mark.parametrize("value", [None, math.nan])
+def test_is_unordered_value_true(value: float | None) -> None:
+    assert is_unordered_value(value)
+
+
+@pytest.mark.parametrize("value", [0, 0.0, math.inf, False, "", [math.nan]])
+def test_is_unordered_value_false(value: object) -> None:
+    assert not is_unordered_value(value)

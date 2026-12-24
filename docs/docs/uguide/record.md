@@ -27,13 +27,13 @@ The `persista.record` package provides:
 What the records guarantee, and where each guarantee stops. The
 [properties of the package](package.md) apply too.
 
-| Property        | Guarantee                                                                                                                                        | Limits                                                                                                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plain value     | A `Record` is an id and a read-only metadata mapping. It can be compared, hashed, pickled and copied.                                            | The copy of the metadata is shallow, pickling needs metadata that can be pickled, a record that holds `NaN` is equal to itself only, and `dataclasses.asdict` is not supported. |
-| Thin layer      | `RecordStore` converts records and delegates to a `BaseStore`: same method names, conflict strategies, filter semantics and errors.              | `filter` returns a list, `get_many` needs a list of ids, and records of one list or batch that share an id are resolved by `on_conflict`.                                       |
-| One equality    | `==`, filters, id derivation and duplicate analyses agree: `1`, `"1"` and `True` differ, `1` and `1.0` are equal, and so are a list and a tuple. | They [differ](#when-are-two-values-equal) for `NaN` and other types. `filter_by_metadata_range`, `sort_by_metadata` and `find_orphan_references` use the comparisons of Python. |
-| Honest analyses | An analysis that is approximate says so in its name or docstring.                                                                                | `count_approx_duplicate_records` can overcount, and `find_near_duplicate_record_ids` can miss or wrongly group records.                                                         |
-| No side effect  | The filter, sort and analysis functions do not modify their input, and accept any iterable of records, consumed once.                            | Some keep every record or every distinct value in memory.                                                                                                                       |
+| Property        | Guarantee                                                                                                                                        | Limits                                                                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plain value     | A `Record` is an id and a read-only metadata mapping. It can be compared, hashed, pickled and copied.                                            | The copy of the metadata is shallow, pickling needs metadata that can be pickled, a record that holds `NaN` is equal to itself only, and `dataclasses.asdict` is not supported.                                           |
+| Thin layer      | `RecordStore` converts records and delegates to a `BaseStore`: same method names, conflict strategies, filter semantics and errors.              | `filter` returns a list, `get_many` needs a list of ids, and records of one list or batch that share an id are resolved by `on_conflict`.                                                                                 |
+| One equality    | `==`, filters, id derivation and duplicate analyses agree: `1`, `"1"` and `True` differ, `1` and `1.0` are equal, and so are a list and a tuple. | They [differ](#when-are-two-values-equal) for `NaN` and other types. `filter_by_metadata_range`, `sort_by_metadata` and `find_orphan_references` use the comparisons of Python. The first two leave out `None` and `NaN`. |
+| Honest analyses | An analysis that is approximate says so in its name or docstring.                                                                                | `count_approx_duplicate_records` can overcount, and `find_near_duplicate_record_ids` can miss or wrongly group records.                                                                                                   |
+| No side effect  | The filter, sort and analysis functions do not modify their input, and accept any iterable of records, consumed once.                            | Some keep every record or every distinct value in memory.                                                                                                                                                                 |
 
 The limits of the [backing store](store.md#limits-of-the-backends) apply to a `RecordStore`.
 
@@ -145,7 +145,8 @@ filters, see [filtering](store.md#filtering).
 `filter_by_metadata_range` keeps records whose metadata field falls within an inclusive
 `[lower, upper]` range (either bound can be omitted), and `filter_by_metadata_values` keeps
 records whose metadata field is equal to one of the given values (in any iterable), with the same
-equality as `filter_by_metadata`:
+equality as `filter_by_metadata`. The range filter leaves out a record whose value is `None` (an
+absent value) or `NaN` (not ordered), also when no bound is given:
 
 ```pycon
 >>> from persista.record import Record, filter_by_metadata_range, filter_by_metadata_values
@@ -161,8 +162,8 @@ equality as `filter_by_metadata`:
 
 ```
 
-`sort_by_metadata` sorts records by a metadata key, placing records missing that key at the end
-by default:
+`sort_by_metadata` sorts records by a metadata key, placing records missing that key, or with a
+`None` or `NaN` value, at the end by default:
 
 ```pycon
 >>> from persista.record import Record, sort_by_metadata
