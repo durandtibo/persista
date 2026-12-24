@@ -253,7 +253,7 @@ order puts the data loss first, and keeps every step releasable.
 | 3    | The automatic purge logs its errors; `purge` reads 256 entries (F3).      | yes (behaviour) | #449 |
 | 4    | `retry_delay` in `persista.store.retry`, used by Redis and Postgres (F2). | no              | #450 |
 | 5    | `RecordStore.read_only` and delegation; one-pass orphan check (F5, F6).   | no              | #451 |
-| 6    | Refuse a `str` in `filter_by_metadata_values` (F4).                       | yes             |      |
+| 6    | Refuse a `str` in `filter_by_metadata_values` (F4).                       | yes             | #452 |
 | 7    | Remove `RetryPolicy.replace` (F7).                                        | yes             |      |
 
 The steps are independent of each other.

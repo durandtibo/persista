@@ -412,8 +412,9 @@ Behaviour changes:
   `Decimal`, a subclass of a built-in type or another object, and `ValueError` for `NaN`. Invalid
   parameters of an analysis raise `ValueError`.
 - `filter_by_metadata(records, key, None)` also keeps the records without the key, and `True` no
-  longer matches `1`. A `str` given as the accepted values of `filter_by_metadata_values` is read as
-  its characters.
+  longer matches `1`. A `str` or `bytes` given as the accepted values of
+  `filter_by_metadata_values` raises `TypeError`, instead of being read as its characters: give
+  `["abc"]` to accept one value.
 - A `Record` can be hashed, pickled and copied.
 - `RecordStore` has a `read_only` property, as a store does.
 - `RecordStore.set_many` resolves the records of one list that share an `id` with `on_conflict`.

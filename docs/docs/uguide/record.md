@@ -144,9 +144,10 @@ filters, see [filtering](store.md#filtering).
 
 `filter_by_metadata_range` keeps records whose metadata field falls within an inclusive
 `[lower, upper]` range (either bound can be omitted), and `filter_by_metadata_values` keeps
-records whose metadata field is equal to one of the given values (in any iterable), with the same
-equality as `filter_by_metadata`. The range filter leaves out a record whose value is `None` (an
-absent value) or `NaN` (not ordered), also when no bound is given:
+records whose metadata field is equal to one of the given values, with the same equality as
+`filter_by_metadata`. The values can be in any iterable except a `str` or `bytes`, which raises
+`TypeError`. The range filter leaves out a record whose value is `None` (an absent value) or `NaN`
+(not ordered), also when no bound is given:
 
 ```pycon
 >>> from persista.record import Record, filter_by_metadata_range, filter_by_metadata_values
