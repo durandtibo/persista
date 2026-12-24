@@ -268,13 +268,13 @@ Every other name, signature and import path is unchanged. Downstream use of the 
 One branch and one pull request per step, each with its guides, docstrings and migration entry. Step
 2 is stacked on step 1. The others are independent.
 
-| Step | Change                                                                             | Breaking        |
-| ---- | ---------------------------------------------------------------------------------- | --------------- |
-| 1    | Add `DecodeError`, and refuse a payload that is not a `dict` (F2).                 | yes             |
-| 2    | An unreadable entry is a miss and is purged; `purge` refuses a read-only (F1, F4). | yes (behaviour) |
-| 3    | Add `ignore_headers` to the cache transports (F3).                                 | no              |
-| 4    | Close the iterators of the async wrappers (F5).                                    | no              |
-| 5    | Remove the unused validators of `persista.http.retry` (F6).                        | yes             |
+| Step | Change                                                                             | Breaking        | PR   |
+| ---- | ---------------------------------------------------------------------------------- | --------------- | ---- |
+| 1    | Add `DecodeError`, and refuse a payload that is not a `dict` (F2).                 | yes             | #456 |
+| 2    | An unreadable entry is a miss and is purged; `purge` refuses a read-only (F1, F4). | yes (behaviour) |      |
+| 3    | Add `ignore_headers` to the cache transports (F3).                                 | no              |      |
+| 4    | Close the iterators of the async wrappers (F5).                                    | no              |      |
+| 5    | Remove the unused validators of `persista.http.retry` (F6).                        | yes             |      |
 
 ## 7. Tests and gates
 
