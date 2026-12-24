@@ -71,13 +71,11 @@ class Cache(MultilineDisplayMixin):
     ``expires_at`` is a Unix timestamp (``time.time()``), not a
     monotonic clock reading, because entries may be read back by a
     different process or after a restart of this one. Expiry is checked
-    when an entry is read: an expired entry is a miss, and it **stays in
-    the store until its key is read again** (or deleted, overwritten,
-    purged, or the cache cleared). There is no background eviction and no
-    size limit, so a cache that writes many keys that are never read again
-    grows until :meth:`purge` or :meth:`clear`. The read that deletes an expired entry can
-    remove a value that another writer stores between the read and the
-    deletion.
+    when an entry is read: an expired entry is a miss. A read never
+    modifies the store, so an expired entry **stays in the store until it
+    is deleted, overwritten, purged, or the cache cleared**. There is no
+    background eviction and no size limit, so a cache that writes many keys
+    grows until :meth:`purge` or :meth:`clear`.
 
     Concurrent misses on the same key can compute the value several
     times.
@@ -191,8 +189,8 @@ class Cache(MultilineDisplayMixin):
     def get(self, key: str, default: Any = None) -> Any:
         """Retrieve a value by its key.
 
-        If the entry has expired, it is deleted from the backing store
-        before ``default`` is returned.
+        An expired entry is a miss. It is not deleted: see
+        :meth:`purge`.
 
         Args:
             key: The key to look up.
@@ -230,7 +228,6 @@ class Cache(MultilineDisplayMixin):
         if entry is None:
             return default
         if self._is_expired(entry, time.time()):
-            self._store.delete(key)
             return default
         logger.debug("Cache hit: %s", key)
         return entry["value"]
@@ -241,7 +238,6 @@ class Cache(MultilineDisplayMixin):
         if entry is None:
             return default
         if self._is_expired(entry, time.time()):
-            await self._store.adelete(key)
             return default
         logger.debug("Cache hit: %s", key)
         return entry["value"]
@@ -256,8 +252,7 @@ class Cache(MultilineDisplayMixin):
         Returns:
             The cached value of each key that is a hit, keyed by the key.
             A missing or expired key is not in the result, so a cached
-            ``None`` is distinguished from a miss with ``in``. The expired
-            entries are deleted from the backing store.
+            ``None`` is distinguished from a miss with ``in``.
 
         Raises:
             RuntimeError: If the cache is closed.
@@ -275,18 +270,12 @@ class Cache(MultilineDisplayMixin):
             ```
         """
         keys = validate_keys(keys)
-        hits, expired = self._split_entries(keys, self._store.get_many(keys))
-        if expired:
-            self._store.delete_many(expired)
-        return hits
+        return self._select_hits(keys, self._store.get_many(keys))
 
     async def aget_many(self, keys: list[str]) -> dict[str, Any]:
         """Async equivalent of :meth:`get_many`."""
         keys = validate_keys(keys)
-        hits, expired = self._split_entries(keys, await self._store.aget_many(keys))
-        if expired:
-            await self._store.adelete_many(expired)
-        return hits
+        return self._select_hits(keys, await self._store.aget_many(keys))
 
     def contains(self, key: str) -> bool:
         """Indicate whether a key is present and unexpired.
@@ -296,8 +285,7 @@ class Cache(MultilineDisplayMixin):
 
         Returns:
             ``True`` if ``key`` has an entry that has not expired,
-            otherwise ``False``. An expired entry is deleted from the
-            backing store.
+            otherwise ``False``.
 
         Raises:
             RuntimeError: If the cache is closed.
@@ -792,11 +780,8 @@ class Cache(MultilineDisplayMixin):
         now = time.time()
         return [key for key, entry in entries.items() if self._is_expired(entry, now)]
 
-    def _split_entries(
-        self, keys: list[str], entries: list[dict[str, Any] | None]
-    ) -> tuple[dict[str, Any], list[str]]:
-        """Split a batch of entries of the store into hits and expired
-        keys.
+    def _select_hits(self, keys: list[str], entries: list[dict[str, Any] | None]) -> dict[str, Any]:
+        """Select the hits of a batch of entries of the store.
 
         Args:
             keys: The keys that were looked up.
@@ -804,21 +789,14 @@ class Cache(MultilineDisplayMixin):
                 ``None`` for the missing keys.
 
         Returns:
-            A ``(hits, expired_keys)`` tuple. ``hits`` maps each key that is
-            a hit to its cached value. ``expired_keys`` lists the keys whose
-            entry has expired and should be deleted.
+            The cached value of each key that is a hit, keyed by the key.
         """
         now = time.time()
-        hits: dict[str, Any] = {}
-        expired_keys: list[str] = []
-        for key, entry in zip(keys, entries, strict=True):
-            if entry is None:
-                continue
-            if self._is_expired(entry, now):
-                expired_keys.append(key)
-            else:
-                hits[key] = entry["value"]
-        return hits, expired_keys
+        return {
+            key: entry["value"]
+            for key, entry in zip(keys, entries, strict=True)
+            if entry is not None and not self._is_expired(entry, now)
+        }
 
     def _display_fields(self) -> dict[str, Any]:
         return {

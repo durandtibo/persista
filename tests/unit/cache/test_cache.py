@@ -14,9 +14,11 @@ from persista.cache.ttl import DEFAULT
 from persista.store.codec import PickleCodec
 from persista.store.in_memory import InMemoryStore
 from persista.store.null import NullStore
+from persista.store.sqlite import SQLiteStore
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Generator, Iterator
+    from pathlib import Path
 
 NOW = 1_000_000.0
 
@@ -267,18 +269,27 @@ def test_get_expired(cache: Cache, clock: list[float]) -> None:
     assert cache.get("key", MISSING) is MISSING
 
 
-def test_get_expired_deletes_entry(cache: Cache, clock: list[float]) -> None:
+def test_get_expired_keeps_entry(cache: Cache, clock: list[float]) -> None:
     cache.set("key", "value", ttl=10)
     clock[0] += 11
     cache.get("key")
-    assert cache._store.count() == 0
+    assert cache._store.count() == 1
 
 
-def test_expired_entry_stays_in_store_until_read(cache: Cache, clock: list[float]) -> None:
-    cache.set_many({"a": 1, "b": 2}, ttl=10)
+def test_purge_removes_expired_entry_that_was_read(cache: Cache, clock: list[float]) -> None:
+    cache.set("a", 1, ttl=10)
     clock[0] += 11
     cache.get("a")
-    assert list(cache._store.keys()) == ["b"]
+    assert cache.purge() == 1
+
+
+def test_get_expired_read_only_store(tmp_path: Path, clock: list[float]) -> None:
+    path = tmp_path / "cache.sqlite"
+    with Cache(SQLiteStore(path)) as writer:
+        writer.set("a", 1, ttl=10)
+    clock[0] += 11
+    with Cache(SQLiteStore(path, read_only=True)) as cache:
+        assert cache.get("a", MISSING) is MISSING
 
 
 def test_get_key_not_str(cache: Cache) -> None:
@@ -306,11 +317,11 @@ async def test_aget_expired(cache: Cache, clock: list[float]) -> None:
     assert await cache.aget("key", MISSING) is MISSING
 
 
-async def test_aget_expired_deletes_entry(cache: Cache, clock: list[float]) -> None:
+async def test_aget_expired_keeps_entry(cache: Cache, clock: list[float]) -> None:
     await cache.aset("key", "value", ttl=10)
     clock[0] += 11
     await cache.aget("key")
-    assert cache._store.count() == 0
+    assert cache._store.count() == 1
 
 
 ################################
@@ -359,11 +370,11 @@ def test_get_many_expired(cache: Cache, clock: list[float]) -> None:
     assert cache.get_many(["a", "b"]) == {"b": 2}
 
 
-def test_get_many_expired_deleted(cache: Cache, clock: list[float]) -> None:
+def test_get_many_expired_kept(cache: Cache, clock: list[float]) -> None:
     cache.set("a", 1, ttl=10)
     clock[0] += 11
     cache.get_many(["a"])
-    assert cache._store.count() == 0
+    assert cache._store.count() == 1
 
 
 def test_get_many_str(cache: Cache) -> None:
@@ -386,11 +397,11 @@ async def test_aget_many_expired(cache: Cache, clock: list[float]) -> None:
     assert await cache.aget_many(["a"]) == {}
 
 
-async def test_aget_many_expired_deleted(cache: Cache, clock: list[float]) -> None:
+async def test_aget_many_expired_kept(cache: Cache, clock: list[float]) -> None:
     await cache.aset("a", 1, ttl=10)
     clock[0] += 11
     await cache.aget_many(["a"])
-    assert cache._store.count() == 0
+    assert cache._store.count() == 1
 
 
 async def test_aget_many_str(cache: Cache) -> None:
@@ -415,11 +426,11 @@ def test_contains_expired(cache: Cache, clock: list[float]) -> None:
     assert not cache.contains("a")
 
 
-def test_contains_expired_deletes_entry(cache: Cache, clock: list[float]) -> None:
+def test_contains_expired_keeps_entry(cache: Cache, clock: list[float]) -> None:
     cache.set("a", 1, ttl=10)
     clock[0] += 11
     cache.contains("a")
-    assert cache._store.count() == 0
+    assert cache._store.count() == 1
 
 
 @pytest.mark.parametrize(("key", "expected"), [("a", True), ("none", True), ("b", False)])
@@ -1097,23 +1108,23 @@ def test_is_expired(expires_at: float | None, expected: bool) -> None:
     assert Cache._is_expired({"value": 1, "expires_at": expires_at}, NOW) is expected
 
 
-####################################
-#     Tests for _split_entries     #
-####################################
+##################################
+#     Tests for _select_hits     #
+##################################
 
 
-def test_split_entries(clock: list[float]) -> None:
+def test__select_hits(clock: list[float]) -> None:
     del clock
     entries = [
         {"value": 1, "expires_at": None},
         None,
         {"value": 3, "expires_at": NOW - 1},
     ]
-    assert Cache()._split_entries(["a", "b", "c"], entries) == ({"a": 1}, ["c"])
+    assert Cache()._select_hits(["a", "b", "c"], entries) == {"a": 1}
 
 
-def test_split_entries_empty() -> None:
-    assert Cache()._split_entries([], []) == ({}, [])
+def test__select_hits_empty() -> None:
+    assert Cache()._select_hits([], []) == {}
 
 
 #######################################
