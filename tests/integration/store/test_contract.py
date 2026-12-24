@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import sys
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -901,6 +902,9 @@ def test_filter_does_not_read_a_dotted_name_as_a_path(store: BaseStore) -> None:
     assert list(store.filter(**{"a.b": 1})) == ["flat"]
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 12), reason="Python 3.11 cannot serialize a value nested this deeply"
+)
 @pytest.mark.parametrize("expected", [1, "x"])
 def test_filter_deeply_nested_value(store: BaseStore, expected: object) -> None:
     # Deeper than what the JSON functions of SQLite accept.
