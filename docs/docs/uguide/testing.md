@@ -21,17 +21,17 @@ similarly for the other optional dependencies.
 
 ## Properties
 
-| Property               | Guarantee                                                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Utilities are a leaf   | `persista.utils` holds the helpers of the other sub-packages and imports none of them.                                         |
-| Optional dependencies  | `persista.utils.imports` has `is_<name>_available` and `check_<name>` for every optional library. Neither imports the library. |
-| Testing stays in tests | `persista.testing` needs `pytest`, and no library code imports it.                                                             |
+| Property               | Guarantee                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Utilities are a leaf   | `persista.utils` holds the helpers of the other sub-packages and imports none of them.                                                               |
+| Optional dependencies  | `persista.utils.imports` has `is_<name>_available` and `check_<name>` for every optional library. Both import it, so a broken one counts as missing. |
+| Testing stays in tests | `persista.testing` needs `pytest`, and no library code imports it.                                                                                   |
 
-A mark tells whether a library is installed, not whether a server that it talks to is reachable.
+A mark tells whether a library can be imported, not whether a server that it talks to is reachable.
 
 ## Checking for an Optional Dependency
 
-`is_<name>_available` returns whether a library is installed, and `check_<name>` raises
+`is_<name>_available` returns whether a library can be imported, and `check_<name>` raises
 `RuntimeError`, with the command that installs it, if it is not:
 
 ```pycon
