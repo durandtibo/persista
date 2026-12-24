@@ -2,7 +2,7 @@ r"""Benchmarks for the merges of ``PostgresStore``, on a real server.
 
 Set ``PERSISTA_TEST_POSTGRES_URL`` to the server to use. Run them with:
 
-    inv test.benchmark
+inv test.benchmark
 """
 
 from __future__ import annotations

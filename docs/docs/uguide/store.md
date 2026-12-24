@@ -190,15 +190,15 @@ object with four members, and it works with every store:
 >>> class GzipJsonCodec:
 ...     name = "json+gzip"
 ...     binary = True
+...
 ...     def encode(self, value):
 ...         return gzip.compress(JsonCodec().encode(value).encode())
+...
 ...     def decode(self, payload):
 ...         return JsonCodec().decode(gzip.decompress(payload))
-...
 >>> with SQLiteStore(":memory:", codec=GzipJsonCodec()) as store:
 ...     store.set("1", {"name": "Alice"})
 ...     print(store.get("1"))
-...
 {'name': 'Alice'}
 
 ```
@@ -405,7 +405,6 @@ read-only.
 >>> from persista.store import InMemoryStore
 >>> with InMemoryStore(read_only=True) as store:
 ...     store.set("1", {})
-...
 Traceback (most recent call last):
     ...
 PermissionError: InMemoryStore is read-only

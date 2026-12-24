@@ -739,7 +739,6 @@ class BaseStore(ABC):
         Calling ``close()`` on a closed store does nothing, since
         :meth:`__exit__` calls it unconditionally and callers may also
         close a store manually before using it as a context manager.
-
         """
         with self._lock:
             if not self._closed:
@@ -750,9 +749,9 @@ class BaseStore(ABC):
     async def aclose(self) -> None:
         """Async equivalent of :meth:`close`, which runs it in a thread.
 
-        A backend that is not thread-safe first runs the async calls that
-        were already made. A thread-safe backend does not wait for the
-        calls that are running.
+        A backend that is not thread-safe first runs the async calls
+        that were already made. A thread-safe backend does not wait for
+        the calls that are running.
         """
         if self.closed:
             self._shutdown_executor()

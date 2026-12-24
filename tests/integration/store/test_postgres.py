@@ -490,8 +490,8 @@ def test_filter_largest_pushed_down_int(store: PostgresStore, value: int) -> Non
     ],
 )
 def test_filter_uses_expression_index(store: PostgresStore, field: str, value: str | float) -> None:
-    r"""Test that PostgreSQL uses the documented index of a field for the
-    query of a filter."""
+    r"""Test that PostgreSQL uses the documented index of a field for
+    the query of a filter."""
     store.set_many({str(i): {"author": f"author-{i % 500}", "year": i % 500} for i in range(5000)})
     table = sql.Identifier(store._table)
     name = sql.Identifier(f"{store._table[-20:]}_index")
@@ -535,8 +535,8 @@ def test_merge_reads_again_after_a_concurrent_change(
     change: str,
     expected: dict[str, Any],
 ) -> None:
-    r"""Test that a merge sees a change committed between its read and its
-    write."""
+    r"""Test that a merge sees a change committed between its read and
+    its write."""
     if before is not None:
         store.set("1", before)
     merge = build_plan({"1": '{"b": 2}'}, "merge", JsonCodec())

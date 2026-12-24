@@ -575,8 +575,8 @@ def _validate_text(payload: Payload) -> Payload:
 
 
 def _validate_json(payload: Payload) -> str:
-    r"""Check that a ``JSON`` column can keep a document whose fields can be
-    read.
+    r"""Check that a ``JSON`` column can keep a document whose fields can
+    be read.
 
     Args:
         payload: A JSON document, as a ``str`` or as UTF-8 ``bytes``.
