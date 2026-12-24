@@ -11,6 +11,7 @@ __all__ = [
     "entry_to_response",
     "is_cacheable_request",
     "is_cacheable_response",
+    "normalize_header_names",
     "read_raw_body",
     "response_to_entry",
 ]
@@ -98,6 +99,33 @@ def is_cacheable_response(response: httpx.Response) -> bool:
     ) and "set-cookie" not in response.headers
 
 
+def normalize_header_names(names: Iterable[str], *, name: str) -> frozenset[str]:
+    r"""Validate a collection of header names and convert them to lower
+    case.
+
+    Args:
+        names: The names. An iterable is consumed once.
+        name: The name of the argument, shown in the error messages.
+
+    Returns:
+        The names in lower case, as a ``frozenset``.
+
+    Raises:
+        TypeError: If ``names`` is a ``str`` (a collection with one name is
+            expected) or is not an iterable of ``str``.
+
+    Example:
+        ```pycon
+        >>> from persista.http.httpx.cache_transport import normalize_header_names
+        >>> sorted(normalize_header_names(["X-Request-ID", "traceparent"], name="ignore_headers"))
+        ['traceparent', 'x-request-id']
+
+        ```
+    """
+    # The checks are those of a collection of methods.
+    return frozenset(item.lower() for item in normalize_methods(names, name=name))
+
+
 def read_raw_body(response: httpx.Response) -> bytes:
     r"""Read the body of the response of a sync transport as it was sent,
     without decoding it, and close the response.
@@ -153,17 +181,22 @@ async def aread_raw_body(response: httpx.Response) -> bytes:
         await response.aclose()
 
 
-def build_cache_key(request: httpx.Request) -> str:
+def build_cache_key(request: httpx.Request, *, ignore_headers: Iterable[str] = ()) -> str:
     r"""Derive the cache key of a request.
 
     Args:
         request: The request, as the transport receives it, so with the
             final URL and all the headers. Its body must not be a
             one-shot stream.
+        ignore_headers: The names (case-insensitive) of the headers that
+            are not part of the key.
 
     Returns:
-        A hash of the method, the URL, the headers (their names are
-        case-insensitive) and the body.
+        A hash of the method, the URL, the headers that are not ignored
+        (their names are case-insensitive) and the body.
+
+    Raises:
+        TypeError: If ``ignore_headers`` has a wrong type.
 
     Example:
         ```pycon
@@ -173,10 +206,20 @@ def build_cache_key(request: httpx.Request) -> str:
         >>> second = httpx.Request("GET", "https://example.com", headers={"x-a": "1"})
         >>> build_cache_key(first) == build_cache_key(second)
         True
+        >>> third = httpx.Request("GET", "https://example.com", headers={"X-A": "2"})
+        >>> build_cache_key(first, ignore_headers=("x-a",)) == build_cache_key(
+        ...     third, ignore_headers=("x-a",)
+        ... )
+        True
 
         ```
     """
-    headers = [(name.lower(), value) for name, value in request.headers.raw]
+    ignored = normalize_header_names(ignore_headers, name="ignore_headers")
+    headers = [
+        (lower, value)
+        for name, value in request.headers.raw
+        if (lower := name.lower()).decode("latin-1") not in ignored
+    ]
     return hash_canonical(
         (
             "persista.http.httpx.transport",
@@ -265,7 +308,7 @@ class CacheTransport(httpx.BaseTransport):
     A transport receives the final request, after the ``base_url``, the
     cookies and the ``auth`` of the client, and one request per redirect.
     A cached response is served only for a request with the same method,
-    URL, headers and body, so a request authenticated by a header is
+    URL, headers (except those of ``ignore_headers``) and body, so a request authenticated by a header is
     cached under a key that contains it. A request whose body is a
     one-shot stream is not cached, and neither is one with
     ``extensions={"persista_cache": False}``.
@@ -285,10 +328,15 @@ class CacheTransport(httpx.BaseTransport):
         cache: The cache, which the caller opens and closes.
         cacheable_methods: The HTTP methods (case-insensitive) whose
             responses are cached.
+        ignore_headers: The names (case-insensitive) of the headers that
+            are not part of the cache key, such as ``x-request-id`` or
+            ``traceparent``. They are still sent. Ignoring a header that
+            changes the answer serves a wrong response.
 
     Raises:
         RuntimeError: If the ``httpx`` package is not installed.
-        TypeError: If ``cacheable_methods`` has a wrong type.
+        TypeError: If ``cacheable_methods`` or ``ignore_headers`` has a
+            wrong type.
 
     Example:
         ```pycon
@@ -320,11 +368,13 @@ class CacheTransport(httpx.BaseTransport):
         *,
         cache: Cache,
         cacheable_methods: Iterable[str] = ("GET",),
+        ignore_headers: Iterable[str] = (),
     ) -> None:
         check_httpx()
         self._transport = transport
         self._cache = cache
         self._cacheable_methods = normalize_methods(cacheable_methods, name="cacheable_methods")
+        self._ignore_headers = normalize_header_names(ignore_headers, name="ignore_headers")
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         r"""Return the response of a request, from the cache if it can.
@@ -344,7 +394,7 @@ class CacheTransport(httpx.BaseTransport):
         """
         if not is_cacheable_request(request, cacheable_methods=self._cacheable_methods):
             return self._transport.handle_request(request)
-        key = build_cache_key(request)
+        key = build_cache_key(request, ignore_headers=self._ignore_headers)
         if (entry := self._cache.get(key)) is not None:
             logger.debug(
                 "Serving %s %s from cache", request.method, redact_url_credentials(request.url)
@@ -376,10 +426,15 @@ class AsyncCacheTransport(httpx.AsyncBaseTransport):
         cache: The cache, which the caller opens and closes.
         cacheable_methods: The HTTP methods (case-insensitive) whose
             responses are cached.
+        ignore_headers: The names (case-insensitive) of the headers that
+            are not part of the cache key, such as ``x-request-id`` or
+            ``traceparent``. They are still sent. Ignoring a header that
+            changes the answer serves a wrong response.
 
     Raises:
         RuntimeError: If the ``httpx`` package is not installed.
-        TypeError: If ``cacheable_methods`` has a wrong type.
+        TypeError: If ``cacheable_methods`` or ``ignore_headers`` has a
+            wrong type.
 
     Example:
         ```pycon
@@ -408,18 +463,20 @@ class AsyncCacheTransport(httpx.AsyncBaseTransport):
         *,
         cache: Cache,
         cacheable_methods: Iterable[str] = ("GET",),
+        ignore_headers: Iterable[str] = (),
     ) -> None:
         check_httpx()
         self._transport = transport
         self._cache = cache
         self._cacheable_methods = normalize_methods(cacheable_methods, name="cacheable_methods")
+        self._ignore_headers = normalize_header_names(ignore_headers, name="ignore_headers")
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         r"""Async equivalent of
         :meth:`CacheTransport.handle_request`."""
         if not is_cacheable_request(request, cacheable_methods=self._cacheable_methods):
             return await self._transport.handle_async_request(request)
-        key = build_cache_key(request)
+        key = build_cache_key(request, ignore_headers=self._ignore_headers)
         if (entry := await self._cache.aget(key)) is not None:
             logger.debug(
                 "Serving %s %s from cache", request.method, redact_url_credentials(request.url)

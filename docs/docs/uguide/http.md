@@ -62,12 +62,13 @@ given. Proxies, `verify`, `cert` and `http2` are options of the inner transport,
 What the HTTP helpers guarantee, and where each guarantee stops. The
 [properties of the package](package.md) apply too.
 
-| Property           | Guarantee                                                                                                      | Limits                                                                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| The client `httpx` | Every method and option of the client keeps its meaning, with or without retries and cache.                    | The proxy environment variables are not used with a transport. A miss that can be cached reads the whole body.             |
-| Safe retries       | Only the idempotent methods are retried by default, never sooner than the server asks.                         | A method that HTTP defines as idempotent may not be on your server. An error raised while the body is read is not retried. |
-| Faithful cache     | A response from the cache has the URL, status, headers, content and `history` of the one that the server sent. | `extensions` (the HTTP version and reason phrase of the server) and `elapsed` are not those of the original.               |
-| Sound cache        | A cached response is served only for a request with the same method, URL, headers and body.                    | The key does not describe the inner transport (proxy, TLS), and `Cache-Control`, `ETag` and `Vary` are not interpreted.    |
+| Property           | Guarantee                                                                                                                   | Limits                                                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The client `httpx` | Every method and option of the client keeps its meaning, with or without retries and cache.                                 | The proxy environment variables are not used with a transport. A miss that can be cached reads the whole body.                                                              |
+| Safe retries       | Only the idempotent methods are retried by default, never sooner than the server asks.                                      | A method that HTTP defines as idempotent may not be on your server. An error raised while the body is read is not retried.                                                  |
+| Faithful cache     | A response from the cache has the URL, status, headers, content and `history` of the one that the server sent.              | `extensions` (the HTTP version and reason phrase of the server) and `elapsed` are not those of the original.                                                                |
+| Sound cache        | By default, a cached response is served only for a request with the same method, URL, headers and body.                     | A header named in `ignore_headers` is not compared. The key does not describe the inner transport (proxy, TLS), and `Cache-Control`, `ETag` and `Vary` are not interpreted. |
+| Usable cache       | The caller can name the headers that do not change the answer, with `ignore_headers`, so that such a request can still hit. | Nothing checks that an ignored header does not change the answer.                                                                                                           |
 
 ## Retries
 
@@ -163,7 +164,8 @@ client. A cached response is served only for a request with the same:
 
 - method;
 - URL, with its query parameters;
-- headers, including the `Authorization` header of `auth` and the cookies;
+- headers, including the `Authorization` header of `auth` and the cookies, except the
+  [ignored ones](#ignored-headers);
 - body.
 
 So an authenticated request is cached, under a key that contains its credentials, and two users do
@@ -175,6 +177,37 @@ A request is not cached if its body is a one-shot stream (an iterator, a file or
 The key does not describe the inner transport (proxy, TLS settings): do not share a cache between
 clients for which it changes the response. A read-only cache serves the hits, and the misses are not
 written. A closed cache raises `RuntimeError`.
+
+### Ignored Headers
+
+A header that changes on each call, such as the `x-request-id` or `traceparent` that a tracing
+library adds, gives each request its own key, so it never hits. Name such headers in
+`ignore_headers` (case-insensitive). They are still sent to the server:
+
+```pycon
+>>> import httpx
+>>> from persista.cache import Cache
+>>> from persista.http.httpx import CacheTransport
+>>> calls = []
+>>> def handler(request):
+...     calls.append(request.headers["x-request-id"])
+...     return httpx.Response(200, text="ok")
+...
+>>> with Cache() as cache:
+...     transport = CacheTransport(
+...         httpx.MockTransport(handler), cache=cache, ignore_headers=("x-request-id",)
+...     )
+...     with httpx.Client(transport=transport) as client:
+...         for request_id in ["1", "2"]:
+...             _ = client.get("https://example.com", headers={"x-request-id": request_id})
+...
+>>> calls
+['1']
+
+```
+
+:warning: Ignoring a header that changes the answer (such as `Authorization`, `Cookie` or
+`Accept-Language`) gives a wrong hit, for example the response of one user served to another.
 
 ## Credentials in Errors and Logs
 
