@@ -12,7 +12,7 @@ from persista.utils import imports
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-MODULE = "persista.utils.imports"
+MODULE = "persista.utils.imports.optional"
 
 # Each library, and the name that installs it.
 LIBRARIES = [

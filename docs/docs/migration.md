@@ -51,7 +51,7 @@ between, or use two environments. Make a copy of your data first.
 | the `aiosqlite` extra and its helpers and `pytest` marks   | nothing to install: `SQLiteStore` runs its calls in a thread |
 | `persista.utils.imports.<name>_available` (the decorators) | `if is_<name>_available():`                                  |
 | `persista.utils.imports.raise_<name>_missing_error`        | `check_<name>()`                                             |
-| the modules `persista.utils.imports.<name>`                | `persista.utils.imports`, now one module                     |
+| the modules `persista.utils.imports.<name>`                | `persista.utils.imports`                                     |
 | `persista.utils.asyncio` (`EmptyAsyncIterator`)            | an async generator of your own                               |
 | `persista.utils.path.prepare_store_path`                   | `coola.utils.path.sanitize_path`, then `Path.mkdir`          |
 
