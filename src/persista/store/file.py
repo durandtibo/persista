@@ -7,8 +7,7 @@ percent-encoded, so two keys never differ only by the case of their file
 names, which some file systems ignore.
 
 Every write takes an exclusive lock (``fcntl.flock``) on the file
-``.persista.lock`` of the directory, except on Windows, which has no
-``fcntl``.
+``.persista.lock`` of the directory.
 """
 
 from __future__ import annotations
@@ -16,10 +15,10 @@ from __future__ import annotations
 __all__ = ["FileStore"]
 
 import contextlib
+import fcntl
 import logging
 import os
 import re
-import sys
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, unquote
 from uuid import uuid4
@@ -30,9 +29,6 @@ from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
 from persista.store.encoding import payload_to_bytes
-
-if sys.platform != "win32":
-    import fcntl
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
@@ -101,9 +97,7 @@ class FileStore(BaseStore, MultilineDisplayMixin):
     ``"raise"``, ``"skip"`` or ``"merge"`` is atomic against the other
     instances and processes that write the directory with a
     ``FileStore``. Reads take no lock. The lock is advisory: it does not
-    stop other programs. It is not reliable on every network file system,
-    and there is none on Windows, where these writes are atomic within
-    one instance only.
+    stop other programs. It is not reliable on every network file system.
 
     The async methods run in a worker thread of the store.
 
@@ -408,7 +402,7 @@ def _lock_directory(path: Path) -> Generator[None]:
 
     The lock is an ``fcntl.flock`` on the file ``.persista.lock`` of the
     directory, which is created if needed and never removed. It is not
-    reentrant. On Windows, no lock is taken.
+    reentrant.
 
     Args:
         path: The directory.
@@ -420,9 +414,6 @@ def _lock_directory(path: Path) -> Generator[None]:
         OSError: If the lock file cannot be opened or locked, for example
             if the directory does not exist.
     """
-    if sys.platform == "win32":
-        yield
-        return
     lock_path = path / _LOCK_FILE_NAME
     try:
         descriptor = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o666)

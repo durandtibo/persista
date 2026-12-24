@@ -6,7 +6,6 @@ from __future__ import annotations
 import asyncio
 import multiprocessing
 import os
-import sys
 import threading
 from concurrent.futures import ProcessPoolExecutor
 from typing import TYPE_CHECKING
@@ -81,9 +80,7 @@ def test_failed_write_leaves_no_temporary_file(tmp_path: Path) -> None:
     assert file_names(tmp_path) == ["a.json"]
 
 
-@pytest.mark.skipif(
-    sys.platform == "win32" or os.geteuid() == 0, reason="Requires file permissions"
-)
+@pytest.mark.skipif(os.geteuid() == 0, reason="Requires file permissions")
 def test_unreadable_file_raises(tmp_path: Path) -> None:
     r"""Test that a file that cannot be read is not reported as a
     missing key."""
@@ -165,7 +162,6 @@ def merge_in_process(path: str, prefix: str) -> None:
             store.set("a", {f"{prefix}-{index}": index}, on_conflict="merge")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Requires fcntl")
 def test_merge_does_not_lose_updates_of_two_processes(tmp_path: Path) -> None:
     r"""Test that concurrent merges of two processes into one directory
     keep every field."""

@@ -38,7 +38,7 @@ between, or use two environments. Make a copy of your data first.
   reject it.
 - **NaN and infinity.** A JSON value that the old version stored with `NaN` or an infinity is
   read, but writing it back, also through `on_conflict="merge"`, raises `ValueError`.
-- **File stores on a case-insensitive file system** (the default of macOS and Windows). An old file
+- **File stores on a case-insensitive file system** (the default of macOS). An old file
   such as `User.json` is not listed, but the file system gives it to the key `user`, which reads it
   and overwrites it. Rename or remove these files before you use the directory.
 - **Mixed versions.** Do not let the two versions write the same data at the same time. In

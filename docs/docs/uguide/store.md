@@ -51,7 +51,7 @@ What every store guarantees, and where each guarantee stops. The
 | Value domain         | A value is a `dict` that the codec of the store can encode (`JsonCodec` by default, `PickleCodec` on request).                                                                                                                | `PostgresStore` with a `JsonCodec` rejects a NUL character in a string. The libraries limit the size of a value.                                                                                                                                          |
 | Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`, the same on every backend that uses the same codec. A value that would lose data raises.                                                                              | `JsonCodec` reads a tuple back as a list, and a subclass of a built-in type as that type.                                                                                                                                                                 |
 | Isolation            | Mutating a value that was passed to a store or returned by it never changes the stored value.                                                                                                                                 | None.                                                                                                                                                                                                                                                     |
-| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                                          | `FileStore`: the lock is [advisory](#file-store), and there is none on Windows. SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                      |
+| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                                          | `FileStore`: the lock is [advisory](#file-store). SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                                                    |
 | One conflict rule    | Two writes of one key in one call or batch follow `on_conflict`, like two calls.                                                                                                                                              | None.                                                                                                                                                                                                                                                     |
 | One filter semantics | `filter` matches the equality of top-level fields with the types of JSON (`True` is not `1`, `1` is `1.0`); `None` matches a null or absent field. Any field name works.                                                      | A list and a tuple are equal. A PostgreSQL integer filter does not select a number that [another program wrote](#indexing-a-filtered-field) with more digits than a float keeps.                                                                          |
 | Bounded reads        | An iteration holds at most `batch_size` values, and a `filter` its matches and one batch.                                                                                                                                     | Some backends keep [all the keys](#iterating-over-a-store) in memory.                                                                                                                                                                                     |
@@ -455,7 +455,7 @@ default `JsonCodec`, the files are JSON files (`.json`) that any tool can read; 
 
 - **File names.** The name of a file is the percent-encoded key, so a key such as `../a` cannot
   leave the directory. Upper-case ASCII letters are encoded too, so that two keys never differ only
-  by the case of their file names, which some file systems (the default ones of macOS and Windows)
+  by the case of their file names, which some file systems (the default one of macOS)
   ignore.
 - **Key length.** A file name has at most 255 characters. With `JsonCodec`, this allows 250
   characters among `a-z`, `0-9` and `_.-~`; an encoded byte takes 3 characters, so only 83
@@ -466,8 +466,7 @@ default `JsonCodec`, the files are JSON files (`.json`) that any tool can read; 
   `.persista.lock` of the directory, so `on_conflict="raise"`, `"skip"` and `"merge"` are atomic
   against the other instances and processes that write the directory with a `FileStore`. Reads take
   no lock. The lock is advisory, so it does not stop other programs. It is not reliable on every
-  network file system, and Windows has no `fcntl`: there these writes are atomic within one instance
-  only.
+  network file system.
 - **Other files.** The store only lists, counts and deletes the files whose name is the encoding of
   a key. Codecs of different names have different extensions, so their stores ignore each other's files.
 
