@@ -74,8 +74,8 @@ def test_compute_value_frequency_unhashable_values() -> None:
     records = records_of(["x", "y"], ["x", "y"], "['x', 'y']", ("x", "y"))
     assert compute_value_frequency(records) == {
         "x": {
-            "top_values": [(["x", "y"], 2), ("['x', 'y']", 1), (("x", "y"), 1)],
-            "distinct_count": 3,
+            "top_values": [(["x", "y"], 3), ("['x', 'y']", 1)],
+            "distinct_count": 2,
         }
     }
 

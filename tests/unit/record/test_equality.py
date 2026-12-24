@@ -35,7 +35,6 @@ def test_encode_value_equal(first: object, second: object) -> None:
         pytest.param(1, True, id="int-bool"),
         pytest.param("1", True, id="str-bool"),
         pytest.param(0, None, id="int-none"),
-        pytest.param([1, 2], (1, 2), id="list-tuple"),
         pytest.param([1, 2], [2, 1], id="order"),
         pytest.param({"a": None}, {}, id="none-absent"),
         pytest.param(b"a", "a", id="bytes-str"),

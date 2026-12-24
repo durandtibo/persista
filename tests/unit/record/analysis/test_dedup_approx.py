@@ -83,7 +83,6 @@ def test_count_approx_duplicate_records_default_args_do_not_raise() -> None:
         pytest.param(1, "1", id="int-str"),
         pytest.param(1, True, id="int-bool"),
         pytest.param("1", True, id="str-bool"),
-        pytest.param([1, 2], (1, 2), id="list-tuple"),
         pytest.param({"a": None}, {}, id="none-absent"),
     ],
 )

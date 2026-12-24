@@ -57,10 +57,11 @@ def encode_canonical(value: Any, *, numbers_by_value: bool = False) -> bytes:
 
     Args:
         value: The value to encode.
-        numbers_by_value: If ``True``, a number is encoded by its value,
-            at any depth, as :func:`persista.store.predicate.values_equal`
-            compares it: a ``float`` with an integral value is encoded as
-            the ``int`` (``1.0`` as ``1``, and ``-0.0`` as ``0``), and
+        numbers_by_value: If ``True``, values are encoded as
+            :func:`persista.store.predicate.values_equal` compares them,
+            at any depth: a ``float`` with an integral value is encoded as
+            the ``int`` (``1.0`` as ``1``, and ``-0.0`` as ``0``), a
+            ``tuple`` as a ``list``, a ``frozenset`` as a ``set``, and
             ``NaN``, which is equal to nothing, raises. ``True`` and ``1``
             keep different encodings. :mod:`persista.record.equality`
             uses it; the keys of the cache do not.
@@ -193,7 +194,8 @@ def _encode_collection(value: Any, parents: set[int], numbers_by_value: bool) ->
         value: The collection to encode.
         parents: The identifiers of the collections that contain
             ``value``. It is the same after a successful call.
-        numbers_by_value: Whether the numbers are encoded by their value.
+        numbers_by_value: Whether the numbers are encoded by their value,
+            and ``tuple`` and ``frozenset`` as ``list`` and ``set``.
 
     Returns:
         The encoding: the tag of the type, the number of items, and the
@@ -216,6 +218,8 @@ def _encode_collection(value: Any, parents: set[int], numbers_by_value: bool) ->
         msg = f"Cannot encode a {kind.__name__} that contains itself"
         raise ValueError(msg)
     parents.add(marker)
+    if numbers_by_value and (kind is tuple or kind is frozenset):
+        tag = _TAGS[list if kind is tuple else set]
     if kind is dict:
         # Sorted by the encoding of the key, then of the value: two
         # different NaN objects are two keys with the same encoding.

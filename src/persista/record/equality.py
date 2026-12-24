@@ -3,15 +3,14 @@ r"""Define when two metadata values of records are equal.
 The identifiers derived by :meth:`persista.record.Record.from_metadata`
 and the analyses of :mod:`persista.record.analysis` use this equality. It
 is the canonical encoding of :mod:`persista.utils.canonical`, with the
-numbers encoded by their value:
+values encoded as :func:`persista.store.predicate.values_equal`, which
+the filters and ``Record.__eq__`` use, compares them:
 
 - ``1``, ``"1"`` and ``True`` are three different values;
-- ``1`` and ``1.0`` are equal, and so are ``0.0`` and ``-0.0``, as for the
-  filters (:func:`persista.store.predicate.values_equal`);
+- ``1`` and ``1.0`` are equal, and so are ``0.0`` and ``-0.0``;
 - the order of the keys of a ``dict`` does not matter;
-- a ``list`` and a ``tuple`` are different values, and so are a ``set`` and
-  a ``frozenset``. The filters compare them as the arrays and the sets of
-  JSON, which does not tell them apart;
+- a ``list`` and a ``tuple`` with equal items are equal, and so are a
+  ``set`` and a ``frozenset``: JSON does not tell them apart;
 - ``NaN`` is equal to nothing, so a value that contains it raises
   ``ValueError``;
 - only ``None``, ``bool``, ``int``, ``float``, ``str``, ``bytes``, ``list``,
