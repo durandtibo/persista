@@ -769,6 +769,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#building-a-store-from-a-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building a Store from a Configuration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#choosing-a-store" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1415,6 +1426,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#building-a-store-from-a-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building a Store from a Configuration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#choosing-a-store" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1860,6 +1882,34 @@ given scheme:</p>
 <span class="k">with</span> <span class="n">store_from_uri</span><span class="p">(</span><span class="s2">"mycustom://..."</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
     <span class="o">...</span>
 </code></pre></div>
+<h2 id="building-a-store-from-a-configuration">Building a Store from a Configuration<a class="headerlink" href="#building-a-store-from-a-configuration" title="Permanent link">&para;</a></h2>
+<p><code>persista</code> has no factory classes. To choose a store in a configuration file, describe it with a
+<code>dict</code> and build it with <code>resolve_object</code> from
+<a href="https://github.com/durandtibo/coola"><code>coola.factory</code></a> (<code>coola</code> is a dependency of <code>persista</code>).
+The <code>_target_</code> key is the fully qualified name of the class, and the other keys are the arguments of
+its constructor:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">coola.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_object</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">config</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.store.SQLiteStore"</span><span class="p">,</span> <span class="s2">"database"</span><span class="p">:</span> <span class="s2">":memory:"</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">resolve_object</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseStore</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Intro to Python"</span><span class="p">})</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">store</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">))</span>
+<span class="go">SQLiteStore</span>
+<span class="go">{'title': 'Intro to Python'}</span>
+</code></pre></div>
+<ul>
+<li>Each call with a <code>dict</code> builds a new store. An object that is already an instance of <code>cls</code> is
+  returned as it is, so a function can accept either a store or its configuration.</li>
+<li><code>resolve_object</code> raises <code>TypeError</code> if the <code>dict</code> has no <code>_target_</code> key, or if the result is not an
+  instance of <code>cls</code>. Like the constructor, it does not open the store.</li>
+<li>Only the outer <code>dict</code> is built: a configuration nested in one of its values is passed to the
+  constructor as a plain <code>dict</code>. Build the inner object first, as shown for
+  <a href="../cache/#building-a-cache-from-a-configuration">a cache</a> and
+  <a href="../record/#building-a-record-store-from-a-configuration">a record store</a>.</li>
+</ul>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <code>resolve_object</code> imports and calls whatever <code>_target_</code> names, so a configuration can run
+arbitrary code. Only use it with a configuration from a trusted source.</p>
 <h2 id="choosing-a-store">Choosing a Store<a class="headerlink" href="#choosing-a-store" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

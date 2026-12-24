@@ -667,6 +667,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Class-Based Clients with Caching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-identifies-a-cached-response" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Identifies a Cached Response
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requests-that-are-not-cached" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requests That Are Not Cached
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#responses-from-the-cache" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Responses From the Cache
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1091,6 +1130,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Class-Based Clients with Caching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-identifies-a-cached-response" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Identifies a Cached Response
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requests-that-are-not-cached" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requests That Are Not Cached
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#responses-from-the-cache" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Responses From the Cache
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1240,22 +1318,53 @@ methods (plus <code>request</code> for an arbitrary method), and add optional re
     <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">)</span>
     <span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
 </code></pre></div>
-<p>Pass a <code>Cache</code> (see the <a href="../cache/">caching user guide</a>) to cache successful responses, keyed on
-the method, URL, and request kwargs. Caching is opt-in per HTTP method via <code>cacheable_methods</code>,
-which defaults to <code>{"GET"}</code>:</p>
+<p>Pass an open <code>Cache</code> (see the <a href="../cache/">caching user guide</a>) to cache successful responses.
+Caching is opt-in per HTTP method via <code>cacheable_methods</code>, which defaults to <code>{"GET"}</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">HttpClient</span>
 
-<span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">()</span> <span class="k">as</span> <span class="n">httpx_client</span><span class="p">:</span>
-    <span class="n">client</span> <span class="o">=</span> <span class="n">HttpClient</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">httpx_client</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">Cache</span><span class="p">(</span><span class="n">default_ttl</span><span class="o">=</span><span class="mi">60</span><span class="p">))</span>
+<span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">()</span> <span class="k">as</span> <span class="n">httpx_client</span><span class="p">,</span> <span class="n">Cache</span><span class="p">(</span><span class="n">default_ttl</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
+    <span class="n">client</span> <span class="o">=</span> <span class="n">HttpClient</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">httpx_client</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
     <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">)</span>  <span class="c1"># fetched and cached</span>
     <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">)</span>  <span class="c1"># served from the cache</span>
 </code></pre></div>
-<p>A cache hit reconstructs an <code>httpx.Response</code> with the same status code, headers, and content as
-the original; only 2xx responses are cached. <code>timeout</code>, <code>max_retries</code>, and <code>retry_status_codes</code>
-can all be set once at construction and overridden per call.</p>
+<p>Only 2xx responses are cached. <code>timeout</code>, <code>max_retries</code>, and <code>retry_status_codes</code> can all be set
+once at construction and overridden per call.</p>
+<h3 id="what-identifies-a-cached-response">What Identifies a Cached Response<a class="headerlink" href="#what-identifies-a-cached-response" title="Permanent link">&para;</a></h3>
+<p>The cache key is computed from the request that <code>client.build_request</code> builds, so a cached response
+is served only for a request with the same:</p>
+<ul>
+<li>method;</li>
+<li>final URL, including the <code>base_url</code> and the query parameters of the client and of the call;</li>
+<li>headers, including those set on the client and the cookies (of the client and of the call);</li>
+<li>body (<code>content</code>, <code>data</code>, or <code>json</code>);</li>
+<li>redirect setting (<code>follow_redirects</code>).</li>
+</ul>
+<p>For example, two clients with different <code>Authorization</code> headers can share a cache without seeing
+each other's responses. A server that sets a cookie changes the next request of the same client,
+which is then a cache miss.</p>
+<h3 id="requests-that-are-not-cached">Requests That Are Not Cached<a class="headerlink" href="#requests-that-are-not-cached" title="Permanent link">&para;</a></h3>
+<p>The request is sent, and the cache is neither read nor written, when:</p>
+<ul>
+<li>it has an <code>auth</code>, set on the client or passed to the call (pass <code>auth=None</code> to disable the <code>auth</code>
+  of the client for a call), or credentials in its URL (<code>https://user:password@host</code>);</li>
+<li>its body is streamed: an iterator or a file passed as <code>content</code>, or a <code>files</code> upload;</li>
+<li>the client has request event hooks, which can change the request after the key is computed;</li>
+<li>the call passes <code>extensions</code>, which can change how the request is sent.</li>
+</ul>
+<p>The key does not describe the transport of the client (proxy, TLS settings, custom transport), nor
+what a subclass of the client adds when it sends a request: do not share a cache between clients
+for which these change the response. The <code>Cache-Control</code>, <code>ETag</code>, and <code>Vary</code> headers are not
+interpreted.</p>
+<h3 id="responses-from-the-cache">Responses From the Cache<a class="headerlink" href="#responses-from-the-cache" title="Permanent link">&para;</a></h3>
+<p>A cache hit reconstructs an <code>httpx.Response</code> with the status code, headers, and content of the
+original, and with the request of the current call, so <code>json()</code> and <code>raise_for_status()</code> work as
+on the original response. The content is stored decoded: the <code>content-encoding</code>, <code>content-length</code>,
+and <code>transfer-encoding</code> headers of the original are not kept, and <code>content-length</code> is the length of
+the decoded content. Transport details are not kept either (for example <code>history</code>, <code>extensions</code>,
+and <code>elapsed</code>), and repeated headers are joined into one.</p>
 <p><code>AsyncHttpClient</code> is the async counterpart, wrapping an <code>httpx.AsyncClient</code> and caching through
 the <code>Cache</code>'s async (<code>a</code>-prefixed) methods:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>

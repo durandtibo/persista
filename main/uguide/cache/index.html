@@ -669,6 +669,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#building-a-cache-from-a-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building a Cache from a Configuration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#api-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1148,6 +1159,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#building-a-cache-from-a-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building a Cache from a Configuration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#api-reference" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1320,8 +1342,8 @@ store is still accessed synchronously; only the function is awaited:</p>
 <span class="go">[4]</span>
 </code></pre></div>
 <h2 id="memoizing-functions-with-cachememoize">Memoizing Functions with <code>Cache.memoize</code><a class="headerlink" href="#memoizing-functions-with-cachememoize" title="Permanent link">&para;</a></h2>
-<p><code>Cache.memoize</code> is a decorator that caches a function's return value, keyed on the function name
-and its arguments. It works on both sync and <code>async def</code> functions:</p>
+<p><code>Cache.memoize</code> is a decorator that caches a function's return value, keyed on the module and
+name of the function and on its arguments. It works on both sync and <code>async def</code> functions:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">calls</span> <span class="o">=</span> <span class="p">[]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">Cache</span><span class="p">()</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
@@ -1345,11 +1367,13 @@ via <code>make_key</code> (see <a href="#cache-keys">Cache Keys</a> below):</p>
   across Python versions and processes, but requires every argument to be JSON-serializable.
   <code>"pickle"</code> supports a broader range of argument types, at the cost of a key that is only stable
   within a single Python version.</li>
-<li><code>ignore_non_serializable</code>: if <code>True</code>, positional arguments and keyword argument values that
-  aren't serializable with <code>strategy</code> are silently dropped before computing the key, instead of
-  raising an error. This is useful when a function takes an argument that will never be
-  serializable (e.g. a logger or a client instance) but shouldn't prevent caching — calls that
-  differ only in that argument then share the same cache entry.</li>
+<li><code>ignore_non_serializable</code>: if <code>True</code>, the values of keyword arguments that aren't serializable
+  with <code>strategy</code> are left out of the key, instead of raising an error. This is useful when a
+  function takes an argument that will never be serializable (e.g. a logger or a client instance)
+  but shouldn't prevent caching: calls that differ only in the value of that argument then share the
+  same cache entry. The argument must be passed by keyword: a positional argument is never left out,
+  so a call with a non-serializable positional argument raises an error. This includes <code>self</code> when
+  a method is decorated.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">calls</span> <span class="o">=</span> <span class="p">[]</span>
@@ -1487,8 +1511,14 @@ affects both:</p>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">set_cache</span><span class="p">(</span><span class="n">previous</span><span class="p">)</span>  <span class="c1"># restore the previous default cache</span>
 </code></pre></div>
 <h2 id="cache-keys">Cache Keys<a class="headerlink" href="#cache-keys" title="Permanent link">&para;</a></h2>
-<p>Internally, <code>memoize</code>, <code>cached</code>, and <code>async_cached</code> derive a cache key from the function's
-qualified name and its arguments using <code>make_key</code>, which serializes <code>(func, args, kwargs)</code> with
+<p>Internally, <code>memoize</code>, <code>amemoize</code>, <code>cached</code>, and <code>async_cached</code> derive a cache key with
+<code>make_call_key</code>, which identifies the function by its module and qualified name (<code>__module__</code> and
+<code>__qualname__</code>) and passes them with the arguments to <code>make_key</code>. Functions with the same name in
+different modules therefore have different keys, while two functions with the same module and
+qualified name (e.g. two closures returned by the same factory) share their keys. A decorated bound
+method is identified by the name of the method, not by its instance, which is not part of its
+arguments: decorate it only if the result does not depend on the instance.</p>
+<p><code>make_key</code> serializes the name, <code>args</code>, and <code>kwargs</code> with
 sorted keyword argument keys and hashes the result. Calls with the same arguments (regardless of
 keyword argument order) map to the same key:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_key</span>
@@ -1514,19 +1544,54 @@ keyword argument order) map to the same key:</p>
 </code></pre></div>
 <p>By default, an argument that isn't serializable with <code>strategy</code> raises an error when the key is
 computed — meaning the decorated function can't be called with that argument at all. Pass
-<code>ignore_non_serializable=True</code> to instead silently drop non-serializable positional arguments and
-keyword argument values before computing the key:</p>
+<code>ignore_non_serializable=True</code> to instead leave the values of non-serializable keyword arguments
+out of the key:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_key</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">make_key</span><span class="p">(</span><span class="s2">"add"</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()),</span> <span class="p">{},</span> <span class="n">ignore_non_serializable</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">==</span> <span class="n">make_key</span><span class="p">(</span>
-<span class="gp">... </span>    <span class="s2">"add"</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,),</span> <span class="p">{},</span> <span class="n">ignore_non_serializable</span><span class="o">=</span><span class="kc">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">make_key</span><span class="p">(</span><span class="s2">"add"</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,),</span> <span class="p">{</span><span class="s2">"lock"</span><span class="p">:</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()},</span> <span class="n">ignore_non_serializable</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">==</span> <span class="n">make_key</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="s2">"add"</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,),</span> <span class="p">{</span><span class="s2">"lock"</span><span class="p">:</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()},</span> <span class="n">ignore_non_serializable</span><span class="o">=</span><span class="kc">True</span>
 <span class="gp">... </span><span class="p">)</span>
 <span class="go">True</span>
 </code></pre></div>
 <p>This is useful for arguments that will never be serializable (e.g. a logger or a client instance)
-but that shouldn't block caching. Note that since the argument is dropped rather than incorporated
-into the key, calls that differ <em>only</em> in such an argument are treated as the same call and share
-a cached result — make sure that's the behavior you want before enabling it for a given argument.</p>
+but that shouldn't block caching. The name of the argument stays in the key, but its value does
+not, so calls that differ <em>only</em> in such a value are treated as the same call and share a cached
+result — make sure that's the behavior you want before enabling it for a given function.</p>
+<p>Positional arguments are never left out, because the remaining arguments would shift and different
+calls would share a key:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">make_key</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">make_key</span><span class="p">(</span><span class="s2">"add"</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()),</span> <span class="p">{},</span> <span class="n">ignore_non_serializable</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">TypeError</span>: <span class="n">Object of type lock is not JSON serializable...</span>
+</code></pre></div>
+<h2 id="building-a-cache-from-a-configuration">Building a Cache from a Configuration<a class="headerlink" href="#building-a-cache-from-a-configuration" title="Permanent link">&para;</a></h2>
+<p><code>persista</code> has no factory classes. To describe a cache in a configuration, use <code>resolve_object</code> from
+<a href="https://github.com/durandtibo/coola"><code>coola.factory</code></a>: the <code>_target_</code> key is the fully qualified
+name of the class, and the other keys are the arguments of its constructor.
+<code>resolve_object</code> does not build a configuration nested in another one, so build the store first and
+pass it to the cache:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">coola.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_object</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">config</span> <span class="o">=</span> <span class="p">{</span>
+<span class="gp">... </span>    <span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.cache.Cache"</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="s2">"store"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.store.SQLiteStore"</span><span class="p">,</span> <span class="s2">"database"</span><span class="p">:</span> <span class="s2">":memory:"</span><span class="p">},</span>
+<span class="gp">... </span>    <span class="s2">"default_ttl"</span><span class="p">:</span> <span class="mi">60</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">store</span> <span class="o">=</span> <span class="n">resolve_object</span><span class="p">(</span><span class="n">config</span><span class="p">[</span><span class="s2">"store"</span><span class="p">],</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseStore</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">resolve_object</span><span class="p">({</span><span class="o">**</span><span class="n">config</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">:</span> <span class="n">store</span><span class="p">},</span> <span class="bp">cls</span><span class="o">=</span><span class="n">Cache</span><span class="p">)</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"greeting"</span><span class="p">,</span> <span class="s2">"hello"</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"greeting"</span><span class="p">))</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">cache</span><span class="o">.</span><span class="n">default_ttl</span><span class="p">)</span>
+<span class="go">hello</span>
+<span class="go">60</span>
+</code></pre></div>
+<p>A configuration without a <code>store</code> key builds a cache with a new <code>InMemoryStore</code>, and needs a single
+call: <code>resolve_object({"_target_": "persista.cache.Cache"}, cls=Cache)</code>. Only use <code>resolve_object</code>
+with a configuration from a trusted source, because it imports and calls whatever <code>_target_</code> names.
+See <a href="../store/#building-a-store-from-a-configuration">building a store from a configuration</a>.</p>
 <h2 id="api-reference">API Reference<a class="headerlink" href="#api-reference" title="Permanent link">&para;</a></h2>
 <p>See the <a href="../../refs/cache/">reference documentation</a> for the full API.</p>
 

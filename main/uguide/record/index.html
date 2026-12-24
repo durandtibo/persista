@@ -689,6 +689,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Persisting Records with RecordStore">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#building-a-record-store-from-a-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building a Record Store from a Configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1162,6 +1179,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Persisting Records with RecordStore">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#building-a-record-store-from-a-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building a Record Store from a Configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1401,13 +1435,37 @@ author name and topic, useful for tests, demos, and prototyping:</p>
 </code></pre></div>
 <p>Every store also exposes <code>a</code>-prefixed asynchronous methods (<code>aget</code>, <code>aset_many</code>, <code>afilter</code>, ...),
 mirroring <code>BaseStore</code>'s async API.</p>
-<p><code>resolve_record_store</code> resolves a <code>BaseRecordStore</code> from either an existing instance or an
-<code>objectory</code> factory configuration dict, the same way <code>persista.store.resolve</code> works for
-key-value stores:</p>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryRecordStore</span><span class="p">,</span> <span class="n">resolve_record_store</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">store</span> <span class="o">=</span> <span class="n">resolve_record_store</span><span class="p">(</span><span class="n">InMemoryRecordStore</span><span class="p">())</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">store</span> <span class="o">=</span> <span class="n">resolve_record_store</span><span class="p">({</span><span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.record.store.InMemoryRecordStore"</span><span class="p">})</span>
+<h3 id="building-a-record-store-from-a-configuration">Building a Record Store from a Configuration<a class="headerlink" href="#building-a-record-store-from-a-configuration" title="Permanent link">&para;</a></h3>
+<p><code>persista</code> has no factory classes. To describe a record store in a configuration, use
+<code>resolve_object</code> from <a href="https://github.com/durandtibo/coola"><code>coola.factory</code></a>: the <code>_target_</code> key is
+the fully qualified name of the class, and the other keys are the arguments of its constructor.
+<code>resolve_object</code> does not build a configuration nested in another one, so build the store first and
+pass it to the <code>RecordStore</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">coola.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_object</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseRecordStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">config</span> <span class="o">=</span> <span class="p">{</span>
+<span class="gp">... </span>    <span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.record.store.RecordStore"</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="s2">"store"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.store.SQLiteStore"</span><span class="p">,</span> <span class="s2">"database"</span><span class="p">:</span> <span class="s2">":memory:"</span><span class="p">},</span>
+<span class="gp">... </span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">store</span> <span class="o">=</span> <span class="n">resolve_object</span><span class="p">(</span><span class="n">config</span><span class="p">[</span><span class="s2">"store"</span><span class="p">],</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseStore</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">resolve_object</span><span class="p">({</span><span class="o">**</span><span class="n">config</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">:</span> <span class="n">store</span><span class="p">},</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseRecordStore</span><span class="p">)</span> <span class="k">as</span> <span class="n">record_store</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">record_store</span><span class="o">.</span><span class="n">set_many</span><span class="p">([</span><span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="s2">"Alice"</span><span class="p">})])</span>
+<span class="gp">... </span>    <span class="n">record_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span>
+<span class="go">Record(id='1', metadata={'author': 'Alice'})</span>
 </code></pre></div>
+<p>A ready-to-use backend has no nested configuration, and needs a single call:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">coola.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_object</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseRecordStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">config</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.record.store.SQLiteRecordStore"</span><span class="p">,</span> <span class="s2">"database"</span><span class="p">:</span> <span class="s2">":memory:"</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">record_store</span> <span class="o">=</span> <span class="n">resolve_object</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseRecordStore</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">type</span><span class="p">(</span><span class="n">record_store</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
+<span class="go">'SQLiteRecordStore'</span>
+</code></pre></div>
+<p>Only use <code>resolve_object</code> with a configuration from a trusted source, because it imports and calls
+whatever <code>_target_</code> names. See
+<a href="../store/#building-a-store-from-a-configuration">building a store from a configuration</a>.</p>
 <h2 id="analyzing-a-corpus-of-records">Analyzing a Corpus of Records<a class="headerlink" href="#analyzing-a-corpus-of-records" title="Permanent link">&para;</a></h2>
 <p><code>persista.record.analysis</code> provides single-pass, streaming-friendly checks over a corpus of
 records (a list, generator, or other iterable) to spot data-quality issues before they cause

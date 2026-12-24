@@ -2145,10 +2145,23 @@ enabled for <code>method</code>.</p>
 optional response caching.</p>
 <p>Retry behavior is delegated to :func:<code>~persista.http.httpx.send_request</code>.
 Caching is opt-in: it is only performed when <code>cache</code> is given, and
-only for methods listed in <code>cacheable_methods</code>. Cached entries store
-the response's status code, headers, and content, so a cache hit
-reconstructs an :class:<code>httpx.Response</code> equivalent to the one that
-was cached. Only successful (2xx) responses are cached.</p>
+only for methods listed in <code>cacheable_methods</code>. Only successful
+(2xx) responses are cached.</p>
+<p>A cached response is served only for a request with the same method,
+final URL (including the <code>base_url</code> and parameters of the client),
+headers (including those of the client and the cookies), body, and
+redirect setting, as built by
+:meth:<code>httpx.Client.build_request</code>. The cache is not used at all for
+a request that has an <code>auth</code> (of the client or of the call) or
+credentials in its URL, a streaming body (including <code>files</code>
+uploads), or <code>extensions</code>, nor for a client with request event
+hooks. The <code>Cache-Control</code>, <code>ETag</code> and <code>Vary</code> headers are not
+interpreted.</p>
+<p>A response from the cache has the status code, headers and content of
+the one that was cached, except the <code>content-encoding</code>,
+<code>content-length</code> and <code>transfer-encoding</code> headers (the content is
+stored decoded, and <code>content-length</code> is that of the decoded
+content). Its <code>request</code> is the request of the current call.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
