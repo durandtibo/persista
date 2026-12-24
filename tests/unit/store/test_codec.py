@@ -375,8 +375,8 @@ def test_json_codec_decode_invalid_payload_raises() -> None:
         JsonCodec().decode("{")
 
 
-def test_json_codec_get_repr_kwargs() -> None:
-    assert JsonCodec()._get_repr_kwargs() == {}
+def test_json_codec_display_fields() -> None:
+    assert JsonCodec()._display_fields() == {}
 
 
 #################################
@@ -435,5 +435,5 @@ def test_pickle_codec_decode_str_raises() -> None:
         PickleCodec().decode("abc")
 
 
-def test_pickle_codec_get_repr_kwargs() -> None:
-    assert PickleCodec()._get_repr_kwargs() == {}
+def test_pickle_codec_display_fields() -> None:
+    assert PickleCodec()._display_fields() == {}

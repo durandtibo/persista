@@ -11,12 +11,12 @@ import weakref
 from typing import TYPE_CHECKING, Any
 
 from coola.display import MultilineDisplayMixin
-from coola.utils.imports import lazy_import
 from coola.utils.path import sanitize_path
 
 from persista.store.sql import SQLStore
 from persista.store.validation import validate_field_name
 from persista.utils.imports import check_duckdb
+from persista.utils.lazy import lazy_import
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence

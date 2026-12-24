@@ -763,7 +763,7 @@ class Cache(MultilineDisplayMixin):
                 hits[key] = entry["value"]
         return hits, expired_keys
 
-    def _get_repr_kwargs(self) -> dict[str, Any]:
+    def _display_fields(self) -> dict[str, Any]:
         return {
             "store": self._store,
             "default_ttl": self._default_ttl,

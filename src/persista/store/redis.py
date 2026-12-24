@@ -11,13 +11,13 @@ from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
 from coola.display import MultilineDisplayMixin
 from coola.utils.batching import batchify
-from coola.utils.imports import lazy_import
 
 from persista.store.base import BaseStore
 from persista.store.loop_clients import LoopClients
 from persista.store.uri import split_uri
 from persista.store.validation import check_is_open, validate_namespace
 from persista.utils.imports import check_redis
+from persista.utils.lazy import lazy_import
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Iterator, Mapping
@@ -531,7 +531,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         pipe.delete(*self._value_names(raw_keys))
         pipe.srem(self._keys_set, *raw_keys)
 
-    def _get_repr_kwargs(self) -> dict[str, Any]:
+    def _display_fields(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "url": _redact_url(self._url),
             "namespace": self._namespace,

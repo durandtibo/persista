@@ -261,12 +261,12 @@ def test__iter_batches_deleting_yielded_keys_visits_every_key(
     assert keys == ["1", "2", "3"]
 
 
-def test__get_repr_kwargs(filled_store: InMemoryStore) -> None:
-    assert filled_store._get_repr_kwargs() == {"closed": False}
+def test__display_fields(filled_store: InMemoryStore) -> None:
+    assert filled_store._display_fields() == {"closed": False}
 
 
-def test__get_repr_kwargs_closed() -> None:
-    assert InMemoryStore()._get_repr_kwargs() == {"closed": True}
+def test__display_fields_closed() -> None:
+    assert InMemoryStore()._display_fields() == {"closed": True}
 
 
 # --- isolation: mutating a value never changes the stored value ---

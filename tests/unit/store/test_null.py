@@ -205,5 +205,5 @@ def test__contains_many(store: NullStore) -> None:
     assert store._contains_many(["1"]) == set()
 
 
-def test__get_repr_kwargs(store: NullStore) -> None:
-    assert store._get_repr_kwargs() == {"closed": False}
+def test__display_fields(store: NullStore) -> None:
+    assert store._display_fields() == {"closed": False}

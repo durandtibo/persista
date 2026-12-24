@@ -125,7 +125,7 @@ def test_count_approx_duplicate_records_invalid_expected_record_count(
 
 @pytest.mark.parametrize("fp_rate", [0.0, 1.0, -0.1, 1.5, math.nan])
 def test_count_approx_duplicate_records_invalid_fp_rate(fp_rate: float) -> None:
-    with pytest.raises(ValueError, match=r"fp_rate must be in \(0, 1\)"):
+    with pytest.raises(ValueError, match=r"fp_rate must be in the range \(0, 1\)"):
         count_approx_duplicate_records([], expected_record_count=10, fp_rate=fp_rate)
 
 

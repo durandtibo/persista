@@ -14,7 +14,7 @@ import math
 import struct
 from typing import Any
 
-from coola.hashing import hash_bytes
+from persista.utils.hashing import hash_bytes
 
 _FLOAT = struct.Struct(">d")
 # The tag of each type of collection.

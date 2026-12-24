@@ -271,7 +271,7 @@ class JsonCodec(InlineDisplayMixin):
             payload = payload.decode("utf-8", "surrogatepass")
         return json.loads(payload)
 
-    def _get_repr_kwargs(self) -> dict[str, Any]:
+    def _display_fields(self) -> dict[str, Any]:
         return {}
 
 
@@ -334,5 +334,5 @@ class PickleCodec(InlineDisplayMixin):
             raise TypeError(msg)
         return pickle.loads(payload)  # noqa: S301
 
-    def _get_repr_kwargs(self) -> dict[str, Any]:
+    def _display_fields(self) -> dict[str, Any]:
         return {}

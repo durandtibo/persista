@@ -514,18 +514,18 @@ def test_repr_reads_nothing(filled_store: LmdbStore, monkeypatch: pytest.MonkeyP
 
 
 @lmdb_available
-def test__get_repr_kwargs_closed(tmp_path: Path) -> None:
-    assert LmdbStore(tmp_path)._get_repr_kwargs() == {
+def test__display_fields_closed(tmp_path: Path) -> None:
+    assert LmdbStore(tmp_path)._display_fields() == {
         "path": str(tmp_path.resolve()),
         "closed": True,
     }
 
 
 @lmdb_available
-def test__get_repr_kwargs_options(tmp_path: Path) -> None:
+def test__display_fields_options(tmp_path: Path) -> None:
     codec = PickleCodec()
     store = LmdbStore(tmp_path, codec=codec, read_only=True, max_readers=7)
-    assert store._get_repr_kwargs() == {
+    assert store._display_fields() == {
         "path": str(tmp_path.resolve()),
         "closed": True,
         "codec": codec,

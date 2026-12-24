@@ -981,10 +981,10 @@ async def test_async_context_manager_closes_on_exception() -> None:
     assert store.closed
 
 
-# --- _get_repr_kwargs ---
+# --- _display_fields ---
 
 
-def test_get_repr_kwargs(store: RecordStore) -> None:
-    kwargs = store._get_repr_kwargs()
+def test_display_fields(store: RecordStore) -> None:
+    kwargs = store._display_fields()
     assert set(kwargs.keys()) == {"store"}
     assert isinstance(kwargs["store"], BaseStore)

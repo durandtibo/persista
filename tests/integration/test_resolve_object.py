@@ -168,7 +168,7 @@ def test_resolve_object_store_new_object_per_call() -> None:
 
 def test_resolve_object_store_missing_target() -> None:
     """Test that a configuration without ``_target_`` is rejected."""
-    with pytest.raises(TypeError, match=r"missing the `_target_` key"):
+    with pytest.raises(TypeError, match=r"a configuration needs the `_target_` key"):
         resolve_object({"database": ":memory:"}, cls=BaseStore)
 
 
