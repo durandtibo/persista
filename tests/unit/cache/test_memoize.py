@@ -10,6 +10,7 @@ import pytest
 from persista.cache.cache import Cache
 from persista.cache.memoize import (
     _bind_arguments,
+    _is_async_callable,
     build_key_function,
     check_memoize_options,
     memoize_with,
@@ -567,3 +568,49 @@ def test_memoize_with_one_shot_ignore_applied_twice(cache: Cache) -> None:
     second = decorator(add)
     second(1, object())
     assert cache.contains(build_key_function(add, ignore=["y"])((1,), {}))
+
+
+########################################
+#     Tests for _is_async_callable     #
+########################################
+
+
+class AsyncCallable:
+    async def __call__(self, x: int = 1) -> int:
+        return x
+
+
+class SyncCallable:
+    def __call__(self) -> int:
+        return 1
+
+
+async def async_function() -> None:
+    pass
+
+
+@pytest.mark.parametrize(
+    "func",
+    [
+        async_function,
+        AsyncCallable(),
+        functools.partial(async_function),
+        functools.partial(AsyncCallable()),
+        functools.partial(functools.partial(AsyncCallable()), 2),
+    ],
+)
+def test__is_async_callable_true(func: Callable[..., Any]) -> None:
+    assert _is_async_callable(func)
+
+
+@pytest.mark.parametrize(
+    "func", [add, len, SyncCallable(), AsyncCallable, functools.partial(add, 1)]
+)
+def test__is_async_callable_false(func: Callable[..., Any]) -> None:
+    assert not _is_async_callable(func)
+
+
+async def test_memoize_with_async_callable_object_caches_the_result(cache: Cache) -> None:
+    func = memoize_with(lambda: cache, key=str)(AsyncCallable())
+    await func(3)
+    assert await cache.aget("3") == 3

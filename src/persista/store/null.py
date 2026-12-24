@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from typing import Self
 
+    from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
 
 
@@ -30,14 +31,20 @@ class NullStore(BaseStore, InlineDisplayMixin):
     nothing is ever stored, ``on_conflict="raise"`` can never
     actually raise ``KeyError`` here, unlike other
     :class:`~persista.store.BaseStore` implementations. The arguments are
-    checked like in the other stores: in particular, a value must be
-    representable in JSON.
+    checked like in the other stores: in particular, the codec of the
+    store must be able to encode a value.
 
     This is primarily useful for plugging into
     :class:`~persista.cache.cache.Cache` to disable caching without
     changing any calling code: every lookup misses, so
-    ``get_or_compute``/``memoize`` always recompute the value. The cached
-    values must then be representable in JSON.
+    ``get_or_compute``/``memoize`` always recompute the value. The codec
+    of the store must be able to encode these values: use a
+    :class:`~persista.store.PickleCodec` to disable a cache that holds
+    values that JSON cannot represent.
+
+    Args:
+        codec: The codec that checks the discarded values. Defaults to a
+            :class:`~persista.store.JsonCodec`.
 
     Example:
         ```pycon
@@ -48,6 +55,12 @@ class NullStore(BaseStore, InlineDisplayMixin):
         ...     cache.get("greeting") is None
         ...
         True
+        >>> from persista.store import PickleCodec
+        >>> with Cache(store=NullStore(codec=PickleCodec())) as cache:
+        ...     cache.set("tags", {"python"})
+        ...     cache.get("tags") is None
+        ...
+        True
 
         ```
     """
@@ -55,8 +68,8 @@ class NullStore(BaseStore, InlineDisplayMixin):
     # There is no data to protect.
     _thread_safe = True
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, *, codec: Codec | None = None) -> None:
+        super().__init__(codec=codec)
 
     def to_uri(self) -> str:
         return "null://"

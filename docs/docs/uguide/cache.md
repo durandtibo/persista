@@ -167,8 +167,9 @@ a generator, a lock, or an instance of a class defined inside a function, raises
 
 The codec of the backing store decides which values can be cached. For example, a cache over
 `InMemoryStore()`, which uses `JsonCodec`, returns a tuple as a list and rejects a set.
-`NullStore`, which disables caching, also uses `JsonCodec`: it rejects the values that JSON cannot
-represent, although it does not keep them.
+`NullStore`, which disables caching, also uses `JsonCodec` by default: it rejects the values that
+JSON cannot represent, although it does not keep them. To disable the default cache, which pickles
+its values, use `Cache(NullStore(codec=PickleCodec()))`.
 
 Pass any other `BaseStore` to persist cached values, e.g. to share a cache across processes with
 `RedisStore`:
