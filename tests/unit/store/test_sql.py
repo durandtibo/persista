@@ -21,7 +21,7 @@ from persista.store.sql import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping
+    from collections.abc import Generator
     from pathlib import Path
 
     from persista.store import Codec
@@ -679,41 +679,29 @@ def test__iter_key_batches_key_inserted_before_the_position(filled_store: SQLite
 # --- filter ---
 
 
-def keep_all(batch: Mapping[str, Payload]) -> dict[str, Any]:
-    r"""Select every pair of a batch, without decoding it."""
-    return dict(batch)
+def candidates(store: SQLiteStore, fields: dict[str, Any]) -> list[str]:
+    r"""Return the keys of the candidates of a filter."""
+    return [key for batch in store._iter_candidates(fields) for key in batch]
 
 
-def test__filter_json_codec_selects_in_sql(filled_store: SQLiteStore) -> None:
-    assert filled_store._filter({"a": 2}, keep_all) == {"2": '{"a": 2}'}
+def test__iter_candidates_json_codec_selects_in_sql(filled_store: SQLiteStore) -> None:
+    assert candidates(filled_store, {"a": 2}) == ["2"]
 
 
 @pytest.mark.parametrize("codec", [PickleCodec(), CustomJsonCodec()])
-def test__filter_other_codec_selects_every_pair(codec: Codec) -> None:
+def test__iter_candidates_other_codec_selects_every_pair(codec: Codec) -> None:
     with SQLiteStore(codec=codec) as store:
         store.set_many({"1": {"a": 1}, "2": {"a": 2}})
-        assert list(store._filter({"a": 2}, keep_all)) == ["1", "2"]
+        assert candidates(store, {"a": 2}) == ["1", "2"]
 
 
-def test__filter_reads_the_rows_in_batches(store: SQLiteStore) -> None:
+def test__iter_candidates_reads_the_rows_in_batches(store: SQLiteStore) -> None:
     store.set_many({str(i): {} for i in range(600)})
-    sizes: list[int] = []
-
-    def select(batch: Mapping[str, Payload]) -> dict[str, Any]:
-        sizes.append(len(batch))
-        return {}
-
-    store._filter({}, select)
-    assert sizes == [256, 256, 88]
+    assert [len(batch) for batch in store._iter_candidates({})] == [256, 256, 88]
 
 
-def test__filter_no_match(filled_store: SQLiteStore) -> None:
-    assert filled_store._filter({"a": 4}, keep_all) == {}
-
-
-def test__filter_closed_store() -> None:
-    with pytest.raises(RuntimeError, match=r"SQLiteStore is not open"):
-        SQLiteStore()._filter({}, keep_all)
+def test__iter_candidates_no_match(filled_store: SQLiteStore) -> None:
+    assert candidates(filled_store, {"a": 4}) == []
 
 
 def test_filter_custom_json_codec_applies_predicate() -> None:

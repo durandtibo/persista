@@ -505,9 +505,9 @@ def test__iter_key_batches_empty(store: PostgresStore, connection: MagicMock) ->
 
 
 @psycopg_available
-def test__filter_json(store: PostgresStore, connection: MagicMock) -> None:
+def test__iter_candidates_json(store: PostgresStore, connection: MagicMock) -> None:
     server = server_cursor(connection, [("a", "{}")])
-    assert store._filter({"author": "Alice"}, dict) == {"a": "{}"}
+    assert list(store._iter_candidates({"author": "Alice"})) == [{"a": "{}"}]
     query, params = server.execute.call_args.args
     assert (text(query), params) == (
         "SELECT key, value::text FROM \"store\" WHERE value->>'author' = %s::text",
@@ -516,31 +516,27 @@ def test__filter_json(store: PostgresStore, connection: MagicMock) -> None:
 
 
 @psycopg_available
-def test__filter_uses_a_server_side_cursor(store: PostgresStore, connection: MagicMock) -> None:
+def test__iter_candidates_uses_a_server_side_cursor(
+    store: PostgresStore, connection: MagicMock
+) -> None:
     server_cursor(connection, [])
-    store._filter({}, dict)
+    list(store._iter_candidates({}))
     connection.cursor.assert_called_once_with(name="persista_filter")
 
 
 @psycopg_available
-def test__filter_no_match(store: PostgresStore, connection: MagicMock) -> None:
+def test__iter_candidates_no_match(store: PostgresStore, connection: MagicMock) -> None:
     server_cursor(connection, [])
-    assert store._filter({"a": 1}, dict) == {}
+    assert list(store._iter_candidates({"a": 1})) == []
 
 
 @psycopg_available
-def test__filter_pickle(connection: MagicMock) -> None:
+def test__iter_candidates_pickle(connection: MagicMock) -> None:
     connection.execute.return_value = cursor(PICKLE_COLUMNS)
     with PostgresStore(URL, codec=PickleCodec()) as store:
         server = server_cursor(connection, [("a", b"x")])
-        assert store._filter({"author": "Alice"}, dict) == {"a": b"x"}
+        assert list(store._iter_candidates({"author": "Alice"})) == [{"a": b"x"}]
         assert "WHERE" not in text(server.execute.call_args.args[0])
-
-
-@psycopg_available
-def test__filter_closed_store() -> None:
-    with pytest.raises(RuntimeError, match=r"PostgresStore is not open"):
-        PostgresStore(URL)._filter({}, dict)
 
 
 @psycopg_available

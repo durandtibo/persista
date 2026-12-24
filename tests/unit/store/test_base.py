@@ -125,17 +125,14 @@ class ListIteratorStore(DictStore):
         return iter([dict(self.data)])
 
 
-class FilterStore(DictStore):
-    r"""Record the fields given to ``_filter``, and select every pair
-    twice."""
+class CandidatesStore(DictStore):
+    r"""Record the fields given to ``_iter_candidates``, and yield every
+    pair twice."""
 
-    def _filter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
-        self.record("filter", dict(fields))
-        return {**select(self.data), **select(self.data)}
+    def _iter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
+        self.record("candidates", dict(fields))
+        yield dict(self.data)
+        yield dict(self.data)
 
 
 class KeysOnlyStore(DictStore):
@@ -1021,14 +1018,14 @@ def test_base_store_filter_reads_in_batches(store: DictStore) -> None:
 
 
 def test_base_store_filter_applies_filter_to_candidates() -> None:
-    store = open_store(FilterStore)
+    store = open_store(CandidatesStore)
     assert store.filter(a=3) == {"3": {"a": 3}}
 
 
 def test_base_store_filter_gives_fields_to_candidates() -> None:
-    store = open_store(FilterStore)
+    store = open_store(CandidatesStore)
     store.filter(a=3)
-    assert store.calls == [("filter", {"a": 3})]
+    assert store.calls == [("candidates", {"a": 3})]
 
 
 async def test_base_store_afilter(store: DictStore) -> None:
@@ -1042,7 +1039,7 @@ async def test_base_store_afilter_any_field_name(store: DictStore, field: str) -
 
 
 async def test_base_store_afilter_applies_filter_to_candidates() -> None:
-    store = open_store(FilterStore)
+    store = open_store(CandidatesStore)
     assert await store.afilter(a=3) == {"3": {"a": 3}}
     await store.aclose()
 
@@ -1305,15 +1302,24 @@ def test_base_store__contains_many(store: DictStore) -> None:
     assert store._contains_many(["1", "missing", "1"]) == {"1"}
 
 
-def test_base_store__filter_selects_every_value(store: DictStore) -> None:
-    batches: list[dict[str, Payload]] = []
+def test_base_store__iter_candidates_yields_every_pair(store: DictStore) -> None:
+    assert list(store._iter_candidates({"a": 1})) == [store.data]
 
-    def select(batch: Mapping[str, Payload]) -> dict[str, dict[str, Any]]:
-        batches.append(dict(batch))
-        return {}
 
-    store._filter({"a": 1}, select)
-    assert batches == [store.data]
+def test_base_store_filter_holds_the_lock_between_batches() -> None:
+    held = []
+
+    class LockCheckStore(DictStore):
+        def _iter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
+            del fields
+            yield dict(self.data)
+            other = threading.Thread(target=lambda: held.append(not self._lock.acquire(False)))
+            other.start()
+            other.join()
+
+    store = open_store(LockCheckStore)
+    store.filter(a=1)
+    assert held == [True]
 
 
 @pytest.mark.parametrize(

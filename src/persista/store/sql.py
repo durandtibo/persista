@@ -28,7 +28,7 @@ from coola.utils.batching import batchify
 from persista.store.base import BaseStore
 from persista.store.codec import JsonCodec
 from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
-from persista.store.validation import is_valid_field_name, validate_is_open
+from persista.store.validation import is_valid_field_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -626,23 +626,15 @@ class SQLStore(BaseStore):
                 return
             rows = self._fetch(_SELECT_NEXT_KEYS, [rows[-1][0], batch_size])
 
-    def _filter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
+    def _iter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
         # One query, read in batches: with keyset batches, a database
         # sorts the matches of an indexed field again for every batch.
         where, params = build_where(
             fields if can_push_down(self._codec) else {}, self._filter_condition
         )
         query = f"{_SELECT_ALL} WHERE {where}" if where else _SELECT_ALL
-        matches: dict[str, dict[str, Any]] = {}
-        with self._guard:
-            validate_is_open(self)
-            for rows in self._fetch_batches(query, params, _SCAN_BATCH_SIZE):
-                matches.update(select(dict(rows)))
-        return matches
+        for rows in self._fetch_batches(query, params, _SCAN_BATCH_SIZE):
+            yield dict(rows)
 
     ###########################
     #     Template helpers    #

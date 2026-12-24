@@ -261,8 +261,10 @@ an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-fiel
 
 A subclass of `BaseStore` no longer implements the public methods. It calls `super().__init__()`,
 implements `to_uri`, `from_uri(uri, **kwargs)` and the primitives, which receive
-checked keys and encoded payloads. A faster `filter` is written in `_filter(fields, select)`, which
-replaces `_filter_candidates`. See [writing a custom
+checked keys and encoded payloads. A faster `filter` is written in `_iter_candidates(fields)`, which
+replaces `_filter_candidates` and `_filter(fields, select)`: it yields batches of payloads, and
+`filter` applies the predicate. On a backend that is not thread-safe, `filter` now holds the lock
+for the whole scan, not for one batch at a time. See [writing a custom
 store](uguide/store.md#writing-a-custom-store).
 
 ## Factories
