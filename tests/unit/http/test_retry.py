@@ -11,11 +11,9 @@ from persista.http.retry import (
     DEFAULT_RETRY_STATUS_CODES,
     IDEMPOTENT_METHODS,
     RetryPolicy,
+    _normalize_status_codes,
     normalize_methods,
-    normalize_status_codes,
     parse_retry_after,
-    validate_max_delay,
-    validate_max_retries,
 )
 
 # Sun, 06 Nov 1994 08:49:37 GMT, in seconds since the epoch.
@@ -295,85 +293,80 @@ def test_retry_policy_get_delay_invalid_attempt(attempt: int) -> None:
         RetryPolicy().get_delay(attempt)
 
 
-##########################################
-#     Tests for validate_max_retries     #
-##########################################
+###############################################
+#     Tests for the checks of RetryPolicy     #
+###############################################
 
 
 @pytest.mark.parametrize("max_retries", [0, 1, 1000])
-def test_validate_max_retries_valid(max_retries: int) -> None:
-    validate_max_retries(max_retries)
+def test_retry_policy_max_retries_valid(max_retries: int) -> None:
+    assert RetryPolicy(max_retries=max_retries).max_retries == max_retries
 
 
 @pytest.mark.parametrize("max_retries", [1.0, "1", None, True])
-def test_validate_max_retries_wrong_type(max_retries: Any) -> None:
+def test_retry_policy_max_retries_wrong_type(max_retries: Any) -> None:
     with pytest.raises(TypeError, match=r"max_retries must be an int"):
-        validate_max_retries(max_retries)
-
-
-def test_validate_max_retries_negative() -> None:
-    with pytest.raises(ValueError, match=r"max_retries must be greater than or equal to 0, got -1"):
-        validate_max_retries(-1)
-
-
-########################################
-#     Tests for validate_max_delay     #
-########################################
+        RetryPolicy(max_retries=max_retries)
 
 
 @pytest.mark.parametrize("max_delay", [0, 0.0, 1.5, 86400, Fraction(1, 2)])
-def test_validate_max_delay_valid(max_delay: float) -> None:
-    validate_max_delay(max_delay)
+def test_retry_policy_max_delay_valid(max_delay: float) -> None:
+    assert RetryPolicy(max_delay=max_delay).max_delay == float(max_delay)
 
 
 @pytest.mark.parametrize("max_delay", ["1", None, True, 1j])
-def test_validate_max_delay_wrong_type(max_delay: Any) -> None:
+def test_retry_policy_max_delay_wrong_type(max_delay: Any) -> None:
     with pytest.raises(TypeError, match=r"max_delay must be a real number"):
-        validate_max_delay(max_delay)
+        RetryPolicy(max_delay=max_delay)
 
 
-@pytest.mark.parametrize("max_delay", [-0.1, float("inf"), float("-inf"), float("nan")])
-def test_validate_max_delay_invalid_value(max_delay: float) -> None:
-    with pytest.raises(ValueError, match=r"max_delay must be (greater than or equal to 0|finite)"):
-        validate_max_delay(max_delay)
+@pytest.mark.parametrize("max_delay", [-0.1, float("-inf"), float("nan")])
+def test_retry_policy_max_delay_negative_or_nan(max_delay: float) -> None:
+    with pytest.raises(ValueError, match=r"max_delay must be greater than or equal to 0"):
+        RetryPolicy(max_delay=max_delay)
 
 
-############################################
-#     Tests for normalize_status_codes     #
-############################################
+def test_retry_policy_max_delay_infinite() -> None:
+    with pytest.raises(ValueError, match=r"max_delay must be finite, got inf"):
+        RetryPolicy(max_delay=float("inf"))
 
 
-def test_normalize_status_codes() -> None:
-    assert normalize_status_codes([503, 429, 503]) == frozenset({429, 503})
+#############################################
+#     Tests for _normalize_status_codes     #
+#############################################
+
+
+def test__normalize_status_codes() -> None:
+    assert _normalize_status_codes([503, 429, 503]) == frozenset({429, 503})
 
 
 @pytest.mark.parametrize("codes", [[], set(), ()])
-def test_normalize_status_codes_empty(codes: Any) -> None:
-    assert normalize_status_codes(codes) == frozenset()
+def test__normalize_status_codes_empty(codes: Any) -> None:
+    assert _normalize_status_codes(codes) == frozenset()
 
 
-def test_normalize_status_codes_bounds() -> None:
-    assert normalize_status_codes(iter([100, 599])) == frozenset({100, 599})
+def test__normalize_status_codes_bounds() -> None:
+    assert _normalize_status_codes(iter([100, 599])) == frozenset({100, 599})
 
 
 @pytest.mark.parametrize("codes", [500, None])
-def test_normalize_status_codes_not_iterable(codes: Any) -> None:
+def test__normalize_status_codes_not_iterable(codes: Any) -> None:
     with pytest.raises(TypeError, match=r"retry_status_codes must be a collection of int, got"):
-        normalize_status_codes(codes)
+        _normalize_status_codes(codes)
 
 
 @pytest.mark.parametrize("codes", ["500", ["500"], [500.0], [True], [None]])
-def test_normalize_status_codes_wrong_item(codes: Any) -> None:
+def test__normalize_status_codes_wrong_item(codes: Any) -> None:
     with pytest.raises(TypeError, match=r"retry_status_codes item must be an int"):
-        normalize_status_codes(codes)
+        _normalize_status_codes(codes)
 
 
 @pytest.mark.parametrize("code", [-1, 0, 99, 600])
-def test_normalize_status_codes_out_of_range(code: int) -> None:
+def test__normalize_status_codes_out_of_range(code: int) -> None:
     with pytest.raises(
         ValueError, match=r"retry_status_codes item must be one of range\(100, 600\)"
     ):
-        normalize_status_codes([code])
+        _normalize_status_codes([code])
 
 
 #######################################
