@@ -52,7 +52,7 @@ classifiers = [
 ]
 
 requires-python = ">=3.11"
-dependencies = ["coola >=1.2.0a1,<2.0"]
+dependencies = ["coola >=2.0,<3.0"]
 
 [project.optional-dependencies]
 duckdb = ["duckdb>=1.3,<3.0"]
