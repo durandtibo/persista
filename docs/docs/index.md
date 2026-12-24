@@ -130,7 +130,7 @@ Automatic retries on top of `httpx` or `requests`:
 
 - `HttpClient`/`AsyncHttpClient`: wrappers around `httpx.Client`/`httpx.AsyncClient` that retry
   idempotent requests with a bounded delay, with optional response caching via a `Cache`
-- `fetch_response`/`create_session` (`requests`): the same for `GET` requests, without a cache
+- `fetch_response` (`requests`): the same for a `GET` request, without a cache
 
 [Learn more →](uguide/http.md)
 

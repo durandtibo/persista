@@ -22,8 +22,6 @@ __all__ = [
     "requests_not_available",
     "rich_available",
     "rich_not_available",
-    "urllib3_available",
-    "urllib3_not_available",
 ]
 
 import pytest
@@ -37,7 +35,6 @@ from persista.utils.imports import (
     is_redis_available,
     is_requests_available,
     is_rich_available,
-    is_urllib3_available,
 )
 
 duckdb_available: pytest.MarkDecorator = pytest.mark.skipif(
@@ -94,11 +91,4 @@ rich_available: pytest.MarkDecorator = pytest.mark.skipif(
 )
 rich_not_available: pytest.MarkDecorator = pytest.mark.skipif(
     is_rich_available(), reason="Skip if rich is available"
-)
-
-urllib3_available: pytest.MarkDecorator = pytest.mark.skipif(
-    not is_urllib3_available(), reason="Requires urllib3"
-)
-urllib3_not_available: pytest.MarkDecorator = pytest.mark.skipif(
-    is_urllib3_available(), reason="Skip if urllib3 is available"
 )

@@ -127,7 +127,7 @@ Automatic retries on top of `httpx` or `requests`:
 
 - `HttpClient`/`AsyncHttpClient`: wrappers around `httpx.Client`/`httpx.AsyncClient` that retry
   idempotent requests with a bounded delay, with optional response caching via a `Cache`
-- `fetch_response`/`create_session` (`requests`): the same for `GET` requests, without a cache
+- `fetch_response` (`requests`): the same for a `GET` request, without a cache
 
 ### 🧾 **Records**
 
@@ -209,7 +209,6 @@ pip install persista[redis,httpx]  # with Redis and httpx support
 | `redis`    | Redis store                  |
 | `requests` | Sync HTTP fetch utilities    |
 | `rich`     | Rich-formatted output        |
-| `urllib3`  | urllib3-based HTTP utilities |
 
 For detailed installation instructions, see the [documentation](https://durandtibo.github.io/persista/).
 

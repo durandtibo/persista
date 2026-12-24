@@ -19,8 +19,6 @@ from persista.testing.fixtures import (
     requests_not_available,
     rich_available,
     rich_not_available,
-    urllib3_available,
-    urllib3_not_available,
 )
 from persista.utils import imports
 
@@ -33,7 +31,6 @@ AVAILABLE = [
     pytest.param("redis", marks=redis_available),
     pytest.param("requests", marks=requests_available),
     pytest.param("rich", marks=rich_available),
-    pytest.param("urllib3", marks=urllib3_available),
 ]
 NOT_AVAILABLE = [
     pytest.param("duckdb", marks=duckdb_not_available),
@@ -44,7 +41,6 @@ NOT_AVAILABLE = [
     pytest.param("redis", marks=redis_not_available),
     pytest.param("requests", marks=requests_not_available),
     pytest.param("rich", marks=rich_not_available),
-    pytest.param("urllib3", marks=urllib3_not_available),
 ]
 
 

@@ -16,7 +16,6 @@ __all__ = [
     "check_redis",
     "check_requests",
     "check_rich",
-    "check_urllib3",
     "is_duckdb_available",
     "is_faker_available",
     "is_httpx_available",
@@ -25,7 +24,6 @@ __all__ = [
     "is_redis_available",
     "is_requests_available",
     "is_rich_available",
-    "is_urllib3_available",
 ]
 
 from functools import cache
@@ -342,42 +340,3 @@ def is_rich_available() -> bool:
         ```
     """
     return package_available("rich")
-
-
-###################
-#     urllib3     #
-###################
-
-
-def check_urllib3() -> None:
-    r"""Check if the ``urllib3`` package is installed.
-
-    Raises:
-        RuntimeError: if the ``urllib3`` package is not installed.
-
-    Example:
-        ```pycon
-        >>> from persista.utils.imports import check_urllib3
-        >>> check_urllib3()
-
-        ```
-    """
-    if not is_urllib3_available():
-        raise_package_missing_error("urllib3")
-
-
-@cache
-def is_urllib3_available() -> bool:
-    r"""Indicate if the ``urllib3`` package is installed or not.
-
-    Returns:
-        ``True`` if ``urllib3`` is available otherwise ``False``.
-
-    Example:
-        ```pycon
-        >>> from persista.utils.imports import is_urllib3_available
-        >>> is_urllib3_available()
-
-        ```
-    """
-    return package_available("urllib3")

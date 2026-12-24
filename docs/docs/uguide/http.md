@@ -14,7 +14,7 @@ installed.
 
 - `persista.http.httpx`: `HttpClient` and `AsyncHttpClient`, wrappers around `httpx.Client` and
   `httpx.AsyncClient`, for any HTTP method, with an optional response cache;
-- `persista.http.requests`: `fetch_response` and `create_session`, built on `requests`, which
+- `persista.http.requests`: `fetch_response`, built on `requests`, which
   retry `GET` requests only and have no cache.
 
 ## Properties
@@ -209,30 +209,15 @@ response.json()
 `fetch_response` calls `response.raise_for_status()`, so a 4xx or 5xx response raises a
 `requests.HTTPError`. Pass `headers` to set custom request headers, or `session` to reuse an
 existing `requests.Session` (otherwise a temporary session is created and closed automatically).
-With a `session`, its retry settings apply and the retry arguments of the call are ignored.
 
-`create_session` builds the `requests.Session` that `fetch_response` uses; use it directly if you
-need to issue several requests with the same retry behavior:
+It retries like the `httpx` clients, with the same `max_retries`, `retry_status_codes` and
+`max_delay`, also with your own `session`. The default status codes are `429`, `500`, `502`, `503`
+and `504`. The delay is the one of the `Retry-After` header (a number of seconds or an HTTP date),
+or `2 ** (n - 1)` seconds before the retry `n`, and at most `max_delay` (60 seconds by default). A
+connection error, a timeout and a truncated response are retried too. It differs in these points:
 
-```pycon
->>> from persista.http.requests import create_session
->>> session = create_session(max_retries=5, max_delay=30)
-
-```
-
-The retries differ from those of the `httpx` clients in these points:
-
-- only `GET` requests are retried, and this cannot be changed;
-- the errors that are retried are the connection and read errors of `urllib3`;
-- there is no delay before the first retry without a `Retry-After` header, then
-  `backoff_factor * (2 ** (n - 1))` seconds before the retry `n`;
-- `urllib3` does not know if a streamed body can be read again: do not send a generator as the body
-  of a `GET` request;
-- there is no cache.
-
-As for `httpx`, the default status codes are `429`, `500`, `502`, `503`, and `504`, a
-`Retry-After` header is a number of seconds or an HTTP date, and the delay is between `0` and
-`max_delay` (60 seconds by default).
+- it only sends `GET` requests, and has no cache;
+- the retries of an adapter mounted on your `session` add to these.
 
 ## Credentials in Errors and Logs
 
