@@ -25,14 +25,17 @@ class Answer:
 
     Args:
         status: The status code of the response.
-        headers: The headers of the response.
+        headers: The headers of the response, as a mapping or as pairs, to
+            repeat a header.
+        body: The body of the response.
         action: ``"drop"`` closes the connection without a response,
             ``"stall"`` answers only when the server stops, and
             ``"respond"`` answers immediately.
     """
 
     status: int = 200
-    headers: dict[str, str] = field(default_factory=dict)
+    headers: dict[str, str] | list[tuple[str, str]] = field(default_factory=dict)
+    body: bytes = b"ok"
     action: str = "respond"
 
 
@@ -54,6 +57,8 @@ class ScriptedServer(ThreadingHTTPServer):
         self.answers = answers
         self.lock = threading.Lock()
         self.stopping = threading.Event()
+        # The path of each request, in order.
+        self.paths: list[str] = []
         # The method, headers and body of each request, in order.
         self.requests: list[tuple[str, dict[str, str], bytes]] = []
 
@@ -72,10 +77,11 @@ class ScriptedServer(ThreadingHTTPServer):
         r"""The bodies of the requests received, in order."""
         return [body for _, _, body in self.requests]
 
-    def next_answer(self, method: str, headers: dict[str, str], body: bytes) -> Answer:
+    def next_answer(self, path: str, method: str, headers: dict[str, str], body: bytes) -> Answer:
         r"""Record a request and return the answer to it.
 
         Args:
+            path: The path of the request, with its query.
             method: The method of the request.
             headers: The headers of the request, with lower case names.
             body: The body of the request.
@@ -86,6 +92,7 @@ class ScriptedServer(ThreadingHTTPServer):
         with self.lock:
             answer = self.answers[min(len(self.requests), len(self.answers) - 1)]
             self.requests.append((method, headers, body))
+            self.paths.append(path)
         return answer
 
 
@@ -126,7 +133,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _answer(self) -> None:
         r"""Send the next answer of the script."""
         headers = {name.lower(): value for name, value in self.headers.items()}
-        answer = self.server.next_answer(self.command, headers, self._read_body())
+        answer = self.server.next_answer(self.path, self.command, headers, self._read_body())
         if answer.action == "drop":
             self.close_connection = True
             return
@@ -135,11 +142,12 @@ class _Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         self.send_response(answer.status)
-        for name, value in answer.headers.items():
+        headers = answer.headers.items() if isinstance(answer.headers, dict) else answer.headers
+        for name, value in headers:
             self.send_header(name, value)
-        self.send_header("content-length", "2")
+        self.send_header("content-length", str(len(answer.body)))
         self.end_headers()
-        self.wfile.write(b"ok")
+        self.wfile.write(answer.body)
 
 
 @contextmanager

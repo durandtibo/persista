@@ -17,7 +17,8 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize(
     "call",
     [
-        pytest.param(httpx.Client, id="httpx.Client"),
+        pytest.param(httpx.BaseTransport, id="httpx.BaseTransport"),
+        pytest.param(httpx.ByteStream, id="httpx.ByteStream"),
     ],
 )
 def test_httpx_stand_in_raises(call: Callable[[], object]) -> None:

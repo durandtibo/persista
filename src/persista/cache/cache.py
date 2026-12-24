@@ -155,6 +155,11 @@ class Cache(MultilineDisplayMixin):
         return self._default_ttl
 
     @property
+    def read_only(self) -> bool:
+        r"""Indicate whether the cache's backing store is read-only."""
+        return self._store.read_only
+
+    @property
     def closed(self) -> bool:
         r"""Indicate whether the cache's backing store is closed.
 
@@ -611,7 +616,7 @@ class Cache(MultilineDisplayMixin):
         value = self.get(key, MISSING)
         if value is MISSING:
             value = fn()
-            if not self._store.read_only:
+            if not self.read_only:
                 self.set(key, value, ttl=ttl)
         return value
 
@@ -652,7 +657,7 @@ class Cache(MultilineDisplayMixin):
             # Whether the result is awaitable is only known at runtime.
             result: Any = fn()
             value = await result if inspect.isawaitable(result) else result
-            if not self._store.read_only:
+            if not self.read_only:
                 await self.aset(key, value, ttl=ttl)
         return value
 
