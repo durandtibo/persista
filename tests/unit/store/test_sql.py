@@ -22,7 +22,7 @@ from persista.store.sql import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping
     from pathlib import Path
 
     from persista.store import Codec
@@ -715,15 +715,41 @@ def test__iter_key_batches_key_inserted_before_the_position(filled_store: SQLite
 # --- filter ---
 
 
-def test__filter_candidates_json_codec_selects_in_sql(filled_store: SQLiteStore) -> None:
-    assert list(filled_store._filter_candidates({"a": 2})) == [{"2": '{"a": 2}'}]
+def keep_all(batch: Mapping[str, Payload]) -> dict[str, Any]:
+    r"""Select every pair of a batch, without decoding it."""
+    return dict(batch)
+
+
+def test__filter_json_codec_selects_in_sql(filled_store: SQLiteStore) -> None:
+    assert filled_store._filter({"a": 2}, keep_all) == {"2": '{"a": 2}'}
 
 
 @pytest.mark.parametrize("codec", [PickleCodec(), CustomJsonCodec()])
-def test__filter_candidates_other_codec_yields_every_pair(codec: Codec) -> None:
+def test__filter_other_codec_selects_every_pair(codec: Codec) -> None:
     with SQLiteStore(codec=codec) as store:
         store.set_many({"1": {"a": 1}, "2": {"a": 2}})
-        assert [list(batch) for batch in store._filter_candidates({"a": 2})] == [["1", "2"]]
+        assert list(store._filter({"a": 2}, keep_all)) == ["1", "2"]
+
+
+def test__filter_reads_the_rows_in_batches(store: SQLiteStore) -> None:
+    store.set_many({str(i): {} for i in range(600)})
+    sizes: list[int] = []
+
+    def select(batch: Mapping[str, Payload]) -> dict[str, Any]:
+        sizes.append(len(batch))
+        return {}
+
+    store._filter({}, select)
+    assert sizes == [256, 256, 88]
+
+
+def test__filter_no_match(filled_store: SQLiteStore) -> None:
+    assert filled_store._filter({"a": 4}, keep_all) == {}
+
+
+def test__filter_closed_store() -> None:
+    with pytest.raises(RuntimeError, match=r"SQLiteStore is not open"):
+        SQLiteStore()._filter({}, keep_all)
 
 
 def test_filter_custom_json_codec_applies_predicate() -> None:
@@ -764,18 +790,6 @@ async def test_afilter_pickle_codec(pickle_store: SQLiteStore) -> None:
 def test_filter_pickle_codec_several_batches(pickle_store: SQLiteStore) -> None:
     pickle_store.set_many({str(i): {"even": i % 2 == 0} for i in range(600)})
     assert len(pickle_store.filter(even=True)) == 300
-
-
-def test__select_candidates(filled_store: SQLiteStore) -> None:
-    assert list(filled_store._select_candidates({"a": 3})) == [{"3": '{"a": 3}'}]
-
-
-def test__select_candidates_no_field(filled_store: SQLiteStore) -> None:
-    assert list(filled_store._select_candidates({})) == [PAYLOADS]
-
-
-def test__select_candidates_no_match(filled_store: SQLiteStore) -> None:
-    assert list(filled_store._select_candidates({"a": 4})) == []
 
 
 ####################################

@@ -19,7 +19,7 @@ from persista.utils.imports import check_duckdb
 from persista.utils.lazy import lazy_import
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Iterator, Sequence
     from pathlib import Path
 
     from persista.store.codec import Codec
@@ -183,6 +183,17 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
         except duckdb.InvalidInputException:
             _check_unicode_keys(params)
             raise
+
+    def _fetch_batches(
+        self, sql: str, params: Sequence[Any], batch_size: int
+    ) -> Iterator[list[tuple[Any, ...]]]:
+        try:
+            result = self.connection.execute(sql, params)
+        except duckdb.InvalidInputException:
+            _check_unicode_keys(params)
+            raise
+        while rows := result.fetchmany(batch_size):
+            yield rows
 
     def _execute(self, sql: str, params: Sequence[Any] = ()) -> None:
         try:

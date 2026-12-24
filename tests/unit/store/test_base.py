@@ -123,12 +123,17 @@ class ListIteratorStore(DictStore):
         return iter([dict(self.data)])
 
 
-class CandidatesStore(DictStore):
-    r"""Record the fields given to ``_filter_candidates``."""
+class FilterStore(DictStore):
+    r"""Record the fields given to ``_filter``, and select every pair
+    twice."""
 
-    def _filter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
-        self.record("filter_candidates", dict(fields))
-        yield dict(self.data)
+    def _filter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
+        self.record("filter", dict(fields))
+        return {**select(self.data), **select(self.data)}
 
 
 class NativeAsyncStore(DictStore):
@@ -147,11 +152,13 @@ class NativeAsyncStore(DictStore):
         self.record("aiter_key_batches", batch_size)
         yield ["1"]
 
-    async def _afilter_candidates(
-        self, fields: Mapping[str, Any]
-    ) -> AsyncGenerator[dict[str, Payload]]:
-        self.record("afilter_candidates", dict(fields))
-        yield {"1": '{"native": true}', "2": '{"native": false}'}
+    async def _afilter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
+        self.record("afilter", dict(fields))
+        return select({"1": '{"native": true}', "2": '{"native": false}'})
 
     async def _aclose(self) -> None:
         self.record("aclose")
@@ -1104,14 +1111,14 @@ def test_base_store_filter_reads_in_batches(store: DictStore) -> None:
 
 
 def test_base_store_filter_applies_filter_to_candidates() -> None:
-    store = open_store(CandidatesStore)
+    store = open_store(FilterStore)
     assert store.filter(a=3) == {"3": {"a": 3}}
 
 
 def test_base_store_filter_gives_fields_to_candidates() -> None:
-    store = open_store(CandidatesStore)
+    store = open_store(FilterStore)
     store.filter(a=3)
-    assert store.calls == [("filter_candidates", {"a": 3})]
+    assert store.calls == [("filter", {"a": 3})]
 
 
 async def test_base_store_afilter(store: DictStore) -> None:
@@ -1125,7 +1132,7 @@ async def test_base_store_afilter_any_field_name(store: DictStore, field: str) -
 
 
 async def test_base_store_afilter_applies_filter_to_candidates() -> None:
-    store = open_store(CandidatesStore)
+    store = open_store(FilterStore)
     assert await store.afilter(a=3) == {"3": {"a": 3}}
     await store.aclose()
 
@@ -1312,7 +1319,7 @@ ASYNC_PRIMITIVE_OPERATIONS: list[Any] = [
     pytest.param(lambda s: s.acount(), id="count"),
     pytest.param(lambda s: s.acontains("1"), id="contains_many"),
     pytest.param(lambda s: collect(s.aiter_batches()), id="iter_batches"),
-    pytest.param(lambda s: s.afilter(), id="filter_candidates"),
+    pytest.param(lambda s: s.afilter(), id="filter"),
 ]
 
 
@@ -1423,8 +1430,15 @@ def test_base_store__contains_many(store: DictStore) -> None:
     assert store._contains_many(["1", "missing", "1"]) == {"1"}
 
 
-def test_base_store__filter_candidates_yields_every_value(store: DictStore) -> None:
-    assert list(store._filter_candidates({"a": 1})) == [store.data]
+def test_base_store__filter_selects_every_value(store: DictStore) -> None:
+    batches: list[dict[str, Payload]] = []
+
+    def select(batch: Mapping[str, Payload]) -> dict[str, dict[str, Any]]:
+        batches.append(dict(batch))
+        return {}
+
+    store._filter({"a": 1}, select)
+    assert batches == [store.data]
 
 
 @pytest.mark.parametrize(
@@ -1493,8 +1507,10 @@ async def test_base_store__aiter_batches(store: DictStore) -> None:
     assert await collect(store._aiter_batches(5)) == [store.data]
 
 
-async def test_base_store__afilter_candidates(store: DictStore) -> None:
-    assert await collect(store._afilter_candidates({"a": 1})) == [store.data]
+async def test_base_store__afilter_runs__filter(store: DictStore) -> None:
+    assert await store._afilter({}, lambda batch: {key: {} for key in batch}) == {
+        key: {} for key in store.data
+    }
 
 
 async def test_base_store__aclose_does_nothing(store: DictStore) -> None:

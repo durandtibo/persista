@@ -94,6 +94,23 @@ def acursor(rows: list[Any]) -> MagicMock:
     return result
 
 
+def server_cursor(connection: MagicMock, rows: list[Any]) -> MagicMock:
+    r"""Make the server-side cursor of a mock connection read some rows,
+    and return it."""
+    result = connection.cursor.return_value.__enter__.return_value
+    result.fetchmany.side_effect = [rows, []]
+    return result
+
+
+def aserver_cursor(connection: MagicMock, rows: list[Any]) -> MagicMock:
+    r"""Make the server-side cursor of a mock async connection read some
+    rows, and return it."""
+    result = connection.cursor.return_value.__aenter__.return_value
+    result.execute = AsyncMock()
+    result.fetchmany = AsyncMock(side_effect=[rows, []])
+    return result
+
+
 def sync_connection(columns: list[Any] | None = None) -> MagicMock:
     r"""Return a mock connection to a database that has the table."""
     connection = MagicMock()
@@ -494,10 +511,10 @@ def test__iter_key_batches_empty(store: PostgresStore, connection: MagicMock) ->
 
 
 @psycopg_available
-def test__filter_candidates_json(store: PostgresStore, connection: MagicMock) -> None:
-    connection.execute.return_value = cursor([("a", "{}")])
-    assert list(store._filter_candidates({"author": "Alice"})) == [{"a": "{}"}]
-    query, params = connection.execute.call_args.args
+def test__filter_json(store: PostgresStore, connection: MagicMock) -> None:
+    server = server_cursor(connection, [("a", "{}")])
+    assert store._filter({"author": "Alice"}, dict) == {"a": "{}"}
+    query, params = server.execute.call_args.args
     assert (text(query), params) == (
         "SELECT key, value::text FROM \"store\" WHERE value->>'author' = %s::text",
         ["Alice"],
@@ -505,18 +522,31 @@ def test__filter_candidates_json(store: PostgresStore, connection: MagicMock) ->
 
 
 @psycopg_available
-def test__filter_candidates_pickle(connection: MagicMock) -> None:
-    connection.execute.return_value = cursor(PICKLE_COLUMNS)
-    with PostgresStore(URL, codec=PickleCodec()) as store:
-        connection.execute.return_value = cursor([("a", b"x")])
-        assert list(store._filter_candidates({"author": "Alice"})) == [{"a": b"x"}]
-        assert "WHERE" not in statements(connection)[-1]
+def test__filter_uses_a_server_side_cursor(store: PostgresStore, connection: MagicMock) -> None:
+    server_cursor(connection, [])
+    store._filter({}, dict)
+    connection.cursor.assert_called_once_with(name="persista_filter")
 
 
 @psycopg_available
-def test__select_candidates_no_match(store: PostgresStore, connection: MagicMock) -> None:
-    connection.execute.return_value = cursor([])
-    assert list(store._select_candidates({"a": 1})) == []
+def test__filter_no_match(store: PostgresStore, connection: MagicMock) -> None:
+    server_cursor(connection, [])
+    assert store._filter({"a": 1}, dict) == {}
+
+
+@psycopg_available
+def test__filter_pickle(connection: MagicMock) -> None:
+    connection.execute.return_value = cursor(PICKLE_COLUMNS)
+    with PostgresStore(URL, codec=PickleCodec()) as store:
+        server = server_cursor(connection, [("a", b"x")])
+        assert store._filter({"author": "Alice"}, dict) == {"a": b"x"}
+        assert "WHERE" not in text(server.execute.call_args.args[0])
+
+
+@psycopg_available
+def test__filter_closed_store() -> None:
+    with pytest.raises(RuntimeError, match=r"PostgresStore is not open"):
+        PostgresStore(URL)._filter({}, dict)
 
 
 @psycopg_available
@@ -703,36 +733,25 @@ async def test__aiter_key_batches_closed_store(
 
 
 @psycopg_available
-async def test__afilter_candidates_json(astore: PostgresStore, aconnection: MagicMock) -> None:
-    aconnection.execute.return_value = acursor([("a", "{}")])
-    assert [batch async for batch in astore._afilter_candidates({"a": 1})] == [{"a": "{}"}]
-    assert "WHERE" in statements(aconnection)[-1]
+async def test__afilter_json(astore: PostgresStore, aconnection: MagicMock) -> None:
+    server = aserver_cursor(aconnection, [("a", "{}")])
+    assert await astore._afilter({"a": 1}, dict) == {"a": "{}"}
+    assert "WHERE" in text(server.execute.call_args.args[0])
 
 
 @psycopg_available
-async def test__afilter_candidates_pickle(connection: MagicMock, aconnection: MagicMock) -> None:
+async def test__afilter_pickle(connection: MagicMock, aconnection: MagicMock) -> None:
     connection.execute.return_value = cursor(PICKLE_COLUMNS)
-    aconnection.execute.return_value = acursor([("a", b"x")])
+    server = aserver_cursor(aconnection, [("a", b"x")])
     async with PostgresStore(URL, codec=PickleCodec()) as store:
-        assert [batch async for batch in store._afilter_candidates({"a": 1})] == [{"a": b"x"}]
-    assert "WHERE" not in statements(aconnection)[-1]
+        assert await store._afilter({"a": 1}, dict) == {"a": b"x"}
+    assert "WHERE" not in text(server.execute.call_args.args[0])
 
 
 @psycopg_available
-async def test__aselect_candidates_no_match(astore: PostgresStore) -> None:
-    assert [batch async for batch in astore._aselect_candidates({"a": 1})] == []
-
-
-@psycopg_available
-async def test__aselect_candidates_closed_store(
-    astore: PostgresStore, aconnection: MagicMock
-) -> None:
-    aconnection.execute.return_value = acursor([("a", "{}")])
-    batches = astore._aselect_candidates({"a": 1})
-    await anext(batches)
-    await astore.aclose()
-    with pytest.raises(RuntimeError, match=r"PostgresStore is not open"):
-        await anext(batches)
+async def test__afilter_no_match(astore: PostgresStore, aconnection: MagicMock) -> None:
+    aserver_cursor(aconnection, [])
+    assert await astore._afilter({"a": 1}, dict) == {}
 
 
 # --- lifecycle of the async connections ---

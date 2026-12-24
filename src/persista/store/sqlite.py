@@ -17,7 +17,7 @@ from persista.store.sql import SQLStore
 from persista.store.validation import validate_field_name
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterator, Mapping, Sequence
+    from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
     from pathlib import Path
 
     from persista.store.codec import Codec
@@ -225,6 +225,17 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
         # Reading every row ends the statement, which releases its lock.
         return self.connection.execute(sql, params).fetchall()
 
+    def _fetch_batches(
+        self, sql: str, params: Sequence[Any], batch_size: int
+    ) -> Iterator[list[tuple[Any, ...]]]:
+        cursor = self.connection.execute(sql, params)
+        try:
+            while rows := cursor.fetchmany(batch_size):
+                yield rows
+        finally:
+            # Ends the statement, which releases its lock.
+            cursor.close()
+
     def _execute(self, sql: str, params: Sequence[Any] = ()) -> None:
         self.connection.execute(sql, params)
 
@@ -256,16 +267,21 @@ class SQLiteStore(SQLStore, MultilineDisplayMixin):
         # The expression of the documented indexes: it must not change.
         return f"json_extract(value, '$.{field}') = ?", [value]
 
-    def _select_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
+    def _filter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
         try:
-            yield from super()._select_candidates(fields)
+            return super()._filter(fields, select)
         except sqlite3.OperationalError as exc:
             if "JSON" not in str(exc):
                 raise
             # json_extract rejects a document nested too deeply (1000
             # levels, or more, depending on the version), which Python
-            # reads: select every row instead.
-            yield from super()._select_candidates({})
+            # reads: select every row instead. select still applies the
+            # whole filter.
+            return super()._filter({}, select)
 
     def _safe_database(self) -> Path | str:
         return _redact_database(self._database)

@@ -107,6 +107,9 @@ _SET_ISOLATION = "SET default_transaction_isolation = 'read committed'"
 # Number of keys that filter() and keys() read at a time.
 _SCAN_BATCH_SIZE = 256
 
+# The name of the server-side cursor of filter().
+_FILTER_CURSOR = "persista_filter"
+
 # The type of the value column for each codec name.
 _VALUE_COLUMN_TYPES: dict[str, str] = {"json": "JSONB", "pickle": "BYTEA"}
 
@@ -404,10 +407,22 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
                 return
             rows = self._fetch(self._select_next_keys, (rows[-1][0], batch_size))
 
-    def _filter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
-        if not can_push_down(self._codec):
-            return super()._filter_candidates(fields)
-        return self._select_candidates(fields)
+    def _filter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
+        matches: dict[str, dict[str, Any]] = {}
+        with self._guard:
+            check_is_open(self)
+            query, params = self._filter_statement(fields)
+            connection = self.connection
+            # A server-side cursor only exists in a transaction.
+            with connection.transaction(), connection.cursor(name=_FILTER_CURSOR) as cursor:
+                cursor.execute(query, params)
+                while rows := cursor.fetchmany(_SCAN_BATCH_SIZE):
+                    matches.update(select(dict(rows)))
+        return matches
 
     ############################
     #     Async primitives     #
@@ -466,10 +481,22 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
                 return
             rows = await self._afetch(self._select_next_keys, (rows[-1][0], batch_size))
 
-    def _afilter_candidates(self, fields: Mapping[str, Any]) -> AsyncGenerator[dict[str, Payload]]:
-        if not can_push_down(self._codec):
-            return self._aiter_batches(_SCAN_BATCH_SIZE)
-        return self._aselect_candidates(fields)
+    async def _afilter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
+        matches: dict[str, dict[str, Any]] = {}
+        query, params = self._filter_statement(fields)
+        async with (
+            self._async_connection() as connection,
+            connection.transaction(),
+            connection.cursor(name=_FILTER_CURSOR) as cursor,
+        ):
+            await cursor.execute(query, params)
+            while rows := await cursor.fetchmany(_SCAN_BATCH_SIZE):
+                matches.update(select(dict(rows)))
+        return matches
 
     async def _aclose(self) -> None:
         await self._aclients.aclose()
@@ -847,44 +874,14 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         Returns:
             The query and its parameters.
         """
+        if not can_push_down(self._codec):
+            return self._select, None
         where, params = build_where(fields, self._filter_condition)
         if not where:
             return self._select, None
         # The field names are validated, and the values are parameters.
         condition = sql.SQL(cast("LiteralString", where))
         return sql.SQL(" WHERE ").join([self._select, condition]), params
-
-    def _select_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
-        r"""Select with one query the pairs that may match a filter.
-
-        Args:
-            fields: The value that each field must be equal to.
-
-        Yields:
-            A superset of the matching pairs, in one batch, if it is not
-            empty.
-        """
-        if rows := self._fetch(*self._filter_statement(fields)):
-            yield dict(rows)
-
-    async def _aselect_candidates(
-        self, fields: Mapping[str, Any]
-    ) -> AsyncGenerator[dict[str, Payload]]:
-        r"""Async equivalent of :meth:`_select_candidates`.
-
-        Args:
-            fields: The value that each field must be equal to.
-
-        Yields:
-            A superset of the matching pairs, in one batch, if it is not
-            empty.
-
-        Raises:
-            RuntimeError: If the store is closed during the iteration.
-        """
-        if rows := await self._afetch(*self._filter_statement(fields)):
-            yield dict(rows)
-            check_is_open(self)
 
     def _display_fields(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
