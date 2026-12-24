@@ -233,16 +233,16 @@ from persista.record.store import RecordStore
 One branch and one pull request per step. Each step updates the guides, the docstrings and the
 migration page. The order puts the fixes first, and keeps every step releasable.
 
-| Step | Change                                                                      | Breaking        |
-| ---- | --------------------------------------------------------------------------- | --------------- |
-| 1    | Fix the guides and the docstrings (F9).                                     | no              |
-| 2    | Range filter, sort and `None`; escape the report (F7, F8).                  | yes (behaviour) |
-| 3    | `FileStore` locks its directory (F1).                                       | no              |
-| 4    | Read-only `get_or_compute`, `auto_purge` (F5, F6).                          | yes (behaviour) |
-| 5    | HTTP transports and `RetryPolicy` rules; remove the two clients (F2 to F4). | yes             |
-| 6    | Shared repr and encoding helpers (F11).                                     | yes (repr)      |
-| 7    | Paged iteration in `LmdbStore` (F12). Benchmark gate.                       | yes (behaviour) |
-| 8    | Keyword-only arguments and leftovers (F10, F13).                            | yes             |
+| Step | Change                                                                      | Breaking        | PR   |
+| ---- | --------------------------------------------------------------------------- | --------------- | ---- |
+| 1    | Fix the guides and the docstrings (F9).                                     | no              | #436 |
+| 2    | Range filter, sort and `None`; escape the report (F7, F8).                  | yes (behaviour) | #437 |
+| 3    | `FileStore` locks its directory (F1).                                       | no              | #438 |
+| 4    | Read-only `get_or_compute`, `auto_purge` (F5, F6).                          | yes (behaviour) | #439 |
+| 5    | HTTP transports and `RetryPolicy` rules; remove the two clients (F2 to F4). | yes             | #440 |
+| 6    | Shared repr and encoding helpers (F11).                                     | yes (repr)      | #441 |
+| 7    | Paged iteration in `LmdbStore` (F12). Benchmark gate.                       | yes (behaviour) | #442 |
+| 8    | Keyword-only arguments and leftovers (F10, F13).                            | yes             | #443 |
 
 ## 6. Tests and gates
 
