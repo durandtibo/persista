@@ -449,8 +449,8 @@ def _present(keys: list[str], values: list[Any]) -> dict[str, Payload]:
 
 
 def _split_url(url: str) -> SplitResult:
-    r"""Split a URL into its components, with an error that does not quote
-    it.
+    r"""Split a URL into its components, with an error that does not
+    quote it.
 
     The errors of :func:`urllib.parse.urlsplit` can quote the location of a
     URL, which can contain a password.

@@ -188,6 +188,7 @@ def test_cache_purge(store_factory: Callable[[Codec], BaseStore]) -> None:
 
 async def test_cache_apurge(store_factory: Callable[[Codec], BaseStore]) -> None:
     """Test that apurge deletes the expired entries of every batch."""
+
     async with Cache(store_factory(None)) as cache:
         await cache.aset_many({str(i): i for i in range(70)}, ttl=0.05)
         await cache.aset("live", 1)

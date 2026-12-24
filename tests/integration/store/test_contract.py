@@ -1055,8 +1055,10 @@ def test_open_with_the_other_codec_raises(backend: str, codec: Codec, tmp_path: 
 
 
 def read_only_store(backend: str, codec: Codec, path: Path) -> BaseStore:
-    r"""Return a closed read-only store of a backend. A persistent backend
-    holds the key ``a``."""
+    r"""Return a closed read-only store of a backend.
+
+    A persistent backend holds the key ``a``.
+    """
     if backend == "null":
         return NullStore(codec=codec, read_only=True)
     if backend == "in_memory":

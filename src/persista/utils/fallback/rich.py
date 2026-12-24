@@ -1,5 +1,4 @@
-r"""Provide a stand-in for ``rich``, used when it cannot be
-imported."""
+r"""Provide a stand-in for ``rich``, used when it cannot be imported."""
 
 from __future__ import annotations
 

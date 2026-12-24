@@ -1,4 +1,5 @@
-r"""Codecs that are not built in, to check that a store takes any codec."""
+r"""Codecs that are not built in, to check that a store takes any
+codec."""
 
 from __future__ import annotations
 

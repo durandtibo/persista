@@ -127,8 +127,8 @@ def _custom_codec_factories(
     postgres_conninfo: str | None,
     postgres_skip: pytest.MarkDecorator,
 ) -> list[pytest.mark.ParameterSet]:
-    r"""Return the stores that keep their values with a codec that is not
-    built in, one binary and one text."""
+    r"""Return the stores that keep their values with a codec that is
+    not built in, one binary and one text."""
     params = []
     for codec, prefix in [(GzipJsonCodec(), "gzip"), (TextJsonCodec(), "text")]:
         params += [
@@ -1261,8 +1261,8 @@ async def test_record_store_aset_batches(record_store: RecordStore, records: lis
 
 
 def test_record_store_tuple_round_trip(store: BaseStore) -> None:
-    r"""Test that a record with a tuple is unchanged for ``diff_records``
-    after it goes through a store."""
+    r"""Test that a record with a tuple is unchanged for
+    ``diff_records`` after it goes through a store."""
     records = [Record.from_metadata({"x": (1, 2)})]
     record_store = RecordStore(store)
     record_store.set_many(records)

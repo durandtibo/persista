@@ -177,6 +177,7 @@ async def test_aclose_during_an_iteration(store: RedisStore) -> None:
 async def test_many_concurrent_async_reads_succeed(namespace: str) -> None:
     r"""Test that more async reads than the client has connections
     succeed, since they run in the threads of the executor."""
+
     async with RedisStore(REDIS_URL, namespace=namespace) as store:
         await store.aset("a", {"v": 1})
         results = await asyncio.gather(*(store.aget("a") for _ in range(500)))
