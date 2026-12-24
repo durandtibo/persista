@@ -245,9 +245,14 @@ def test_to_uri_converts_a_connection_string() -> None:
 
 
 @psycopg_available
-@pytest.mark.parametrize("read_only", [True, False])
-def test_from_uri(read_only: bool) -> None:
-    store = PostgresStore.from_uri(URL, read_only=read_only)
+def test_from_uri_read_only_raises() -> None:
+    with pytest.raises(TypeError, match=r"PostgresStore has no read_only option"):
+        PostgresStore.from_uri(URL, read_only=True)
+
+
+@psycopg_available
+def test_from_uri() -> None:
+    store = PostgresStore.from_uri(URL)
     assert (store.to_uri(), store.closed) == (URL, True)
 
 

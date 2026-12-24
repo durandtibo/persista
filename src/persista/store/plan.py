@@ -1,12 +1,17 @@
-r"""Provide the plan of a write that depends on the existing values."""
+r"""Provide the rules of the conflicts: between the pairs of one write,
+and with the values that exist."""
 
 from __future__ import annotations
 
-__all__ = ["build_plan"]
+__all__ = ["build_plan", "collect_items"]
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from persista.store.codec import check_is_dict
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from persista.store.codec import Codec
     from persista.store.types import OnConflict, Payload, Plan
 
@@ -75,3 +80,54 @@ def build_plan(items: dict[str, Payload], on_conflict: OnConflict, codec: Codec)
         }
 
     return plan
+
+
+def collect_items(
+    pairs: Iterable[tuple[str, dict[str, Any]]], on_conflict: OnConflict
+) -> dict[str, dict[str, Any]]:
+    r"""Collect the pairs of one write, resolving those that share a key.
+
+    Two pairs of a key follow ``on_conflict``, like two writes: the
+    result does not depend on how the pairs are split into batches.
+
+    Args:
+        pairs: The ``(key, value)`` pairs to write, in order.
+        on_conflict: The normalized strategy. See
+            :meth:`~persista.store.BaseStore.set` for the meaning of each
+            option.
+
+    Returns:
+        The value of each key, in the order in which each key first
+        appears. The values of ``pairs`` are not modified.
+
+    Raises:
+        KeyError: If ``on_conflict`` is ``"raise"`` and a key appears
+            more than once.
+        TypeError: If ``on_conflict`` is ``"merge"`` and a value of a
+            repeated key is not a ``dict``.
+
+    Example:
+        ```pycon
+        >>> from persista.store.plan import collect_items
+        >>> collect_items([("a", {"x": 1}), ("a", {"y": 2})], "merge")
+        {'a': {'x': 1, 'y': 2}}
+        >>> collect_items([("a", {"x": 1}), ("a", {"y": 2})], "skip")
+        {'a': {'x': 1}}
+
+        ```
+    """
+    items: dict[str, dict[str, Any]] = {}
+    duplicates: set[str] = set()
+    for key, value in pairs:
+        if key not in items or on_conflict == "overwrite":
+            items[key] = value
+        elif on_conflict == "merge":
+            check_is_dict(items[key])
+            check_is_dict(value)
+            items[key] = {**items[key], **value}
+        elif on_conflict == "raise":
+            duplicates.add(key)
+    if duplicates:
+        msg = f"Key(s) appear more than once: {sorted(duplicates)}"
+        raise KeyError(msg)
+    return items

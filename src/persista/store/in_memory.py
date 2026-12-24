@@ -69,8 +69,8 @@ class InMemoryStore(BaseStore, InlineDisplayMixin):
         return "memory://"
 
     @classmethod
-    def from_uri(cls, uri: str, *, read_only: bool = False, **kwargs: Any) -> Self:
-        del uri, read_only
+    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
+        del uri
         return cls(**kwargs)
 
     def _open(self) -> None:

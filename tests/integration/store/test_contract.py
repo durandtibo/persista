@@ -97,8 +97,8 @@ class PrimitivesOnlyStore(BaseStore):
         return "primitives://"
 
     @classmethod
-    def from_uri(cls, uri: str, *, read_only: bool = False, **kwargs: Any) -> PrimitivesOnlyStore:
-        del uri, read_only
+    def from_uri(cls, uri: str, **kwargs: Any) -> PrimitivesOnlyStore:
+        del uri
         return cls(**kwargs)
 
     def _open(self) -> None:
@@ -1053,7 +1053,7 @@ def test_from_uri_accepts_the_codec(backend: str, codec: Codec, tmp_path: Path) 
     assert restored._codec is codec
 
 
-@pytest.mark.parametrize("backend", backend_params(PERSISTENT))
+@pytest.mark.parametrize("backend", backend_params(READ_ONLY))
 def test_read_only_store_reads_the_data(backend: str, codec: Codec, tmp_path: Path) -> None:
     with BACKENDS[backend](codec, tmp_path) as store:
         store.set("a", {"v": 1})
@@ -1280,3 +1280,32 @@ async def test_cancelled_call_that_is_still_queued_does_not_run() -> None:
         store.release.set()
         await read
         assert await store.acount() == 0
+
+
+@pytest.mark.parametrize("backend", backend_params(sorted(set(PERSISTENT) - set(READ_ONLY))))
+def test_from_uri_unsupported_option(backend: str, codec: Codec, tmp_path: Path) -> None:
+    store = BACKENDS[backend](codec, tmp_path)
+    with pytest.raises(TypeError, match=r"read_only"):
+        store.from_uri(store.to_uri(), read_only=True, **uri_options(store))
+
+
+@pytest.mark.parametrize("backend", backend_params(BACKENDS))
+@pytest.mark.parametrize("batch_size", [1, 2])
+def test_set_batches_duplicate_keys_merge(
+    backend: str, codec: Codec, batch_size: int, tmp_path: Path
+) -> None:
+    with BACKENDS[backend](codec, tmp_path) as store:
+        store.set_batches([("a", {"x": 1}), ("a", {"y": 2})], batch_size, on_conflict="merge")
+        assert store.get("a") == {"x": 1, "y": 2}
+
+
+@pytest.mark.parametrize("backend", backend_params(BACKENDS))
+@pytest.mark.parametrize("batch_size", [1, 2])
+def test_set_batches_duplicate_keys_raise(
+    backend: str, codec: Codec, batch_size: int, tmp_path: Path
+) -> None:
+    with (
+        BACKENDS[backend](codec, tmp_path) as store,
+        pytest.raises(KeyError, match=r"already exist|appear more than once"),
+    ):
+        store.set_batches([("a", {}), ("a", {})], batch_size, on_conflict="raise")

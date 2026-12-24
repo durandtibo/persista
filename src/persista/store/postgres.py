@@ -194,6 +194,8 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             its async equivalent, such as ``connect_timeout``.
 
     Raises:
+        TypeError: If ``read_only`` is given: the store has no such
+            option.
         RuntimeError: If the ``psycopg`` package is not installed.
         ValueError: If the codec or the table name is not supported.
 
@@ -244,6 +246,11 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
     ) -> None:
         check_psycopg()
         validate_table_name(table)
+        # The other arguments go to the driver, which would only reject
+        # this one when the store is opened.
+        if "read_only" in kwargs:
+            msg = f"{type(self).__name__} has no read_only option"
+            raise TypeError(msg)
         if len(table) > _MAX_TABLE_NAME_LENGTH:
             msg = (
                 f"Invalid table name: {table!r}. PostgreSQL keeps at most "
@@ -304,7 +311,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         return _conninfo_to_uri(self._conninfo)
 
     @classmethod
-    def from_uri(cls, uri: str, *, read_only: bool = False, **kwargs: Any) -> Self:
+    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
         r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
 
         The URI does not describe the table, the codec or the other
@@ -314,14 +321,12 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
 
         Args:
             uri: A PostgreSQL connection URI.
-            read_only: Ignored, since the store has no read-only mode.
             **kwargs: The keyword arguments of the constructor, such as
                 ``codec`` or ``table``.
 
         Returns:
             A new store instance, not opened.
         """
-        del read_only
         return cls(uri, **kwargs)
 
     ######################

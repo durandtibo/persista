@@ -11,6 +11,7 @@ from coola.display import MultilineDisplayMixin
 from coola.utils.batching import batchify
 
 from persista.record.record import Record
+from persista.store.plan import collect_items
 from persista.store.validation import (
     check_is_open,
     normalize_on_conflict,
@@ -137,14 +138,14 @@ class RecordStore(MultilineDisplayMixin):
             ValueError: If ``on_conflict`` is not a valid strategy.
         """
         on_conflict = normalize_on_conflict(on_conflict)
-        self._store.set_many(self._to_items(records, on_conflict), on_conflict=on_conflict)
+        self._store.set_many(self._collect(records, on_conflict), on_conflict=on_conflict)
 
     async def aset_many(
         self, records: list[Record], *, on_conflict: OnConflict = "overwrite"
     ) -> None:
         r"""Async equivalent of :meth:`set_many`."""
         on_conflict = normalize_on_conflict(on_conflict)
-        await self._store.aset_many(self._to_items(records, on_conflict), on_conflict=on_conflict)
+        await self._store.aset_many(self._collect(records, on_conflict), on_conflict=on_conflict)
 
     def set_batches(
         self,
@@ -480,9 +481,7 @@ class RecordStore(MultilineDisplayMixin):
     def _display_fields(self) -> dict[str, Any]:
         return {"store": self._store}
 
-    def _to_items(
-        self, records: list[Record], on_conflict: OnConflict
-    ) -> dict[str, dict[str, Any]]:
+    def _collect(self, records: list[Record], on_conflict: OnConflict) -> dict[str, dict[str, Any]]:
         r"""Convert records to the items written to the underlying store.
 
         Args:
@@ -491,31 +490,18 @@ class RecordStore(MultilineDisplayMixin):
                 records that share an ``id``.
 
         Returns:
-            The values keyed by record ``id``, in the order in which
-            each ``id`` first appears.
+            The values keyed by record ``id``.
 
         Raises:
-            KeyError: If ``on_conflict`` is ``"raise"`` and an
-                ``id`` appears more than once.
-            RuntimeError: If an ``id`` appears more than once with
-                ``"raise"`` and the underlying store is closed.
+            KeyError: If ``on_conflict`` is ``"raise"`` and an ``id``
+                appears more than once.
+            RuntimeError: If the underlying store is closed.
         """
-        items: dict[str, dict[str, Any]] = {}
-        duplicates: set[str] = set()
-        for record in records:
-            value = self._to_value(record)
-            if record.id not in items or on_conflict == "overwrite":
-                items[record.id] = value
-            elif on_conflict == "merge":
-                items[record.id] = {**items[record.id], **value}
-            elif on_conflict == "raise":
-                duplicates.add(record.id)
-        if duplicates:
-            # A closed store raises the same error as for any other write.
-            check_is_open(self._store)
-            msg = f"Record id(s) appear more than once: {sorted(duplicates)}"
-            raise KeyError(msg)
-        return items
+        # A closed store raises the same error as for any other write.
+        check_is_open(self._store)
+        return collect_items(
+            ((record.id, self._to_value(record)) for record in records), on_conflict
+        )
 
     @staticmethod
     def _to_value(record: Record) -> dict[str, Any]:
