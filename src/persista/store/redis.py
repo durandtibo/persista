@@ -16,8 +16,7 @@ from persista.store.base import BaseStore
 from persista.store.loop_clients import LoopClients
 from persista.store.uri import split_uri
 from persista.store.validation import check_is_open, validate_namespace
-from persista.utils.imports import check_redis
-from persista.utils.lazy import lazy_import
+from persista.utils.imports import check_redis, is_redis_available
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Iterable, Iterator, Mapping
@@ -27,15 +26,12 @@ if TYPE_CHECKING:
     from persista.store.loop_clients import LoopClient
     from persista.store.types import Payload, Plan
 
-if TYPE_CHECKING:
+if TYPE_CHECKING or is_redis_available():
     import redis
     import redis.asyncio as aredis
     from redis import exceptions as redis_exceptions
-else:
-    # Imported when the first store is opened.
-    redis = lazy_import("redis")
-    aredis = lazy_import("redis.asyncio")
-    redis_exceptions = lazy_import("redis.exceptions")
+else:  # pragma: no cover
+    from persista.utils.fallback.redis import aredis, redis, redis_exceptions
 
 logger: logging.Logger = logging.getLogger(__name__)
 

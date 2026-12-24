@@ -5,47 +5,61 @@ from __future__ import annotations
 
 __all__ = ["register_scheme", "store_from_uri"]
 
+import importlib
 from typing import TYPE_CHECKING, Any
 
-from persista.store.duckdb import DuckDBStore
 from persista.store.file import FileStore
 from persista.store.in_memory import InMemoryStore
-from persista.store.lmdb import LmdbStore
 from persista.store.null import NullStore
-from persista.store.postgres import PostgresStore
-from persista.store.redis import RedisStore
 from persista.store.sqlite import SQLiteStore
 from persista.store.uri import split_uri
 
 if TYPE_CHECKING:
     from persista.store.base import BaseStore
 
-_SCHEMES: dict[str, type[BaseStore]] = {
+# A class that needs an optional library is named, and imported when its
+# scheme is used.
+_SCHEMES: dict[str, type[BaseStore] | str] = {
     "memory": InMemoryStore,
     "null": NullStore,
     "file+json": FileStore,
     "file+pickle": FileStore,
     "sqlite": SQLiteStore,
     "sqlite+pickle": SQLiteStore,
-    "duckdb": DuckDBStore,
-    "duckdb+pickle": DuckDBStore,
-    "lmdb": LmdbStore,
-    "lmdb+pickle": LmdbStore,
-    "postgresql": PostgresStore,
-    "postgres": PostgresStore,
-    "redis": RedisStore,
-    "rediss": RedisStore,
-    "unix": RedisStore,
+    "duckdb": "DuckDBStore",
+    "duckdb+pickle": "DuckDBStore",
+    "lmdb": "LmdbStore",
+    "lmdb+pickle": "LmdbStore",
+    "postgresql": "PostgresStore",
+    "postgres": "PostgresStore",
+    "redis": "RedisStore",
+    "rediss": "RedisStore",
+    "unix": "RedisStore",
 }
 
 
 # The backends whose scheme carries the name of the codec after "+".
-_CODEC_SCHEMES: dict[str, type[BaseStore]] = {
+_CODEC_SCHEMES: dict[str, type[BaseStore] | str] = {
     "file": FileStore,
     "sqlite": SQLiteStore,
-    "duckdb": DuckDBStore,
-    "lmdb": LmdbStore,
+    "duckdb": "DuckDBStore",
+    "lmdb": "LmdbStore",
 }
+
+
+def _resolve_store_class(store_cls: type[BaseStore] | str) -> type[BaseStore]:
+    """Return a store class of the registry.
+
+    Args:
+        store_cls: A class, or the name of a class of
+            :mod:`persista.store`.
+
+    Returns:
+        The class. A name imports the module of the class.
+    """
+    if isinstance(store_cls, str):
+        return getattr(importlib.import_module("persista.store"), store_cls)
+    return store_cls
 
 
 def register_scheme(scheme: str, store_cls: type[BaseStore]) -> None:
@@ -136,4 +150,4 @@ def store_from_uri(uri: str, **kwargs: Any) -> BaseStore:
         # The URI is not quoted: it can contain a password.
         msg = f"No store registered for scheme {scheme!r}"
         raise ValueError(msg)
-    return store_cls.from_uri(uri, **kwargs)
+    return _resolve_store_class(store_cls).from_uri(uri, **kwargs)

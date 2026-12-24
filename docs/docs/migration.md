@@ -66,6 +66,14 @@ name in `persista.utils.imports` are gone.
 Importing a subpackage of `persista` (except `persista.testing`) imports no optional library: a
 driver is imported when it is first used.
 
+## Optional Libraries
+
+- A store, an HTTP client or `print_metadata_stats_report` now imports its library when it is
+  imported from its package, not when it is first used.
+- `is_<name>_available` imports the library, so a broken installation counts as missing, and
+  importing `persista.testing.fixtures` imports every installed one.
+- `persista.utils.lazy` (`LazyModule`, `lazy_import`) is removed.
+
 ## Stores
 
 ### Removed Classes, Functions and Modules

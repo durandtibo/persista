@@ -20,19 +20,18 @@ from persista.http.retry import (
     normalize_methods,
 )
 from persista.utils.canonical import hash_canonical
-from persista.utils.imports import check_httpx
-from persista.utils.lazy import lazy_import
+from persista.utils.imports import check_httpx, is_httpx_available
 from persista.utils.url import redact_url_credentials
+
+if TYPE_CHECKING or is_httpx_available():
+    import httpx
+else:  # pragma: no cover
+    from persista.utils.fallback.httpx import httpx
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    import httpx
-
     from persista.cache.cache import Cache
-else:
-    # Imported when the first request or client needs it.
-    httpx = lazy_import("httpx")
 
 logger: logging.Logger = logging.getLogger(__name__)
 
