@@ -128,6 +128,24 @@ def build_key_function(
     return make_key
 
 
+def _is_async_callable(func: Callable[..., Any]) -> bool:
+    r"""Indicate whether calling a callable returns a coroutine.
+
+    Args:
+        func: The callable to inspect.
+
+    Returns:
+        ``True`` if ``func``, or the ``__call__`` method of its type, is a
+        coroutine function. A ``functools.partial`` is judged by the
+        callable that it wraps.
+    """
+    while isinstance(func, functools.partial):
+        func = func.func
+    # The method of the type is what a call runs: for a class, it is the
+    # one of its metaclass, not the one of its instances.
+    return inspect.iscoroutinefunction(func) or inspect.iscoroutinefunction(type(func).__call__)
+
+
 def _bind_arguments(
     signature: inspect.Signature, args: tuple[Any, ...], kwargs: dict[str, Any]
 ) -> dict[str, Any]:
@@ -225,7 +243,8 @@ def memoize_with(
 
     Returns:
         A decorator for a sync or an ``async def`` function. The decorated
-        function is of the same kind.
+        function is of the same kind. An object with an ``async def
+        __call__`` method is an async function.
 
     Raises:
         TypeError: If ``ignore`` is a ``str``. The decorator raises
@@ -255,7 +274,7 @@ def memoize_with(
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
         make_key = build_key_function(func, ignore=ignored, key=key)
 
-        if inspect.iscoroutinefunction(func):
+        if _is_async_callable(func):
 
             @functools.wraps(func)
             async def async_wrapper(*args: P.args, **kwargs: P.kwargs) -> Any:

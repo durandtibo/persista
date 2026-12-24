@@ -11,7 +11,12 @@ from coola.display import MultilineDisplayMixin
 from coola.utils.batching import batchify
 
 from persista.record.record import Record
-from persista.store.validation import check_is_open, normalize_on_conflict, validate_batch_size
+from persista.store.validation import (
+    check_is_open,
+    normalize_on_conflict,
+    validate_batch_size,
+    validate_keys,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterable, Iterator
@@ -230,13 +235,20 @@ class RecordStore(MultilineDisplayMixin):
         r"""Retrieve multiple records by their IDs.
 
         Args:
-            record_ids: The record IDs to look up.
+            record_ids: The record IDs to look up. Any iterable is
+                accepted, and it is consumed once.
 
         Returns:
             A list the same length as ``record_ids``, with the
             corresponding :class:`~persista.record.Record` for each
             ID that exists, or ``None`` for IDs not found.
+
+        Raises:
+            RuntimeError: If the store is closed.
+            TypeError: If ``record_ids`` is a single ``str``, or if an ID
+                is not a ``str``.
         """
+        record_ids = validate_keys(record_ids)
         return [
             self._from_value(record_id, value) if value is not None else None
             for record_id, value in zip(record_ids, self._store.get_many(record_ids), strict=True)
@@ -244,6 +256,7 @@ class RecordStore(MultilineDisplayMixin):
 
     async def aget_many(self, record_ids: list[str]) -> list[Record | None]:
         r"""Async equivalent of :meth:`get_many`."""
+        record_ids = validate_keys(record_ids)
         return [
             self._from_value(record_id, value) if value is not None else None
             for record_id, value in zip(

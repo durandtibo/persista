@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from persista.store import JsonCodec, NullStore
+from persista.store import JsonCodec, NullStore, PickleCodec
 from persista.store.plan import build_plan
 
 if TYPE_CHECKING:
@@ -50,6 +50,20 @@ def test_repr_before_open() -> None:
 def test_repr_runs_no_primitive(store: NullStore, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(store, "_count", MagicMock(side_effect=AssertionError("query")))
     assert repr(store) == "NullStore(closed=False)"
+
+
+# --- codec ---
+
+
+def test_codec_argument() -> None:
+    codec = PickleCodec()
+    assert NullStore(codec=codec)._codec is codec
+
+
+def test_set_value_of_the_codec() -> None:
+    with NullStore(codec=PickleCodec()) as store:
+        store.set("1", {"tags": {"python"}})
+        assert store.get("1") is None
 
 
 # --- URI ---

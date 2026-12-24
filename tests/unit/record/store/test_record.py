@@ -91,6 +91,29 @@ def test_get_missing_id_returns_none(store: RecordStore) -> None:
 # --- get_many ---
 
 
+def test_get_many_accepts_a_generator(store: RecordStore, records: list[Record]) -> None:
+    store.set_many(records)
+    assert store.get_many(record_id for record_id in ["3", "1"]) == [records[2], records[0]]
+
+
+async def test_aget_many_accepts_a_generator(records: list[Record]) -> None:
+    async with RecordStore(InMemoryStore()) as store:
+        await store.aset_many(records)
+        result = await store.aget_many(record_id for record_id in ["3", "1"])
+        assert result == [records[2], records[0]]
+
+
+def test_get_many_str_raises(store: RecordStore) -> None:
+    with pytest.raises(TypeError, match=r"keys must be a list of keys, not a single str"):
+        store.get_many("12")
+
+
+async def test_aget_many_str_raises() -> None:
+    async with RecordStore(InMemoryStore()) as store:
+        with pytest.raises(TypeError, match=r"keys must be a list of keys, not a single str"):
+            await store.aget_many("12")
+
+
 def test_get_many_returns_records_in_order(store: RecordStore, records: list[Record]) -> None:
     store.set_many(records)
     result = store.get_many(["3", "1"])

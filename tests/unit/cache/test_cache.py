@@ -112,6 +112,12 @@ def test_null_store_always_misses() -> None:
         assert cache.get("key", MISSING) is MISSING
 
 
+def test_null_store_with_pickle_codec_accepts_a_set() -> None:
+    with Cache(NullStore(codec=PickleCodec())) as cache:
+        cache.set("key", {1})
+        assert cache.get("key", MISSING) is MISSING
+
+
 ##################################
 #     Tests for open / close     #
 ##################################

@@ -176,7 +176,7 @@ TypeError: dict keys must be str, not int: 1
 :warning: Decoding a `pickle` payload can execute arbitrary code. Only use `PickleCodec` with data
 from trusted sources.
 
-All the stores take a codec (`NullStore` always uses `JsonCodec`, to check the values it discards).
+All the stores take a codec. `NullStore` uses its codec to check the values that it discards.
 `PostgresStore` with a `JsonCodec` also rejects a string with a NUL character, which `JSONB` cannot
 keep. `JSONB` also reads `-0.0` back as `0.0` and does not keep the order of the keys of a `dict`
 (see [PostgreSQL](#postgresql)).

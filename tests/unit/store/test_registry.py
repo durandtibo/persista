@@ -199,6 +199,11 @@ def test_in_memory_from_uri_passes_kwargs() -> None:
     assert InMemoryStore.from_uri("memory://", codec=codec)._codec is codec
 
 
-def test_null_from_uri_rejects_kwargs() -> None:
-    with pytest.raises(TypeError, match=r"unexpected keyword argument 'codec'"):
-        NullStore.from_uri("null://", codec=PickleCodec())
+def test_null_from_uri_passes_kwargs() -> None:
+    codec = PickleCodec()
+    assert NullStore.from_uri("null://", codec=codec)._codec is codec
+
+
+def test_null_from_uri_rejects_unknown_kwargs() -> None:
+    with pytest.raises(TypeError, match=r"unexpected keyword argument 'path'"):
+        NullStore.from_uri("null://", path="data")
