@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import multiprocessing
-import sys
 import threading
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
@@ -66,11 +65,7 @@ def file_directory(path: Path) -> BaseStore:
 
 
 FACTORIES = [
-    pytest.param(
-        file_directory,
-        id="file",
-        marks=pytest.mark.skipif(sys.platform == "win32", reason="Requires fcntl"),
-    ),
+    pytest.param(file_directory, id="file"),
     pytest.param(sqlite_file, id="sqlite"),
     pytest.param(sqlite_pickle, id="sqlite_pickle"),
     pytest.param(sqlite_shared_cache, id="sqlite_shared_cache"),

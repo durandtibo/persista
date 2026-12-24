@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import sys
+import fcntl
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
@@ -18,17 +18,11 @@ from persista.store.file import (
 )
 from persista.store.plan import build_plan
 
-if sys.platform != "win32":
-    import fcntl
-
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from pathlib import Path
 
     from persista.store import Codec
-
-
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="Requires fcntl")
 
 
 class CustomCodec(JsonCodec):
@@ -563,7 +557,6 @@ def test__file_extension_taken(name: str) -> None:
 # --- lock ---
 
 
-@posix_only
 def test__lock_directory_excludes_other_holders(tmp_path: Path) -> None:
     with (
         _lock_directory(tmp_path),
@@ -573,7 +566,6 @@ def test__lock_directory_excludes_other_holders(tmp_path: Path) -> None:
         fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
-@posix_only
 def test__lock_directory_releases_the_lock_after_an_error(tmp_path: Path) -> None:
     msg = "boom"
     with pytest.raises(KeyError, match=r"boom"), _lock_directory(tmp_path):
@@ -582,7 +574,6 @@ def test__lock_directory_releases_the_lock_after_an_error(tmp_path: Path) -> Non
         assert fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB) is None
 
 
-@posix_only
 def test__lock_directory_read_only_lock_file(tmp_path: Path) -> None:
     (tmp_path / ".persista.lock").touch(mode=0o444)
     with _lock_directory(tmp_path):
@@ -597,13 +588,6 @@ def test__lock_directory_missing_directory(tmp_path: Path) -> None:
         pass
 
 
-def test__lock_directory_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("persista.store.file.sys.platform", "win32")
-    with _lock_directory(tmp_path):
-        assert list(tmp_path.iterdir()) == []
-
-
-@posix_only
 @pytest.mark.parametrize(
     "write",
     [

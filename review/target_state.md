@@ -120,8 +120,7 @@ Every write (`_put_many`, `_update`, `_delete_many`, `_clear`) takes an exclusiv
 replaced atomically. A probe with this lock kept the 400 fields of F1 **[verified]**.
 
 The limits to document: the lock is advisory, so it only holds between `persista` writers; it is not
-reliable on every network file system; `fcntl` does not exist on Windows, which the classifiers do
-not list, so there the store keeps today's behaviour (decision D1).
+reliable on every network file system (decision D1).
 
 ### 3.2 HTTP: two transports instead of two client wrappers
 
