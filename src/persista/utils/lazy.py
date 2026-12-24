@@ -12,10 +12,9 @@ from typing import Any
 class LazyModule(ModuleType):
     r"""Define a proxy of a module that is imported when it is used.
 
-    The module is imported the first time one of its attributes is read.
-
-    Args:
-        name: The fully-qualified name of the module.
+    The proxy is created with the fully-qualified name of the module,
+    and the module is imported the first time one of its attributes is
+    read.
 
     Example:
         ```pycon
