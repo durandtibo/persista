@@ -110,10 +110,9 @@ prefer it over calling `open()`/`close()` manually so the underlying resources a
 
 ## Imports, Representation and Secrets
 
-- Importing `persista.store` imports no optional library. The driver of a store (`duckdb`, `lmdb`,
-  `redis`, `psycopg`) is imported when a store is first opened (the representation of a
-  `PostgresStore` also uses `psycopg` to read the connection string). The constructor of a store whose
-  library is not installed raises `RuntimeError`.
+- Importing `persista.store` imports no optional library. The
+  [properties of the package](package.md#properties) say when the driver of a store (`duckdb`,
+  `lmdb`, `redis`, `psycopg`) is imported.
 - The representation of a store (`repr` and `str`) shows where its data is and whether it is closed.
   It runs no query, so it does not show the number of values (use `count()`), and it does not show
   the arguments of the driver.
@@ -806,7 +805,7 @@ also readable. `map_size` is now a keyword-only argument.
 ### Redis
 
 `RedisStore` stores values in [Redis](https://redis.io/), through the `redis` extra, with the sync
-and the client of `redis-py`:
+client of `redis-py`:
 
 ```python
 from persista.store import RedisStore

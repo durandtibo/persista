@@ -69,8 +69,8 @@ name in `persista.utils.imports` are gone. The marks `requests_available` and
 
 ```
 
-Importing a subpackage of `persista` (except `persista.testing`) imports no optional library: a
-driver is imported when it is first used.
+Importing a subpackage of `persista` (except `persista.testing`) imports no optional library. The
+[properties of the package](uguide/package.md#properties) say when a driver is imported.
 
 ## Optional Libraries
 
@@ -219,8 +219,9 @@ The `check_<library>` functions of `persista.utils.imports` keep their names.
 matches `1`, and `"1"` no longer matches `1`. `None` matches a null or absent field. Lists, tuples
 and dicts are compared item by item, `NaN` matches nothing, and any name can be a field name. The
 SQL stores only apply the conditions on a string or an integer in the database: used alone, the
-other conditions read the whole table. A PostgreSQL index on `value->>'field'` is no longer used by
-an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-field).
+other conditions read the whole table. In PostgreSQL, an integer filter and a string filter use the
+same [B-tree index](uguide/store.md#indexing-a-filtered-field) on `((value->>'field'))`; a GIN index
+on `value` is not used.
 
 ### Backends
 

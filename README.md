@@ -110,7 +110,8 @@ synchronous and `a`-prefixed asynchronous methods on every store:
   `pickle` (`SQLiteStore(path, codec=PickleCodec())`) to keep Python types
 - A namespace for each `RedisStore`, so that several stores can share a Redis database
 - The same `filter` on every backend and codec, which returns the matching values by key
-- Optional drivers imported only when a store is opened
+- Optional drivers imported only with the store that needs them
+  ([when a driver is imported](docs/docs/uguide/package.md#properties))
 - Configurable conflict handling on writes (`"raise"`, `"skip"`, `"overwrite"`, `"merge"`)
 
 ### ⏱️ **TTL Caching**

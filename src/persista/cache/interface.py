@@ -49,6 +49,10 @@ def get_cache() -> Cache:
     the expired entries from time to time (``auto_purge``, see
     :class:`~persista.cache.cache.Cache`), so it does not only grow.
 
+    The default cache is shared, so it must not be closed, for example
+    by ``with get_cache():``, which closes it on exit. Every function
+    decorated with :func:`cached` would then raise ``RuntimeError``.
+
     Returns:
         The shared default :class:`~persista.cache.cache.Cache`
         instance, used by :func:`cached`.

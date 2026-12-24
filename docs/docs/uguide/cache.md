@@ -500,6 +500,10 @@ calls `get_cache` on every call, so this also affects the functions that are alr
 
 ```
 
+:warning: The default cache is shared by the whole process: do not close it. In particular, do not
+use `with get_cache(): ...`, which closes it on exit. Every function decorated with `cached` then
+raises `RuntimeError`, until the cache is opened again or replaced with `set_cache`.
+
 ## Building a Cache from a Configuration
 
 `persista` has no factory classes. To describe a cache in a configuration, use `resolve_object` from
