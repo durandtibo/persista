@@ -9,7 +9,6 @@ import logging
 import re
 import secrets
 import time
-from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import quote, urlencode
 
@@ -71,17 +70,13 @@ _NUL_ESCAPE = chr(92) + "u0000"
 # is itself escaped.
 _JSON_NUL = re.compile(r"(?<!\\)(?:\\\\)*" + re.escape(_NUL_ESCAPE))
 
-# A string of a JSON document, or a number written with a positive
-# exponent. The strings are matched so that their content is skipped.
-_JSON_STRING_OR_LARGE_NUMBER = re.compile(r'("[^"\\]*(?:\\.[^"\\]*)*")|(-?\d+(?:\.\d+)?e\+\d+)')
-
 
 class PostgresStore(SQLStore, MultilineDisplayMixin):
     r"""A PostgreSQL-backed key-value store.
 
     The values are kept in a table with two columns: ``key``, a ``TEXT``
     primary key, and ``value``, whose type depends on the codec. With the
-    default :class:`~persista.store.JsonCodec`, the column is ``JSONB``,
+    default :class:`~persista.store.JsonCodec`, the column is ``JSON``,
     which any PostgreSQL client can query, and :meth:`filter` uses it to
     read only the values that may match a condition on a string or an
     integer (see :func:`~persista.store.sql.select_push_down_fields`).
@@ -100,10 +95,13 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
       primary key accepts whatever the content of the key (with the
       default page size). Every method that takes a key checks it;
     - with the JSON codec, a string of a value must not contain a NUL
-      character, which ``JSONB`` cannot keep.
+      character: PostgreSQL cannot read a field of such a document, so one
+      row would make every :meth:`filter` fail. A program that writes to
+      the table without the store must follow the same rule.
 
-    ``JSONB`` also keeps the numbers as decimals, so ``-0.0`` is read back as
-    ``0.0``, and it does not keep the order of the keys of a ``dict``.
+    ``JSON`` keeps the text of the payload, so a value is read back as it
+    was written, including ``-0.0``, large floats and the order of the keys
+    of a ``dict``.
 
     ``raise``, ``skip`` and ``merge`` are atomic against every writer of
     the table, including other programs: the existing values are read and
@@ -350,8 +348,8 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
         return _value_column_type(self._codec)
 
     def _value_expression(self) -> str:
-        # JSONB is read as text, which the codec decodes.
-        return "value::text" if self._value_type() == "JSONB" else "value"
+        # JSON is read as text, which the codec decodes.
+        return "value::text" if self._value_type() == "JSON" else "value"
 
     def _key_condition(self, keys: list[str]) -> tuple[str, list[Any]]:
         # One array parameter, whatever the number of keys.
@@ -439,8 +437,8 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
         keys = sorted(items)
         values: Iterable[Payload] = (items[key] for key in keys)
         value_type = self._value_type()
-        if value_type == "JSONB":
-            values = map(_to_jsonb, values)
+        if value_type == "JSON":
+            values = map(_validate_json, values)
         elif value_type == "TEXT":
             values = map(_validate_text, values)
         return keys, list(values)
@@ -503,13 +501,11 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
         r"""Build the SQL condition that selects the rows whose JSON
         value may have a field equal to a value.
 
-        A string is compared with the text of the field, which uses a
-        B-tree index on ``(value->>'field')``. An integer is searched with
-        the containment operator, which compares the ``JSONB`` numbers by
-        their value, however they are written (``1`` or ``1.0``), and uses
-        a GIN index on ``value``. It does not select a number that another
-        program wrote with more digits than a float keeps (such as
-        ``0.99999999999999999999``): ``PostgresStore`` writes none.
+        The text of the field is compared with the ways to write the value,
+        which uses a B-tree index on ``(value->>'field')``: an integer can
+        also be written as a float (``1`` or ``1.0``), and zero as
+        ``-0.0``. A number that another program wrote in another form (such
+        as ``1.00``) is not selected: ``PostgresStore`` writes none.
 
         Args:
             field: The name of the field.
@@ -524,10 +520,13 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
             ValueError: If ``field`` cannot be safely interpolated into SQL.
         """
         validate_field_name(field)
-        # The expressions of the documented indexes: they must not change.
+        texts = [str(value)]
         if isinstance(value, int):
-            return "value @> %s::jsonb", [f'{{"{field}": {value}}}']
-        return f"value->>'{field}' = %s::text", [value]
+            texts.append(f"{value}.0")
+            if value == 0:
+                texts.append("-0.0")
+        # The expression of the documented indexes: it must not change.
+        return f"value->>'{field}' = ANY(%s)", [texts]
 
     def _display_fields(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
@@ -594,11 +593,11 @@ def _value_column_type(codec: Codec) -> str:
         codec: The codec of the store.
 
     Returns:
-        ``"JSONB"`` for a codec named ``"json"``, else ``"BYTEA"`` for a
+        ``"JSON"`` for a codec named ``"json"``, else ``"BYTEA"`` for a
         binary codec and ``"TEXT"`` for a text codec.
     """
     if codec.name == "json":
-        return "JSONB"
+        return "JSON"
     return "BYTEA" if codec.binary else "TEXT"
 
 
@@ -620,49 +619,26 @@ def _validate_text(payload: Payload) -> Payload:
     return payload
 
 
-def _to_jsonb(payload: Payload) -> str:
-    r"""Adapt a JSON document to a ``JSONB`` column.
-
-    ``JSONB`` keeps a number as a decimal, and writes it back without an
-    exponent: a large float such as ``1e+22`` would be read back as an
-    integer. Such a number is therefore written in full, with a decimal
-    point.
+def _validate_json(payload: Payload) -> str:
+    r"""Check that a ``JSON`` column can keep a document whose fields can be
+    read.
 
     Args:
         payload: A JSON document, as a ``str`` or as UTF-8 ``bytes``.
 
     Returns:
-        The document to write.
+        The document, as a ``str``.
 
     Raises:
         ValueError: If a string of the document contains a NUL character.
     """
     if isinstance(payload, bytes):
         payload = payload.decode()
-    # The fast tests first: most documents need no change.
+    # The fast tests first: most documents have no backslash.
     if chr(92) in payload and _NUL_ESCAPE in payload and _JSON_NUL.search(payload):
         msg = "PostgresStore cannot keep a NUL character in a string of a value with a JSON codec"
         raise ValueError(msg)
-    # A single character is found much faster than two.
-    if "+" in payload and "e+" in payload:
-        payload = _JSON_STRING_OR_LARGE_NUMBER.sub(_expand_number, payload)
     return payload
-
-
-def _expand_number(match: re.Match[str]) -> str:
-    r"""Write a number of a JSON document without an exponent.
-
-    Args:
-        match: A match of a string, or of a number with an exponent.
-
-    Returns:
-        The string unchanged, or the number written in full with a decimal
-        point.
-    """
-    string, number = match.groups()
-    if string is not None:
-        return string
-    return f"{Decimal(number):f}.0"
 
 
 def _parse_location(conninfo: str, kwargs: Mapping[str, Any]) -> tuple[str, str, str] | None:

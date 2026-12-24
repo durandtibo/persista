@@ -9,6 +9,7 @@ from typing import Any, NamedTuple
 
 import pytest
 
+from persista.record.equality import encode_value
 from persista.store.predicate import (
     _arrays_equal,
     _containers_equal,
@@ -307,3 +308,50 @@ def test_values_equal_cyclic_values() -> None:
     second.append(second)
     with pytest.raises(RecursionError, match=r"recursion"):
         values_equal(first, second)
+
+
+###########################################################
+#     Tests for the agreement with the record encoding    #
+###########################################################
+
+# Values that values_equal and encode_value both accept.
+SAMPLES = [
+    None,
+    True,
+    False,
+    0,
+    1,
+    0.0,
+    -0.0,
+    1.0,
+    1.5,
+    2**53,
+    2**53 + 1,
+    float(2**53),
+    float("inf"),
+    "",
+    "1",
+    "true",
+    [],
+    [1],
+    [1.0],
+    [True],
+    (1,),
+    [1, 2],
+    [2, 1],
+    {},
+    {"a": 1},
+    {"a": 1.0},
+    {"a": None},
+    {"a": 1, "b": 2},
+    {"b": 2, "a": 1},
+    set(),
+    {1},
+    frozenset({1.0}),
+]
+
+
+@pytest.mark.parametrize("first", SAMPLES, ids=repr)
+@pytest.mark.parametrize("second", SAMPLES, ids=repr)
+def test_values_equal_agrees_with_encode_value(first: Any, second: Any) -> None:
+    assert values_equal(first, second) == (encode_value(first) == encode_value(second))

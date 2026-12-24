@@ -473,8 +473,7 @@ def typed(value: Any) -> str:
     r"""Return the ``repr`` of a value with the keys of its dicts sorted.
 
     It also compares the types (``1``, ``1.0`` and ``True``, or
-    ``tuple`` and ``list``), but not the order of the keys, which a
-    ``JSONB`` column does not keep.
+    ``tuple`` and ``list``), but not the order of the keys.
     """
 
     def order(item: Any) -> Any:
@@ -918,7 +917,7 @@ def test_filter_deeply_nested_value(store: BaseStore, expected: object) -> None:
 def test_filter_str_with_nul(request: pytest.FixtureRequest, store: BaseStore) -> None:
     params = request.node.callspec.params
     if params["unopened_store"] == "postgres" and params["codec"] == "json":
-        pytest.skip("JSONB cannot keep a NUL character")
+        pytest.skip("PostgresStore cannot keep a NUL character in a JSON document")
     text = "a" + chr(0) + "b"
     store.set_many({"nul": {"v": text}, "prefix": {"v": "a"}})
     assert list(store.filter(v=text)) == ["nul"]

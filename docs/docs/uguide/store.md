@@ -212,7 +212,7 @@ The name decides how a store keeps the payloads:
 | Store                                 | Codec named `"json"` | Other binary codec | Other text codec |
 | ------------------------------------- | -------------------- | ------------------ | ---------------- |
 | SQLite and DuckDB `value` column      | `JSON`               | `BLOB`             | text             |
-| PostgreSQL `value` column             | `JSONB`              | `BYTEA`            | `TEXT`           |
+| PostgreSQL `value` column             | `JSON`               | `BYTEA`            | `TEXT`           |
 | `FileStore` extension                 | `.json`              | `.<name>`          | `.<name>`        |
 | Scheme of the URI, such as for SQLite | `sqlite`             | `sqlite+<name>`    | `sqlite+<name>`  |
 
@@ -222,9 +222,8 @@ The files of the `pickle` codec keep the extension `.pkl`, and a `FileStore` URI
 A filter is applied by a database only with `JsonCodec` itself (see [filtering](#filtering)).
 
 All the stores take a codec. `NullStore` uses its codec to check the values that it discards.
-`PostgresStore` with a `JsonCodec` also rejects a string with a NUL character, which `JSONB` cannot
-keep. `JSONB` also reads `-0.0` back as `0.0` and does not keep the order of the keys of a `dict`
-(see [PostgreSQL](#postgresql)).
+`PostgresStore` with a `JsonCodec` also rejects a string with a NUL character, whose field PostgreSQL
+cannot read (see [PostgreSQL](#postgresql)).
 
 ### Setting Multiple Values
 
@@ -626,7 +625,7 @@ with PostgresStore("postgresql://user:pass@localhost/dbname", table="documents")
     len(store.filter(author="Alice"))  # 2
 ```
 
-- The codec selects the type of the `value` column: `JSONB` for `JsonCodec` (default), which any
+- The codec selects the type of the `value` column: `JSON` for `JsonCodec` (default), which any
   PostgreSQL client can query, and `BYTEA` for `PickleCodec`, which keeps Python types (see
   [values and codecs](#values-and-codecs) for other codecs, whose text cannot contain a NUL
   character).
@@ -639,8 +638,9 @@ with PostgresStore("postgresql://user:pass@localhost/dbname", table="documents")
 - A key cannot contain a NUL character and has at most 2692 UTF-8 bytes (see
   [key limits](#key-limits)).
 - With the `JsonCodec`, a string of a value cannot contain a NUL character: the write raises
-  `ValueError` and writes nothing. `JSONB` keeps the numbers as decimals, so `-0.0` is read back as
-  `0.0`, and it does not keep the order of the keys of a `dict`.
+  `ValueError` and writes nothing. PostgreSQL cannot read a field of such a document, so one row
+  written by another program would make every `filter` fail. `JSON` keeps the text of the payload, so
+  a value is read back as it was written, including `-0.0`, large floats and the order of the keys.
 - `repr` shows the host, the port and the database without the credentials, and runs no query.
   Percent-encode the special characters of a username or a password in a URI, and quote the values
   that contain spaces in a keyword/value string: `open` raises `ValueError` for a string it cannot
@@ -677,7 +677,8 @@ stop its statement: set a `statement_timeout` to limit it, for example
 
 #### PostgreSQL Changes from Earlier Versions
 
-:warning: `BasePostgresStore` was removed. The table of an earlier `PostgresStore` is read as is.
+:warning: `BasePostgresStore` was removed. The column of an earlier table is `JSONB`: change it with the statement of the
+[migration guide](../migration.md#stored-data).
 `codec` and `table` are keyword-only arguments. A table with other columns, which was accepted
 before, is now rejected when the store is opened.
 
@@ -723,24 +724,18 @@ SEARCH store USING INDEX store_author (<expr>=?)
 
 ### PostgreSQL
 
-With a `JsonCodec`, `PostgresStore.filter` uses a different expression for the two types of values,
-so the index depends on the type of the values that you filter on:
+With a `JsonCodec`, `PostgresStore.filter` reads a field as text, for a string and for an integer:
+`value->>'<field>' = ANY(...)`, with the ways to write the value (`'7'` and `'7.0'` for `7`). One
+index on `((value->>'<field>'))` per field serves both.
 
-| Filter value | Expression of the query                         | Index                                                      |
-| ------------ | ----------------------------------------------- | ---------------------------------------------------------- |
-| a string     | `value->>'<field>' = '...'` (the field as text) | one per field: `((value->>'<field>'))`                     |
-| an integer   | `value @> '{"<field>": ...}'` (containment)     | one for all the fields: `USING gin (value jsonb_path_ops)` |
+:warning: A number that another program wrote in another form, such as `7.00`, is not selected
+(`get` reads it as `7.0`). `PostgresStore` never writes such a number.
 
-The containment operator compares the numbers by their value, so every way of writing an integer
-(`7`, `7.0`, `7.00`) is selected. :warning: It does not select a number that another program wrote
-with more digits than a float keeps, such as `6.99999999999999999999` (which `get` reads as
-`7.0`). `PostgresStore` never writes such a number.
+:warning: An entry of a B-tree index is limited in size: once it exists, PostgreSQL rejects the write
+of a value whose field is a long string (a few thousand bytes that do not compress) with
+`psycopg.errors.ProgramLimitExceeded`. Index only a field with short strings.
 
-:warning: An entry of the first kind of index (a B-tree) is limited in size: once it exists,
-PostgreSQL rejects the write of a value whose field is a long string (a few thousand bytes that do
-not compress) with `psycopg.errors.ProgramLimitExceeded`. Index only a field with short strings.
-
-Note the double parentheses of the first index, and replace `store` with the name of your table:
+Note the double parentheses of the index, and replace `store` with the name of your table:
 
 ```python
 from persista.store import PostgresStore
@@ -749,21 +744,16 @@ with PostgresStore("postgresql://user:pass@localhost/dbname") as store:
     store.connection.execute(
         "CREATE INDEX IF NOT EXISTS store_author ON store ((value->>'author'))"
     )
-    store.connection.execute(
-        "CREATE INDEX IF NOT EXISTS store_numbers ON store USING gin (value jsonb_path_ops)"
-    )
+    store.connection.execute("CREATE INDEX IF NOT EXISTS store_year ON store ((value->>'year'))")
     store.filter(author="Alice")  # uses store_author
-    store.filter(year=2024)  # uses store_numbers
+    store.filter(year=2024)  # uses store_year
 ```
 
-The tests of `persista` check with `EXPLAIN` that PostgreSQL 16 uses these indexes for the queries of
+The tests of `persista` check with `EXPLAIN` that PostgreSQL 16 uses such an index for the queries of
 `filter`. The planner chooses a plan from the statistics of the table (it often reads a small table
 sequentially), so run `ANALYZE` after a large load, and check the plan on your data, for example
 with `EXPLAIN SELECT * FROM store WHERE value->>'author' = 'Alice'`. A store with a `PickleCodec`
 cannot be indexed this way.
-
-:warning: Earlier versions compared an integer filter with `value->>'<field>'`: an index on this
-expression is no longer used by an integer filter. Create the GIN index instead.
 
 ## Embedded and Server-Backed Stores
 

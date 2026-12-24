@@ -15,7 +15,7 @@ between, or use two environments. Make a copy of your data first.
 | Data written by the old version                       | With the new version                                                                       |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `SQLiteStore`, `DuckDBStore`, `LmdbStore` (JSON)      | read as it is                                                                              |
-| `PostgresStore`                                       | read as it is; see the two exceptions below                                                |
+| `PostgresStore` (JSON)                                | read after you change the type of the column (see below)                                   |
 | `PickleSQLiteStore`, `PickleLmdbStore`                | read with `SQLiteStore(path, codec=PickleCodec())` or `LmdbStore(path, codec=...)`         |
 | `JsonFileStore`, `PickleFileStore`                    | read with `FileStore` if the key has no upper-case ASCII letter; other files are not found |
 | `RedisStore`, `PickleRedisStore`                      | **not found**: the layout of the Redis keys changed                                        |
@@ -28,8 +28,12 @@ between, or use two environments. Make a copy of your data first.
 | ids made by `Record.from_metadata`                    | stored records keep their ids, but **the same metadata gets a new id**                     |
 
 - **PostgreSQL.** An existing table must have exactly the columns `key TEXT PRIMARY KEY` and
-  `value` (`JSONB`, or `BYTEA` with a `PickleCodec`): a table with other columns, which was accepted
-  before, is rejected. A key of more than 2692 UTF-8 bytes is listed by `keys` and by the iterations
+  `value` (`JSON`, or `BYTEA` with a `PickleCodec`): a table with other columns, which was accepted
+  before, is rejected. A JSON table of the old version has a `JSONB` column. Change it once, with the
+  name of your table:
+  `ALTER TABLE store ALTER COLUMN value TYPE json USING value::text::json`. An integer filter now
+  uses a B-tree index on `((value->>'<field>'))`, as a string filter does: drop a GIN index on
+  `value` before the `ALTER TABLE`, which fails with it. A key of more than 2692 UTF-8 bytes is listed by `keys` and by the iterations
   and removed by `clear`, but the methods that take a key reject it.
 - **NaN and infinity.** A JSON value that the old version stored with `NaN` or an infinity is
   read, but writing it back, also through `on_conflict="merge"`, raises `ValueError`.

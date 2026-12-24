@@ -17,15 +17,13 @@ import pytest
 from persista.store import JsonCodec, PickleCodec, PostgresStore
 from persista.store.plan import build_plan
 from persista.store.postgres import (
-    _JSON_STRING_OR_LARGE_NUMBER,
     MAX_KEY_BYTES,
     _conninfo_to_uri,
-    _expand_number,
     _parse_location,
     _redact_conninfo,
     _retry_delay,
-    _to_jsonb,
     _validate_conninfo,
+    _validate_json,
     _validate_keys,
     _validate_text,
     _value_column_type,
@@ -51,7 +49,7 @@ NUL_ESCAPE = BACKSLASH + "u0000"
 
 HIDDEN = "<hidden PostgreSQL conninfo>"
 
-JSON_COLUMNS = [("key", "text", True), ("value", "jsonb", False)]
+JSON_COLUMNS = [("key", "text", True), ("value", "json", False)]
 PICKLE_COLUMNS = [("key", "text", True), ("value", "bytea", False)]
 
 # Every primitive that takes keys.
@@ -503,8 +501,8 @@ def test__iter_candidates_json(store: PostgresStore, connection: MagicMock) -> N
     assert list(store._iter_candidates({"author": "Alice"})) == [{"a": "{}"}]
     query, params = server.execute.call_args.args
     assert (text(query), params) == (
-        "SELECT key, value::text FROM \"store\" WHERE value->>'author' = %s::text",
-        ["Alice"],
+        "SELECT key, value::text FROM \"store\" WHERE value->>'author' = ANY(%s)",
+        [["Alice"]],
     )
 
 
@@ -533,18 +531,19 @@ def test__iter_candidates_pickle(connection: MagicMock) -> None:
 
 
 @psycopg_available
-def test__filter_condition_str() -> None:
-    assert PostgresStore(URL)._filter_condition("author", "Alice") == (
-        "value->>'author' = %s::text",
-        ["Alice"],
-    )
-
-
-@psycopg_available
-def test__filter_condition_int() -> None:
-    assert PostgresStore(URL)._filter_condition("year", -7) == (
-        "value @> %s::jsonb",
-        ['{"year": -7}'],
+@pytest.mark.parametrize(
+    ("value", "texts"),
+    [
+        ("Alice", ["Alice"]),
+        ("7", ["7"]),
+        (-7, ["-7", "-7.0"]),
+        (0, ["0", "0.0", "-0.0"]),
+    ],
+)
+def test__filter_condition(value: str | int, texts: list[str]) -> None:
+    assert PostgresStore(URL)._filter_condition("year", value) == (
+        "value->>'year' = ANY(%s)",
+        [texts],
     )
 
 
@@ -572,9 +571,10 @@ def test__iter_candidates_several_conditions(store: PostgresStore, connection: M
     server = server_cursor(connection, [])
     list(store._iter_candidates({"a": "x", "b": None, "c": 1}))
     expected = (
-        "SELECT key, value::text FROM \"store\" WHERE value->>'a' = %s::text AND value @> %s::jsonb"
+        'SELECT key, value::text FROM "store" '
+        "WHERE value->>'a' = ANY(%s) AND value->>'c' = ANY(%s)"
     )
-    assert server.execute.call_args.args == (expected, ["x", '{"c": 1}'])
+    assert server.execute.call_args.args == (expected, [["x"], ["1", "1.0"]])
 
 
 # --- async primitives ---
@@ -635,7 +635,7 @@ def test__init_schema_existing_table(store: PostgresStore, connection: MagicMock
 @pytest.mark.parametrize(
     ("codec", "columns", "value_type"),
     [
-        pytest.param(JsonCodec(), JSON_COLUMNS, "JSONB", id="json"),
+        pytest.param(JsonCodec(), JSON_COLUMNS, "JSON", id="json"),
         pytest.param(PickleCodec(), PICKLE_COLUMNS, "BYTEA", id="pickle"),
     ],
 )
@@ -728,7 +728,7 @@ def test__create_table_takes_an_advisory_lock(store: PostgresStore, connection: 
 def test__rows_sorts_the_keys() -> None:
     assert PostgresStore(URL)._rows({"b": b"{}", "a": '{"x": 1e+22}'}) == (
         ["a", "b"],
-        ['{"x": 10000000000000000000000.0}', "{}"],
+        ['{"x": 1e+22}', "{}"],
     )
 
 
@@ -760,7 +760,7 @@ def test__upsert_rows_several_pairs(store: PostgresStore, connection: MagicMock)
     store._upsert_rows({"b": "{}", "a": "{}"})
     connection.execute.assert_called_once_with(
         'INSERT INTO "store" (key, value) '
-        "SELECT rows.key, rows.value::JSONB FROM "
+        "SELECT rows.key, rows.value::JSON FROM "
         "unnest(%b::text[], %b::text[]) AS rows (key, value) "
         "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         (["a", "b"], ["{}", "{}"]),
@@ -771,7 +771,7 @@ def test__upsert_rows_several_pairs(store: PostgresStore, connection: MagicMock)
 def test__update_rows(store: PostgresStore, connection: MagicMock) -> None:
     store._update_rows({"b": "{}", "a": "{}"})
     connection.execute.assert_called_once_with(
-        'UPDATE "store" AS target SET value = rows.value::JSONB '
+        'UPDATE "store" AS target SET value = rows.value::JSON '
         "FROM unnest(%b::text[], %b::text[]) AS rows (key, value) WHERE target.key = rows.key",
         (["a", "b"], ["{}", "{}"]),
     )
@@ -936,9 +936,9 @@ def test__validate_keys_rejected(key: str, match: str) -> None:
         _validate_keys(["a", key])
 
 
-#################################
-#     Tests for _to_jsonb       #
-#################################
+#####################################
+#     Tests for _validate_json      #
+#####################################
 
 
 @pytest.mark.parametrize(
@@ -946,19 +946,7 @@ def test__validate_keys_rejected(key: str, match: str) -> None:
     [
         pytest.param("{}", "{}", id="empty"),
         pytest.param(b'{"a": "\xc3\xa9"}', '{"a": "é"}', id="bytes"),
-        pytest.param('{"a": 1e-07}', '{"a": 1e-07}', id="negative_exponent"),
-        pytest.param('{"a": 1e+16}', '{"a": 10000000000000000.0}', id="large"),
-        pytest.param(
-            '{"a": [-1.5e+22, 2e+16]}',
-            '{"a": [-15000000000000000000000.0, 20000000000000000.0]}',
-            id="several",
-        ),
-        pytest.param('{"1e+22": "2e+22"}', '{"1e+22": "2e+22"}', id="strings"),
-        pytest.param(
-            f'{{"a": "{BACKSLASH}"1e+22", "b": 1e+16}}',
-            f'{{"a": "{BACKSLASH}"1e+22", "b": 10000000000000000.0}}',
-            id="escaped_quote",
-        ),
+        pytest.param('{"a": -0.0, "b": 1e+22}', '{"a": -0.0, "b": 1e+22}', id="numbers"),
         pytest.param(
             f'{{"a": "{BACKSLASH}{NUL_ESCAPE}"}}',
             f'{{"a": "{BACKSLASH}{NUL_ESCAPE}"}}',
@@ -966,8 +954,8 @@ def test__validate_keys_rejected(key: str, match: str) -> None:
         ),
     ],
 )
-def test__to_jsonb(payload: str | bytes, expected: str) -> None:
-    assert _to_jsonb(payload) == expected
+def test__validate_json(payload: str | bytes, expected: str) -> None:
+    assert _validate_json(payload) == expected
 
 
 @pytest.mark.parametrize(
@@ -978,32 +966,9 @@ def test__to_jsonb(payload: str | bytes, expected: str) -> None:
         pytest.param(f'{{"a": "x{BACKSLASH}{BACKSLASH}{NUL_ESCAPE}"}}', id="after_backslash"),
     ],
 )
-def test__to_jsonb_nul(payload: str) -> None:
+def test__validate_json_nul(payload: str) -> None:
     with pytest.raises(ValueError, match=r"cannot keep a NUL character"):
-        _to_jsonb(payload)
-
-
-#####################################
-#     Tests for _expand_number      #
-#####################################
-
-
-@pytest.mark.parametrize(
-    ("document", "expected"),
-    [
-        pytest.param("1e+16", "10000000000000000.0", id="integer_mantissa"),
-        pytest.param("-1.25e+20", "-125000000000000000000.0", id="negative"),
-        pytest.param('"1e+16"', '"1e+16"', id="string"),
-    ],
-)
-def test__expand_number(document: str, expected: str) -> None:
-    assert _expand_number(_JSON_STRING_OR_LARGE_NUMBER.fullmatch(document)) == expected
-
-
-def test__expand_number_keeps_the_float() -> None:
-    document = repr(1.7976931348623157e308)
-    result = _expand_number(_JSON_STRING_OR_LARGE_NUMBER.fullmatch(document))
-    assert float(result) == 1.7976931348623157e308
+        _validate_json(payload)
 
 
 ######################################
@@ -1209,7 +1174,7 @@ def test__build_queries_pickle_codec() -> None:
 
 @pytest.mark.parametrize(
     ("name", "binary", "expected"),
-    [("json", False, "JSONB"), ("pickle", True, "BYTEA"), ("yaml", False, "TEXT")],
+    [("json", False, "JSON"), ("pickle", True, "BYTEA"), ("yaml", False, "TEXT")],
 )
 def test__value_column_type(name: str, binary: bool, expected: str) -> None:
     codec = MagicMock(binary=binary)
