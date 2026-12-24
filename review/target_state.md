@@ -254,7 +254,7 @@ order puts the data loss first, and keeps every step releasable.
 | 4    | `retry_delay` in `persista.store.retry`, used by Redis and Postgres (F2). | no              | #450 |
 | 5    | `RecordStore.read_only` and delegation; one-pass orphan check (F5, F6).   | no              | #451 |
 | 6    | Refuse a `str` in `filter_by_metadata_values` (F4).                       | yes             | #452 |
-| 7    | Remove `RetryPolicy.replace` (F7).                                        | yes             |      |
+| 7    | Remove `RetryPolicy.replace` (F7).                                        | yes             | #453 |
 
 The steps are independent of each other.
 
