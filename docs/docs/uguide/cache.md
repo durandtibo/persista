@@ -43,19 +43,19 @@ What a cache guarantees, and where each guarantee stops. The
 
 | Property       | Guarantee                                                                                                                                                                                                                                     | Limits                                                                                                                                                                                                                                                    |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hit or miss    | A hit returns the stored value, as the codec of the store reads it back; an expired or absent key is a miss. A cached `None` can be told apart from a miss.                                                                                   | The expiry uses the wall clock of the machine. An expired entry stays in the store until `purge` or a new write.                                                                                                                                          |
+| Hit or miss    | A hit returns the stored value, as the codec of the store reads it back; an expired or absent key is a miss. A cached `None` can be told apart from a miss.                                                                                   | The expiry uses the wall clock of the machine. An expired entry stays in the store until it is purged or written again.                                                                                                                                   |
 | No false hit   | Two memoized calls share a key only if their functions have the same module and qualified name, and their arguments are equal and of the same types. A lambda, a closure and a generator function are refused (the first two without `key=`). | **A function is identified by its name only**: wrappers made with `functools.wraps`, functions that capture nothing but have the same qualified name, and methods with `ignore=("self",)` can [share results](#limits). A custom `key=` is used as it is. |
 | Explicit keys  | An argument that cannot be encoded raises `TypeError`. It is left out of the key only if its parameter is named in `ignore`, or if `key=` computes the key.                                                                                   | None.                                                                                                                                                                                                                                                     |
 | Reads only     | `get`, `get_many` and `contains` never modify the store, so they also work on a read-only store.                                                                                                                                              | None.                                                                                                                                                                                                                                                     |
 | One TTL rule   | `ttl` (else `default_ttl`) is `None` (never expires), `0` (delete) or positive. A negative or `NaN` value raises `ValueError`.                                                                                                                | None.                                                                                                                                                                                                                                                     |
 | Owns its store | `clear` clears the whole store.                                                                                                                                                                                                               | Do not give a cache a store that holds other data: nothing checks it.                                                                                                                                                                                     |
-| Reclaimable    | `purge` removes the expired entries and keeps the others.                                                                                                                                                                                     | It reads the whole store, and can delete an entry that another writer replaces meanwhile.                                                                                                                                                                 |
+| Reclaimable    | `purge` removes the expired entries and keeps the others.                                                                                                                                                                                     | It reads the whole store, and can delete an entry that another writer replaces meanwhile. It is automatic only with `auto_purge=True`, as in the default cache.                                                                                           |
 
 ### Not Guaranteed
 
 - Concurrent misses on the same key can compute the value several times.
-- There is no size limit, and an expired entry stays in the store until it is overwritten or
-  `purge` deletes it.
+- There is no size limit on the entries that have not expired. Without `auto_purge`, an expired
+  entry stays in the store until it is overwritten or `purge` deletes it.
 - A miss of a memoized call returns the computed value, a hit its codec round trip: a tuple stored
   with the `json` codec comes back as a list.
 - The limits of the [backing store](store.md#limits-of-the-backends) apply.
@@ -152,6 +152,12 @@ The expiry is a Unix timestamp, so it also applies to the processes that share a
 It is checked when an entry is read. A read never modifies the store: **an expired entry stays in the
 store until it is deleted, overwritten, purged, or the cache cleared**. There is no background
 eviction, so a cache that writes many keys grows until it is purged or cleared.
+
+With `auto_purge=True`, the writes purge the cache themselves: a write calls `purge` once the number
+of entries written since the last purge exceeds the number of entries that survived it, and at least
+1,024. The cost per write is constant on average, and the store holds at most about twice the entries
+that have not expired (or 1,024 more). The write that triggers the purge waits for it. The default
+cache of `get_cache`, which `cached` uses, has `auto_purge=True`; `Cache()` does not by default.
 
 `purge` (or `apurge`) deletes every expired entry and returns how many. It reads the whole store,
 one batch at a time, so call it from time to time if many keys are written. An

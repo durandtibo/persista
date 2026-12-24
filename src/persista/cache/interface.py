@@ -27,9 +27,10 @@ def _make_default_cache() -> Cache:
 
     Returns:
         A new open cache that keeps its entries in memory for 300
-        seconds, with the :class:`~persista.store.PickleCodec`.
+        seconds, with the :class:`~persista.store.PickleCodec`, and purges
+        the expired ones from time to time.
     """
-    cache = Cache(InMemoryStore(codec=PickleCodec()), default_ttl=300)
+    cache = Cache(InMemoryStore(codec=PickleCodec()), default_ttl=300, auto_purge=True)
     cache.open()
     return cache
 
@@ -44,7 +45,9 @@ def get_cache() -> Cache:
     Unless it was replaced with :func:`set_cache`, the default cache is
     created and opened by the first call. It keeps its entries in memory
     for 300 seconds, with the :class:`~persista.store.PickleCodec`, so it
-    caches any value that can be pickled, with its type.
+    caches any value that can be pickled, with its type. Its writes delete
+    the expired entries from time to time (``auto_purge``, see
+    :class:`~persista.cache.cache.Cache`), so it does not only grow.
 
     Returns:
         The shared default :class:`~persista.cache.cache.Cache`

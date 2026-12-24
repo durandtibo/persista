@@ -353,6 +353,10 @@ Behaviour changes:
 - `Cache.purge` and `apurge` delete the expired entries.
 - The default cache, of `Cache()` and of `get_cache()`, pickles its values instead of copying them,
   so a value that cannot be pickled raises. It is created by the first call of `get_cache()`.
+- The default cache of `get_cache()` purges its expired entries from time to time: a write sometimes
+  reads the whole cache. `Cache(auto_purge=True)` does the same, and is off by default.
+- `get_or_compute` and `aget_or_compute` on a read-only store return the computed value without
+  writing it. They raised `PermissionError` after calling the function.
 - A `NaN` TTL raises `ValueError`, an infinite one means that the entry never expires, and the bulk
   methods raise on a closed cache also with an empty input.
 
