@@ -206,30 +206,78 @@ def test_cache_purge_more_than_one_batch(store_factory: Callable[[Codec], BaseSt
         assert (cache.purge(), cache._store.count()) == (600, 10)
 
 
-def test_cache_auto_purge_keeps_the_write(
-    store_factory: Callable[[Codec], BaseStore], caplog: pytest.LogCaptureFixture
+def test_cache_unreadable_entry(store_factory: Callable[[Codec], BaseStore]) -> None:
+    r"""Test that an entry that cannot be decoded is a miss, and that
+    ``purge`` deletes it and keeps the others."""
+    store = store_factory(PickleCodec())
+    with Cache(store) as cache:
+        cache.set("good", 1)
+        store._put_many({"bad": b"x"})
+        assert (cache.get_many(["good", "bad"]), cache.purge(), list(store.keys())) == (
+            {"good": 1},
+            1,
+            ["good"],
+        )
+
+
+async def test_cache_unreadable_entry_async(
+    store_factory: Callable[[Codec], BaseStore],
 ) -> None:
-    r"""Test that a write whose automatic purge cannot decode an entry
-    stores its values and logs one warning."""
+    r"""Test that the async methods treat an entry that cannot be decoded
+    as a miss, and that ``apurge`` deletes it."""
+    store = store_factory(PickleCodec())
+    async with Cache(store) as cache:
+        await cache.aset("good", 1)
+        store._put_many({"bad": b"x"})
+        assert (
+            await cache.aget_many(["good", "bad"]),
+            await cache.apurge(),
+            list(store.keys()),
+        ) == ({"good": 1}, 1, ["good"])
+
+
+def test_cache_auto_purge_deletes_unreadable_entry(
+    store_factory: Callable[[Codec], BaseStore],
+) -> None:
+    r"""Test that an automatic purge deletes an entry that cannot be
+    decoded."""
     store = store_factory(PickleCodec())
     with Cache(store, auto_purge=True) as cache:
         store._put_many({"bad": b"x"})
         cache.set_many({f"new-{i}": i for i in range(1100)})
+        assert (store.contains("bad"), cache.get("new-1099")) == (False, 1099)
+
+
+def forbid_deletes(store: SQLiteStore) -> None:
+    r"""Make every deletion of the table of a store fail."""
+    store.connection.execute(
+        "CREATE TRIGGER no_delete BEFORE DELETE ON store "
+        "BEGIN SELECT RAISE(ABORT, 'no delete'); END"
+    )
+
+
+def test_cache_auto_purge_failure_keeps_the_write(caplog: pytest.LogCaptureFixture) -> None:
+    r"""Test that a write whose automatic purge fails in the backend
+    stores its values and logs one warning."""
+    store = SQLiteStore(":memory:")
+    with Cache(store, auto_purge=True) as cache:
+        forbid_deletes(store)
+        cache.set_many({f"old-{i}": i for i in range(1100)}, ttl=1e-6)
         warnings = [record for record in caplog.records if record.levelname == "WARNING"]
-        assert (len(warnings), cache.get("new-1099")) == (1, 1099)
+        assert (len(warnings), store.count()) == (1, 1100)
 
 
-async def test_cache_auto_purge_keeps_the_async_write(
-    store_factory: Callable[[Codec], BaseStore], caplog: pytest.LogCaptureFixture
+async def test_cache_auto_purge_failure_keeps_the_async_write(
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    r"""Test that an async write whose automatic purge cannot decode an
-    entry stores its values and logs one warning."""
-    store = store_factory(PickleCodec())
+    r"""Test that an async write whose automatic purge fails in the backend
+    stores its values and logs one warning."""
+    store = SQLiteStore(":memory:")
     async with Cache(store, auto_purge=True) as cache:
-        store._put_many({"bad": b"x"})
-        await cache.aset_many({f"new-{i}": i for i in range(1100)})
+        forbid_deletes(store)
+        await cache.aset_many({f"old-{i}": i for i in range(1100)}, ttl=1e-6)
         warnings = [record for record in caplog.records if record.levelname == "WARNING"]
-        assert (len(warnings), await cache.aget("new-1099")) == (1, 1099)
+        assert (len(warnings), store.count()) == (1, 1100)
 
 
 async def test_cache_memoize_shared_between_processes(tmp_path: Path) -> None:
