@@ -353,7 +353,8 @@ class SQLStore(BaseStore):
         codec: The codec of the store. Its name must be ``"json"`` or
             ``"pickle"``. Defaults to a
             :class:`~persista.store.JsonCodec`.
-        read_only: Whether the store only reads an existing database.
+        read_only: If ``True``, every write raises ``PermissionError``, and
+            the store only reads an existing database.
         **kwargs: The keyword arguments of the driver.
 
     Raises:
@@ -386,9 +387,8 @@ class SQLStore(BaseStore):
         read_only: bool = False,
         **kwargs: Any,
     ) -> None:
-        super().__init__(codec=codec)
+        super().__init__(codec=codec, read_only=read_only)
         self._database = database
-        self._read_only = read_only
         self._kwargs = kwargs
         # Held by every write, for a backend whose transactions alone do
         # not isolate the writers of one database.

@@ -152,11 +152,10 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
         if managed:
             msg = f"Use read_only: LmdbStore does not accept {managed}"
             raise ValueError(msg)
-        super().__init__(codec=codec)
+        super().__init__(codec=codec, read_only=read_only)
         self._scheme = codec_uri_scheme(self._codec, "lmdb")
         self._path = sanitize_path(path)
         self._map_size = map_size
-        self._read_only = read_only
         self._kwargs = kwargs
         self._env: lmdb.Environment | None = None
 

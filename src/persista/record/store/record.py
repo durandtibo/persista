@@ -15,6 +15,7 @@ from persista.record.record import Record
 from persista.store.plan import collect_items
 from persista.store.validation import (
     validate_is_open,
+    validate_is_writable,
     validate_keys,
     validate_on_conflict,
 )
@@ -111,12 +112,12 @@ class RecordStore(MultilineDisplayMixin):
 
             ```
         """
-        validate_is_open(self._store)
+        validate_is_writable(self._store)
         self._store.set(record.id, self._to_value(record), on_conflict=on_conflict)
 
     async def aset(self, record: Record, *, on_conflict: OnConflict = "overwrite") -> None:
         r"""Async equivalent of :meth:`set`."""
-        validate_is_open(self._store)
+        validate_is_writable(self._store)
         await self._store.aset(record.id, self._to_value(record), on_conflict=on_conflict)
 
     def set_many(self, records: list[Record], *, on_conflict: OnConflict = "overwrite") -> None:
@@ -139,7 +140,7 @@ class RecordStore(MultilineDisplayMixin):
                 once in ``records``. Nothing is written.
             ValueError: If ``on_conflict`` is not a valid strategy.
         """
-        validate_is_open(self._store)
+        validate_is_writable(self._store)
         validate_on_conflict(on_conflict)
         self._store.set_many(self._collect(records, on_conflict), on_conflict=on_conflict)
 
@@ -147,7 +148,7 @@ class RecordStore(MultilineDisplayMixin):
         self, records: list[Record], *, on_conflict: OnConflict = "overwrite"
     ) -> None:
         r"""Async equivalent of :meth:`set_many`."""
-        validate_is_open(self._store)
+        validate_is_writable(self._store)
         validate_on_conflict(on_conflict)
         await self._store.aset_many(self._collect(records, on_conflict), on_conflict=on_conflict)
 
@@ -199,7 +200,7 @@ class RecordStore(MultilineDisplayMixin):
 
             ```
         """
-        validate_is_open(self._store)
+        validate_is_writable(self._store)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
         validate_on_conflict(on_conflict)
@@ -214,7 +215,7 @@ class RecordStore(MultilineDisplayMixin):
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         r"""Async equivalent of :meth:`set_batches`."""
-        validate_is_open(self._store)
+        validate_is_writable(self._store)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
         validate_on_conflict(on_conflict)
@@ -505,9 +506,11 @@ class RecordStore(MultilineDisplayMixin):
             KeyError: If ``on_conflict`` is ``"raise"`` and an ``id``
                 appears more than once.
             RuntimeError: If the underlying store is closed.
+            PermissionError: If the underlying store is read-only.
         """
-        # A closed store raises the same error as for any other write.
-        validate_is_open(self._store)
+        # A closed or read-only store raises the same error as for any
+        # other write.
+        validate_is_writable(self._store)
         return collect_items(
             ((record.id, self._to_value(record)) for record in records), on_conflict
         )

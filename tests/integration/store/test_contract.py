@@ -88,8 +88,8 @@ class PrimitivesOnlyStore(BaseStore):
     r"""A store that implements nothing but the primitives and the URI
     methods, as a custom backend does."""
 
-    def __init__(self, *, codec: Codec | None = None) -> None:
-        super().__init__(codec=codec)
+    def __init__(self, *, codec: Codec | None = None, read_only: bool = False) -> None:
+        super().__init__(codec=codec, read_only=read_only)
         self.data: dict[str, Payload] = {}
         self.closed_iterators = 0
 
@@ -194,8 +194,8 @@ PERSISTENT = ["sqlite", "duckdb", "file", "lmdb", "redis", "postgres"]
 # The backends whose data records the codec that wrote it.
 CODEC_CHECKED = ["sqlite", "duckdb", "postgres"]
 
-# The backends that have a read-only mode, which rejects the writes.
-READ_ONLY = ["sqlite", "duckdb", "lmdb"]
+# The backends that keep their data in files, and can be read-only.
+READ_ONLY_FILES = ["sqlite", "duckdb", "file", "lmdb"]
 
 # The keys that a backend documents it cannot keep.
 SURROGATE_KEY = chr(0xD800)
@@ -1053,7 +1053,7 @@ def test_from_uri_accepts_the_codec(backend: str, codec: Codec, tmp_path: Path) 
     assert restored._codec is codec
 
 
-@pytest.mark.parametrize("backend", backend_params(READ_ONLY))
+@pytest.mark.parametrize("backend", backend_params(PERSISTENT))
 def test_read_only_store_reads_the_data(backend: str, codec: Codec, tmp_path: Path) -> None:
     with BACKENDS[backend](codec, tmp_path) as store:
         store.set("a", {"v": 1})
@@ -1061,14 +1061,14 @@ def test_read_only_store_reads_the_data(backend: str, codec: Codec, tmp_path: Pa
         assert restored.get("a") == {"v": 1}
 
 
-@pytest.mark.parametrize("backend", backend_params(READ_ONLY))
+@pytest.mark.parametrize("backend", backend_params(READ_ONLY_FILES))
 def test_read_only_store_does_not_create_anything(
     backend: str, codec: Codec, tmp_path: Path
 ) -> None:
     missing = BACKENDS[backend](codec, tmp_path / "missing")
     restored = missing.from_uri(missing.to_uri(), read_only=True)
     # Each driver has its own error for a database that does not exist.
-    errors = r"unable to open database|database does not exist|No LMDB environment"
+    errors = r"unable to open database|database does not exist|No LMDB environment|No FileStore directory"
     with pytest.raises(Exception, match=errors):
         restored.open()
     assert list(tmp_path.iterdir()) == []
@@ -1083,6 +1083,66 @@ def test_open_with_the_other_codec_raises(backend: str, codec: Codec, tmp_path: 
     with pytest.raises(ValueError, match=r"does not match the codec"):
         store.open()
     assert store.closed
+
+
+def read_only_store(backend: str, codec: Codec, path: Path) -> BaseStore:
+    r"""Return a closed read-only store of a backend. A persistent backend
+    holds the key ``a``."""
+    if backend == "null":
+        return NullStore(codec=codec, read_only=True)
+    if backend == "in_memory":
+        return InMemoryStore(codec=codec, read_only=True)
+    if backend == "primitives_only":
+        return PrimitivesOnlyStore(codec=codec, read_only=True)
+    with BACKENDS[backend](codec, path) as store:
+        store.set("a", {"v": 1})
+    return store.from_uri(store.to_uri(), read_only=True, **uri_options(store))
+
+
+WRITES: dict[str, Callable[[BaseStore], object]] = {
+    "set": lambda store: store.set("a", {"v": 2}),
+    "set_skip": lambda store: store.set("b", {"v": 2}, on_conflict="skip"),
+    "set_many": lambda store: store.set_many({"a": {"v": 2}}, on_conflict="merge"),
+    "set_many_empty": lambda store: store.set_many({}),
+    "set_batches": lambda store: store.set_batches([("b", {})]),
+    "delete": lambda store: store.delete("a"),
+    "delete_many": lambda store: store.delete_many(["a"]),
+    "delete_bad_key": lambda store: store.delete(1),
+    "clear": lambda store: store.clear(),
+}
+
+ASYNC_WRITES: dict[str, Callable[[BaseStore], Any]] = {
+    "aset": lambda store: store.aset("a", {"v": 2}),
+    "aset_many": lambda store: store.aset_many({"a": {"v": 2}}, on_conflict="raise"),
+    "aset_batches": lambda store: store.aset_batches([("b", {})]),
+    "adelete": lambda store: store.adelete("a"),
+    "adelete_many": lambda store: store.adelete_many(["a"]),
+    "aclear": lambda store: store.aclear(),
+}
+
+ALL_BACKENDS = [*PERSISTENT, "in_memory", "primitives_only", "null"]
+
+
+@pytest.mark.parametrize("write", list(WRITES))
+@pytest.mark.parametrize("backend", backend_params(ALL_BACKENDS))
+def test_read_only_store_rejects_write(backend: str, write: str, tmp_path: Path) -> None:
+    with read_only_store(backend, JsonCodec(), tmp_path) as store:
+        before = dict(store.filter())
+        with pytest.raises(PermissionError, match=r"is read-only"):
+            WRITES[write](store)
+        assert store.filter() == before
+
+
+@pytest.mark.parametrize("write", list(ASYNC_WRITES))
+@pytest.mark.parametrize("backend", backend_params(ALL_BACKENDS))
+async def test_read_only_store_rejects_async_write(
+    backend: str, write: str, tmp_path: Path
+) -> None:
+    async with read_only_store(backend, JsonCodec(), tmp_path) as store:
+        before = await store.afilter()
+        with pytest.raises(PermissionError, match=r"is read-only"):
+            await ASYNC_WRITES[write](store)
+        assert await store.afilter() == before
 
 
 #################################
@@ -1280,13 +1340,6 @@ async def test_cancelled_call_that_is_still_queued_does_not_run() -> None:
         store.release.set()
         await read
         assert await store.acount() == 0
-
-
-@pytest.mark.parametrize("backend", backend_params(sorted(set(PERSISTENT) - set(READ_ONLY))))
-def test_from_uri_unsupported_option(backend: str, codec: Codec, tmp_path: Path) -> None:
-    store = BACKENDS[backend](codec, tmp_path)
-    with pytest.raises(TypeError, match=r"read_only"):
-        store.from_uri(store.to_uri(), read_only=True, **uri_options(store))
 
 
 @pytest.mark.parametrize("backend", backend_params(BACKENDS))

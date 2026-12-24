@@ -12,6 +12,7 @@ from persista.store.validation import (
     is_valid_field_name,
     validate_field_name,
     validate_is_open,
+    validate_is_writable,
     validate_key,
     validate_keys,
     validate_namespace,
@@ -280,3 +281,26 @@ def test_validate_field_name_trailing_newline() -> None:
 def test_validate_table_name_trailing_newline() -> None:
     with pytest.raises(ValueError, match=r"Invalid table name"):
         validate_table_name("store\n")
+
+
+##########################################
+#     Tests for validate_is_writable     #
+##########################################
+
+
+def test_validate_is_writable() -> None:
+    with InMemoryStore() as store:
+        validate_is_writable(store)
+
+
+def test_validate_is_writable_read_only_raises() -> None:
+    with (
+        InMemoryStore(read_only=True) as store,
+        pytest.raises(PermissionError, match=r"InMemoryStore is read-only"),
+    ):
+        validate_is_writable(store)
+
+
+def test_validate_is_writable_closed_raises_first() -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        validate_is_writable(InMemoryStore(read_only=True))

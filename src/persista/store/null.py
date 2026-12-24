@@ -45,6 +45,7 @@ class NullStore(BaseStore, InlineDisplayMixin):
     Args:
         codec: The codec that checks the discarded values. Defaults to a
             :class:`~persista.store.JsonCodec`.
+        read_only: If ``True``, every write raises ``PermissionError``.
 
     Example:
         ```pycon
@@ -68,8 +69,8 @@ class NullStore(BaseStore, InlineDisplayMixin):
     # There is no data to protect.
     _thread_safe = True
 
-    def __init__(self, *, codec: Codec | None = None) -> None:
-        super().__init__(codec=codec)
+    def __init__(self, *, codec: Codec | None = None, read_only: bool = False) -> None:
+        super().__init__(codec=codec, read_only=read_only)
 
     def to_uri(self) -> str:
         return "null://"
@@ -110,4 +111,7 @@ class NullStore(BaseStore, InlineDisplayMixin):
         yield from ()
 
     def _display_fields(self) -> dict[str, Any]:
-        return {"closed": self._closed}
+        kwargs: dict[str, Any] = {"closed": self._closed}
+        if self._read_only:
+            kwargs["read_only"] = True
+        return kwargs

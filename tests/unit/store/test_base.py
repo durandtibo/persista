@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from persista.store import BaseStore, JsonCodec, PickleCodec
+from persista.store import BaseStore, InMemoryStore, JsonCodec, NullStore, PickleCodec
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
@@ -1692,3 +1692,29 @@ NOT_INTS = [True, 1.5, math.nan, "1"]
 def test_set_batches_batch_size_not_an_int(value: object) -> None:
     with DictStore() as store, pytest.raises(TypeError, match=r"batch_size must be an int"):
         store.set_batches([], batch_size=value)
+
+
+###############################
+#     Tests for read_only     #
+###############################
+
+
+def test_base_store_read_only_default() -> None:
+    assert not DictStore().read_only
+
+
+def test_base_store_read_only() -> None:
+    assert InMemoryStore(read_only=True).read_only
+
+
+@pytest.mark.parametrize("cls", [InMemoryStore, NullStore])
+def test_read_only_repr(cls: type[BaseStore]) -> None:
+    assert "read_only" in repr(cls(read_only=True))
+
+
+def test_base_store_read_only_set_many_checks_before_arguments() -> None:
+    with (
+        InMemoryStore(read_only=True) as store,
+        pytest.raises(PermissionError, match=r"is read-only"),
+    ):
+        store.set_many({1: {}}, on_conflict="bogus")

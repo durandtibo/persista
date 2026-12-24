@@ -142,6 +142,14 @@ def with_password(conninfo: str, password: str, **options: str) -> str:
 # --- table ---
 
 
+def test_read_only_open_without_table_raises(conninfo: str, table: str, server: Any) -> None:
+    """Test that a read-only store does not create its table."""
+    store = PostgresStore(conninfo, table=table, read_only=True)
+    with pytest.raises(ValueError, match=r"has no table"):
+        store.open()
+    assert server.execute("SELECT to_regclass(%s)", (table,)).fetchone() == (None,)
+
+
 @pytest.mark.parametrize(
     ("codec", "column_type"),
     [

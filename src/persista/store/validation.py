@@ -8,6 +8,7 @@ __all__ = [
     "is_valid_field_name",
     "validate_field_name",
     "validate_is_open",
+    "validate_is_writable",
     "validate_key",
     "validate_keys",
     "validate_namespace",
@@ -272,3 +273,34 @@ def validate_is_open(store: BaseStore) -> None:
             "context manager."
         )
         raise RuntimeError(msg)
+
+
+def validate_is_writable(store: BaseStore) -> None:
+    """Check that a store can be written, raising if it cannot.
+
+    Every method that writes calls it before it looks at its arguments.
+
+    Args:
+        store: The :class:`~persista.store.base.BaseStore` to check.
+
+    Raises:
+        RuntimeError: If ``store`` is closed.
+        PermissionError: If ``store`` is read-only.
+
+    Example:
+        ```pycon
+        >>> from persista.store import InMemoryStore
+        >>> from persista.store.validation import validate_is_writable
+        >>> with InMemoryStore(read_only=True) as store:
+        ...     validate_is_writable(store)
+        ...
+        Traceback (most recent call last):
+            ...
+        PermissionError: InMemoryStore is read-only
+
+        ```
+    """
+    validate_is_open(store)
+    if store.read_only:
+        msg = f"{type(store).__name__} is read-only"
+        raise PermissionError(msg)
