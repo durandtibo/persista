@@ -8,7 +8,6 @@ the database to do. What a real server does with it is tested in
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import traceback
 from typing import TYPE_CHECKING, Any
@@ -27,8 +26,8 @@ from persista.store.postgres import (
     _conninfo_to_uri,
     _expand_number,
     _parse_location,
-    _pipeline,
     _redact_conninfo,
+    _retry_delay,
     _to_jsonb,
 )
 from persista.testing.fixtures import psycopg_available, psycopg_not_available
@@ -54,8 +53,6 @@ HIDDEN = "<hidden PostgreSQL conninfo>"
 
 JSON_COLUMNS = [("key", "text", True), ("value", "jsonb", False)]
 PICKLE_COLUMNS = [("key", "text", True), ("value", "bytea", False)]
-
-SPACE = 0x70657273
 
 # Every primitive that takes keys.
 KEY_PRIMITIVES = [
@@ -114,6 +111,7 @@ def aserver_cursor(connection: MagicMock, rows: list[Any]) -> MagicMock:
 def sync_connection(columns: list[Any] | None = None) -> MagicMock:
     r"""Return a mock connection to a database that has the table."""
     connection = MagicMock()
+    connection.closed = False
     connection.execute.return_value = cursor(columns or JSON_COLUMNS)
     return connection
 
@@ -403,13 +401,17 @@ def test__put_many_runs_one_statement(store: PostgresStore, connection: MagicMoc
 
 
 @psycopg_available
-def test__put_many_locks_the_key(store: PostgresStore, connection: MagicMock) -> None:
+def test__put_many_upserts_the_pair(store: PostgresStore, connection: MagicMock) -> None:
     store._put_many({"a": "{}"})
     query, params = connection.execute.call_args.args
-    assert ("pg_advisory_xact_lock(hashtextextended" in text(query), params) == (
-        True,
-        {"space": SPACE, "table": '"store"', "key": "a", "value": "{}"},
-    )
+    assert ("ON CONFLICT" in text(query), params) == (True, ("a", "{}"))
+
+
+@psycopg_available
+def test__put_many_runs_again_after_a_deadlock(store: PostgresStore, connection: MagicMock) -> None:
+    connection.execute.side_effect = [psycopg.errors.DeadlockDetected("deadlock"), MagicMock()]
+    store._put_many({"a": "{}"})
+    assert connection.execute.call_count == 2
 
 
 @psycopg_available
@@ -423,19 +425,44 @@ def test__put_many_rejected_value(store: PostgresStore, connection: MagicMock) -
 def test__update_writes_the_result_of_the_plan(store: PostgresStore, connection: MagicMock) -> None:
     connection.execute.return_value = cursor([("a", '{"x": 1}')])
     store._update(["a"], build_plan({"a": '{"y": 2}'}, "merge", JsonCodec()))
-    assert connection.execute.call_args.args[1]["value"] == '{"x": 1, "y": 2}'
+    query, params = connection.execute.call_args.args
+    assert (text(query).startswith("UPDATE"), params) == (True, (["a"], ['{"x": 1, "y": 2}']))
 
 
 @psycopg_available
-def test__update_locks_before_it_reads(store: PostgresStore, connection: MagicMock) -> None:
+def test__update_reads_at_repeatable_read(store: PostgresStore, connection: MagicMock) -> None:
     connection.execute.return_value = cursor([])
     store._update(["a"], lambda _existing: {})
-    table, lock, read = statements(connection)
-    assert (table, "pg_advisory_xact_lock" in lock, read) == (
-        'LOCK TABLE "store" IN ROW EXCLUSIVE MODE',
-        True,
+    assert statements(connection) == [
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
         'SELECT key, value::text FROM "store" WHERE key = %s',
-    )
+    ]
+
+
+@psycopg_available
+def test__update_runs_the_plan_again_after_a_conflict(
+    store: PostgresStore, connection: MagicMock
+) -> None:
+    connection.execute.side_effect = [
+        MagicMock(),  # SET
+        cursor([]),
+        psycopg.errors.SerializationFailure("conflict"),  # INSERT
+        MagicMock(),  # SET
+        cursor([("a", "{}")]),
+        MagicMock(),  # UPDATE
+    ]
+    connection.transaction.return_value.__exit__.return_value = False
+    plan = MagicMock(return_value={"a": "{}"})
+    store._update(["a"], plan)
+    assert [call.args[0] for call in plan.call_args_list] == [{}, {"a": "{}"}]
+
+
+@psycopg_available
+def test__update_other_error_is_raised(store: PostgresStore, connection: MagicMock) -> None:
+    connection.execute.side_effect = psycopg.OperationalError("server gone")
+    connection.transaction.return_value.__exit__.return_value = False
+    with pytest.raises(psycopg.OperationalError, match=r"server gone"):
+        store._update(["a"], lambda _existing: {})
 
 
 @psycopg_available
@@ -456,20 +483,15 @@ def test__update_plan_error_writes_nothing(store: PostgresStore, connection: Mag
 
 @psycopg_available
 def test__delete_many(store: PostgresStore, connection: MagicMock) -> None:
-    store._delete_many(["a", "b"])
-    _, lock, delete = connection.execute.call_args_list
-    assert (lock.args[1]["keys"], text(delete.args[0]), delete.args[1]) == (
-        ["a", "b"],
-        'DELETE FROM "store" WHERE key = ANY(%s)',
-        (["a", "b"],),
-    )
+    store._delete_many(["b", "a"])
+    query, params = connection.execute.call_args.args
+    assert (text(query), params) == ('DELETE FROM "store" WHERE key = ANY(%s)', (["a", "b"],))
 
 
 @psycopg_available
-def test__clear_locks_the_table(store: PostgresStore, connection: MagicMock) -> None:
+def test__clear(store: PostgresStore, connection: MagicMock) -> None:
     store._clear()
-    _, lock, delete = statements(connection)
-    assert ("pg_advisory_xact_lock(%(space)s" in lock, delete) == (True, 'DELETE FROM "store"')
+    assert statements(connection) == ['DELETE FROM "store"']
 
 
 # --- iteration ---
@@ -629,12 +651,7 @@ async def test_async_rejected_key_runs_no_statement(
 async def test__aput_many(astore: PostgresStore, aconnection: MagicMock) -> None:
     await astore._aput_many({"a": "{}"})
     # The first statement sets the isolation level of the connection.
-    assert aconnection.execute.await_args.args[1] == {
-        "space": SPACE,
-        "table": '"store"',
-        "key": "a",
-        "value": "{}",
-    }
+    assert aconnection.execute.await_args.args[1] == ("a", "{}")
 
 
 @psycopg_available
@@ -648,7 +665,7 @@ async def test__aput_many_rejected_value(astore: PostgresStore, aconnection: Mag
 async def test__aupdate(astore: PostgresStore, aconnection: MagicMock) -> None:
     aconnection.execute.return_value = acursor([("a", '{"x": 1}')])
     await astore._aupdate(["a"], build_plan({"a": '{"y": 2}'}, "merge", JsonCodec()))
-    assert aconnection.execute.await_args.args[1]["value"] == '{"x": 1, "y": 2}'
+    assert aconnection.execute.await_args.args[1] == (["a"], ['{"x": 1, "y": 2}'])
 
 
 @psycopg_available
@@ -660,11 +677,8 @@ async def test__aupdate_empty_plan(astore: PostgresStore, aconnection: MagicMock
 @psycopg_available
 async def test__adelete_many(astore: PostgresStore, aconnection: MagicMock) -> None:
     await astore._adelete_many(["a", "b"])
-    lock, delete = aconnection.execute.await_args_list[-2:]
-    assert (lock.args[1]["keys"], text(delete.args[0])) == (
-        ["a", "b"],
-        'DELETE FROM "store" WHERE key = ANY(%s)',
-    )
+    query, params = aconnection.execute.await_args.args
+    assert (text(query), params) == ('DELETE FROM "store" WHERE key = ANY(%s)', (["a", "b"],))
 
 
 @psycopg_available
@@ -802,7 +816,7 @@ def test__query() -> None:
 @psycopg_available
 def test__init_schema_existing_table(store: PostgresStore, connection: MagicMock) -> None:
     store._init_schema()
-    assert (len(statements(connection)), connection.transaction.call_count) == (1, 0)
+    assert (len(statements(connection)), connection.transaction.call_count) == (2, 0)
 
 
 @psycopg_available
@@ -822,6 +836,7 @@ def test__init_schema_creates_the_table(
         cursor([]),  # The lock.
         cursor([]),  # CREATE TABLE
         cursor(columns),
+        cursor([("store_pkey",)]),
     ]
     with PostgresStore(URL, codec=codec):
         assert statements(connection)[3] == (
@@ -873,109 +888,151 @@ def test__read_statement_several_keys() -> None:
 
 
 @psycopg_available
-def test__write_statement_one_pair() -> None:
-    query, params = built_store()._write_statement({"a": b"{}"})
-    assert (text(query).startswith('INSERT INTO "store"'), params) == (
-        True,
-        {"space": SPACE, "table": '"store"', "key": "a", "value": "{}"},
+def test__rows_sorts_the_keys() -> None:
+    assert built_store()._rows({"b": b"{}", "a": '{"x": 1e+22}'}) == (
+        ["a", "b"],
+        ['{"x": 10000000000000000000000.0}', "{}"],
     )
 
 
 @psycopg_available
-def test__write_statement_several_pairs() -> None:
-    query, params = built_store()._write_statement({"a": "{}", "b": '{"x": 1e+22}'})
-    assert ("unnest(%(keys)b::text[], %(values)b::text[])" in text(query), params) == (
-        True,
-        {
-            "space": SPACE,
-            "table": '"store"',
-            "keys": ["a", "b"],
-            "values": ["{}", '{"x": 10000000000000000000000.0}'],
-        },
-    )
-
-
-@psycopg_available
-def test__write_statement_many_pairs_lock_the_table() -> None:
-    items = {str(i): "{}" for i in range(65)}
-    query, params = built_store()._write_statement(items)
-    assert (
-        "pg_advisory_xact_lock_shared" in text(query),
-        len(params["keys"]),
-        len(params["values"]),
-    ) == (False, 65, 65)
-
-
-@psycopg_available
-def test__write_statement_pickle_keeps_the_bytes() -> None:
+def test__rows_pickle_keeps_the_bytes() -> None:
     payload = NUL_ESCAPE.encode() + b"e+\xff"
-    query, params = built_store(codec=PickleCodec())._write_statement({"a": payload, "b": b"x"})
-    assert ("%(values)b::bytea[]" in text(query), params["values"]) == (True, [payload, b"x"])
+    assert built_store(codec=PickleCodec())._rows({"a": payload}) == (["a"], [payload])
 
 
 @psycopg_available
-def test__write_statement_does_not_modify_the_items() -> None:
+def test__rows_does_not_modify_the_items() -> None:
     items = {"a": '{"x": 1e+22}'}
-    built_store()._write_statement(items)
+    built_store()._rows(items)
     assert items == {"a": '{"x": 1e+22}'}
 
 
 @psycopg_available
-@pytest.mark.parametrize(
-    ("keys", "kind", "extra"),
-    [
-        pytest.param(None, "table", {}, id="every_key"),
-        pytest.param(["a"], "key", {"key": "a"}, id="one"),
-        pytest.param(["a", "b"], "keys", {"keys": ["a", "b"]}, id="two"),
-        pytest.param(
-            [str(i) for i in range(64)],
-            "keys",
-            {"keys": [str(i) for i in range(64)]},
-            id="64",
+def test__upsert_statement_one_pair() -> None:
+    query, params = built_store()._upsert_statement({"a": "{}"})
+    assert (text(query), params) == (
+        (
+            'INSERT INTO "store" (key, value) VALUES (%s, %s::jsonb) '
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
         ),
-        pytest.param([str(i) for i in range(65)], "table", {}, id="65"),
-    ],
-)
-def test__lock_params(keys: list[str] | None, kind: str, extra: dict) -> None:
-    assert PostgresStore(URL)._lock_params(keys) == (
-        kind,
-        {"space": SPACE, "table": '"store"', **extra},
+        ("a", "{}"),
     )
 
 
 @psycopg_available
-@pytest.mark.parametrize(
-    ("keys", "fragments"),
-    [
-        pytest.param(None, ["SELECT 1 FROM (SELECT pg_advisory_xact_lock("], id="table"),
-        pytest.param(["a"], ["pg_advisory_xact_lock_shared(", "hashtextextended("], id="key"),
-        pytest.param(["a", "b"], ["pg_advisory_xact_lock_shared(", "ORDER BY id"], id="keys"),
-    ],
-)
-def test__lock_statement(keys: list[str] | None, fragments: list[str]) -> None:
-    query, _ = built_store()._lock_statement(keys)
-    assert all(fragment in text(query) for fragment in fragments)
-
-
-# --- transactions ---
+def test__upsert_statement_several_pairs() -> None:
+    query, params = built_store()._upsert_statement({"b": "{}", "a": "{}"})
+    assert ("unnest(%b::text[], %b::text[])" in text(query), params) == (
+        True,
+        (["a", "b"], ["{}", "{}"]),
+    )
 
 
 @psycopg_available
-def test__locked_transaction(store: PostgresStore, connection: MagicMock) -> None:
-    with store._locked_transaction(["a"]) as used:
-        assert used is connection
-    assert [call[0] for call in connection.mock_calls[:3]] == [
-        "transaction",
-        "transaction().__enter__",
-        "pipeline",
+def test__plan_statements_updates_and_inserts() -> None:
+    statements_ = built_store()._plan_statements({"a": "{}", "b": "{}"}, {"a": "{}"})
+    assert [(text(query).split()[0], params) for query, params in statements_] == [
+        ("UPDATE", (["a"], ["{}"])),
+        ("INSERT", (["b"], ["{}"])),
     ]
 
 
 @psycopg_available
-async def test__alocked_transaction(astore: PostgresStore, aconnection: MagicMock) -> None:
-    async with astore._alocked_transaction(["a"]) as used:
-        assert used is aconnection
-    assert (aconnection.transaction.call_count, aconnection.pipeline.call_count) == (1, 1)
+def test__plan_statements_inserts_without_on_conflict() -> None:
+    [(query, _)] = built_store()._plan_statements({"a": "{}"}, {})
+    assert "ON CONFLICT" not in text(query)
+
+
+@psycopg_available
+def test__plan_statements_no_item() -> None:
+    assert built_store()._plan_statements({}, {"a": "{}"}) == []
+
+
+# --- conflicts ---
+
+
+def unique_violation(constraint: str) -> Exception:
+    r"""Return the error of a violation of a unique index."""
+
+    class Violation(psycopg.errors.UniqueViolation):
+        diag = MagicMock(constraint_name=constraint)
+
+    return Violation("duplicate key")
+
+
+@psycopg_available
+@pytest.mark.parametrize("name", ["SerializationFailure", "DeadlockDetected"])
+def test__is_conflict(name: str) -> None:
+    assert PostgresStore(URL)._is_conflict(getattr(psycopg.errors, name)("conflict"))
+
+
+@psycopg_available
+@pytest.mark.parametrize(("constraint", "expected"), [("t_pkey", True), ("t_name", False)])
+def test__is_conflict_unique_violation(constraint: str, expected: bool) -> None:
+    store = PostgresStore(URL)
+    store._primary_key = "t_pkey"
+    assert store._is_conflict(unique_violation(constraint)) is expected
+
+
+@psycopg_available
+def test__is_conflict_other_error() -> None:
+    assert not PostgresStore(URL)._is_conflict(psycopg.OperationalError("server gone"))
+
+
+@psycopg_available
+def test__run_until_no_conflict_runs_again(store: PostgresStore) -> None:
+    operation = MagicMock(side_effect=[psycopg.errors.DeadlockDetected("deadlock"), None])
+    store._run_until_no_conflict(operation)
+    assert operation.call_count == 2
+
+
+@psycopg_available
+def test__run_until_no_conflict_other_error(store: PostgresStore) -> None:
+    operation = MagicMock(side_effect=psycopg.OperationalError("server gone"))
+    with pytest.raises(psycopg.OperationalError, match=r"server gone"):
+        store._run_until_no_conflict(operation)
+
+
+@psycopg_available
+async def test__arun_until_no_conflict_runs_again(store: PostgresStore) -> None:
+    operation = AsyncMock(side_effect=[psycopg.errors.DeadlockDetected("deadlock"), None])
+    await store._arun_until_no_conflict(operation)
+    assert operation.await_count == 2
+
+
+@psycopg_available
+async def test__arun_until_no_conflict_other_error(store: PostgresStore) -> None:
+    operation = AsyncMock(side_effect=psycopg.OperationalError("server gone"))
+    with pytest.raises(psycopg.OperationalError, match=r"server gone"):
+        await store._arun_until_no_conflict(operation)
+
+
+# --- connections ---
+
+
+@psycopg_available
+def test__connect(connection: MagicMock) -> None:
+    assert PostgresStore(URL)._connect() is connection
+
+
+@psycopg_available
+def test__connect_failure_closes_the_connection(connection: MagicMock) -> None:
+    connection.execute.side_effect = psycopg.OperationalError("server gone")
+    with pytest.raises(psycopg.OperationalError, match=r"server gone"):
+        PostgresStore(URL)._connect()
+    connection.close.assert_called_once_with()
+
+
+@psycopg_available
+def test_connection_closed_is_replaced(
+    store: PostgresStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = store.connection
+    old.closed = True
+    new = sync_connection()
+    monkeypatch.setattr(f"{MODULE}.psycopg.connect", MagicMock(return_value=new))
+    assert store.connection is new
 
 
 @psycopg_available
@@ -1190,22 +1247,20 @@ async def test_async_connection_abandon() -> None:
     assert (connection.pgconn.finish.call_count, holder._connection) == (1, None)
 
 
-###############################
-#     Tests for _pipeline     #
-###############################
+##################################
+#     Tests for _retry_delay     #
+##################################
 
 
-@psycopg_available
-def test__pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(f"{MODULE}.psycopg.Pipeline.is_supported", lambda: True)
-    connection = MagicMock()
-    assert _pipeline(connection) is connection.pipeline.return_value
+@pytest.mark.parametrize(("attempt", "limit"), [(0, 0.001), (3, 0.008), (100, 0.1)])
+def test__retry_delay(monkeypatch: pytest.MonkeyPatch, attempt: int, limit: float) -> None:
+    monkeypatch.setattr(f"{MODULE}.secrets.randbelow", lambda bound: bound - 1)
+    assert _retry_delay(attempt) == limit
 
 
-@psycopg_available
-def test__pipeline_not_supported(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(f"{MODULE}.psycopg.Pipeline.is_supported", lambda: False)
-    assert isinstance(_pipeline(MagicMock()), contextlib.nullcontext)
+def test__retry_delay_minimum(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(f"{MODULE}.secrets.randbelow", lambda _bound: 0)
+    assert _retry_delay(5) == 0.0
 
 
 ##################################

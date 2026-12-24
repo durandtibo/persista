@@ -484,74 +484,6 @@ def test_filter_uses_expression_index(
     assert any(name.as_string(None).strip('"') in row[0] for row in plan)
 
 
-# --- locks ---
-
-
-def held_locks(server: Any, name: str) -> list[tuple[str, int]]:
-    r"""Return the advisory locks that an application holds: the mode of
-    each, and 1 if it is identified by one number (a key) or 2 by two
-    numbers (the table)."""
-    return server.execute(
-        "SELECT l.mode, l.objsubid::int FROM pg_locks AS l "
-        "JOIN pg_stat_activity AS a ON a.pid = l.pid "
-        "WHERE l.locktype = 'advisory' AND l.granted AND a.application_name = %s "
-        "ORDER BY l.objsubid, l.mode",
-        (name,),
-    ).fetchall()
-
-
-def wait_for_locks(server: Any, name: str, count: int) -> list[tuple[str, int]]:
-    r"""Wait until an application holds some number of advisory locks,
-    and return them."""
-    for _ in range(500):
-        locks = held_locks(server, name)
-        if len(locks) == count:
-            break
-        server.execute("SELECT pg_sleep(0.01)")
-    return locks
-
-
-@pytest.mark.parametrize(
-    ("size", "expected"),
-    [
-        pytest.param(1, [("ExclusiveLock", 1), ("ShareLock", 2)], id="one_key"),
-        pytest.param(3, [("ExclusiveLock", 1)] * 3 + [("ShareLock", 2)], id="keys"),
-        pytest.param(65, [("ExclusiveLock", 2)], id="table"),
-    ],
-)
-@pytest.mark.parametrize(
-    "write",
-    [
-        pytest.param(lambda s, items: s.set_many(items), id="set_many"),
-        pytest.param(lambda s, items: s.delete_many(list(items)), id="delete_many"),
-        pytest.param(lambda s, items: s.set_many(items, on_conflict="merge"), id="merge"),
-    ],
-)
-def test_locks_of_a_write(
-    *,
-    conninfo: str,
-    table: str,
-    name: str,
-    server: Any,
-    size: int,
-    expected: list,
-    write: Callable[[PostgresStore, dict], None],
-) -> None:
-    r"""Test the advisory locks that a write holds while it waits for a
-    row that another program locked."""
-    items = {str(i): {} for i in range(size)}
-    with PostgresStore(conninfo, table=table, application_name=name) as store:
-        store.set_many(items)
-        with ThreadPoolExecutor(1) as executor:
-            with server.transaction():
-                execute(server, "SELECT key FROM {table} FOR UPDATE", table)
-                future = executor.submit(write, store, items)
-                with psycopg.connect(conninfo, autocommit=True) as observer:
-                    locks = wait_for_locks(observer, name, len(expected))
-            future.result(timeout=30)
-        assert (locks, held_locks(server, name)) == (expected, [])
-
-
 # --- connections ---
 
 
@@ -880,3 +812,27 @@ def test_sqlite_data_moves_to_postgres(store: PostgresStore) -> None:
         for batch in source.iter_batches():
             store.set_many(batch)
     assert store.get("1") == value
+
+
+@pytest.mark.parametrize("operation", ["get", "set", "merge", "count"])
+def test_sync_connection_lost_is_replaced(
+    store: PostgresStore, server: Any, name: str, operation: str
+) -> None:
+    r"""Test that a sync call fails if the server closed the connection,
+    and that the next one opens a new connection."""
+    calls = {
+        "get": lambda: store.get("a"),
+        "set": lambda: store.set("a", {}),
+        "merge": lambda: store.set("a", {}, on_conflict="merge"),
+        "count": store.count,
+    }
+    store.set("a", {})
+    server.execute(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = %s",
+        (name,),
+    )
+    assert count_connections(server, name, 0) == 0
+    with pytest.raises(psycopg.OperationalError, match=r"terminat|closed|lost"):
+        calls[operation]()
+    calls[operation]()
+    assert count_connections(server, name, 1) == 1

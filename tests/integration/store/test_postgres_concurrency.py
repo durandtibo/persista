@@ -3,7 +3,8 @@ real server: several writers of the same table (threads, tasks and
 instances).
 
 Most tests use two stores on the same table, so no lock of an instance
-protects the writes: only the server does.
+protects the writes: only the server does. Some use a plain ``psycopg``
+connection as another program.
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ if is_psycopg_available():
     from psycopg import sql
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+    from collections.abc import AsyncGenerator, Generator
 
     from persista.store import Codec
 
@@ -49,9 +50,6 @@ pytestmark = [psycopg_available, postgres_available]
 
 # The prefix of the tables of this module.
 PREFIX = f"concurrency_{uuid.uuid4().hex[:12]}_"
-
-# More keys than a write locks one by one: it locks the table.
-MANY_KEYS = [f"many-{i}" for i in range(100)]
 
 # A write that never ends because of a deadlock fails the test.
 TIMEOUT = 60.0
@@ -101,257 +99,122 @@ async def astores(stores: Stores) -> AsyncGenerator[Stores]:
         await store.aclose()
 
 
-class PausingCodec(JsonCodec):
-    r"""A JSON codec whose next decoding waits for the test.
+#####################################################
+#     Tests for the writes of another program     #
+#####################################################
+
+
+class OtherProgramCodec(JsonCodec):
+    r"""A JSON codec whose next decoding runs a statement of another
+    program.
 
     A merge decodes the existing value between its read and its write, in
-    its transaction: this pauses it there.
+    its transaction: the statement is committed there.
+
+    Args:
+        table: The table of the statement.
     """
 
-    def __init__(self) -> None:
-        self.armed = False
-        self.paused = threading.Event()
-        self.release = threading.Event()
+    def __init__(self, table: str) -> None:
+        self.table = table
+        self.statement: str | None = None
+        self.decoded = 0
 
     def decode(self, payload: str | bytes) -> dict[str, Any]:
-        if self.armed:
-            self.armed = False
-            self.paused.set()
-            self.release.wait(timeout=TIMEOUT)
+        self.decoded += 1
+        if self.statement is not None:
+            statement, self.statement = self.statement, None
+            query = sql.SQL(statement).format(sql.Identifier(self.table))
+            with psycopg.connect(get_postgres_conninfo(), autocommit=True) as other:
+                other.execute(query)
         return super().decode(payload)
 
 
-REMOVALS = [
-    pytest.param(lambda s: s.set("a", {"new": 1}), {"new": 1}, id="set"),
-    pytest.param(lambda s: s.set_many({"a": {"new": 1}, "b": {}}), {"new": 1}, id="set_many"),
-    pytest.param(
-        lambda s: s.set_many({key: {"new": 1} for key in ["a", *MANY_KEYS]}),
-        {"new": 1},
-        id="set_many_table_lock",
-    ),
-    pytest.param(lambda s: s.delete("a"), None, id="delete"),
-    pytest.param(lambda s: s.delete_many(["a", "b"]), None, id="delete_many"),
-    pytest.param(lambda s: s.delete_many(["a", *MANY_KEYS]), None, id="delete_many_table_lock"),
-    pytest.param(lambda s: s.clear(), None, id="clear"),
-]
-
-ASYNC_REMOVALS = [
-    pytest.param(lambda s: s.aset("a", {"new": 1}), {"new": 1}, id="aset"),
-    pytest.param(lambda s: s.aset_many({"a": {"new": 1}, "b": {}}), {"new": 1}, id="aset_many"),
-    pytest.param(
-        lambda s: s.aset_many({key: {"new": 1} for key in ["a", *MANY_KEYS]}),
-        {"new": 1},
-        id="aset_many_table_lock",
-    ),
-    pytest.param(lambda s: s.adelete("a"), None, id="adelete"),
-    pytest.param(lambda s: s.adelete_many(["a", "b"]), None, id="adelete_many"),
-    pytest.param(lambda s: s.adelete_many(["a", *MANY_KEYS]), None, id="adelete_many_table_lock"),
-    pytest.param(lambda s: s.aclear(), None, id="aclear"),
-]
-
-# A merge that locks the key "a", and one that locks the table.
-MERGES = [
-    pytest.param({"a": {"merged": True}}, id="key_lock"),
-    pytest.param({key: {"merged": True} for key in ["a", *MANY_KEYS]}, id="table_lock"),
-]
-
-
-#########################################
-#     Tests for the locks of writes     #
-#########################################
-
-
-@pytest.mark.parametrize("items", MERGES)
-@pytest.mark.parametrize(("remove", "expected"), REMOVALS)
-def test_write_waits_for_a_merge_in_progress(
-    table: str,
-    items: dict[str, dict],
-    remove: Callable[[PostgresStore], None],
-    expected: dict | None,
-) -> None:
-    r"""Test that an overwrite, a delete or a clear of another instance
-    waits for a merge that has read the value but not written it yet, so
-    the merge cannot bring back what it removes (regression test: they
-    took no lock)."""
-    codec = PausingCodec()
-    with create_store(table, codec) as first, create_store(table) as second:
-        first.set("a", {"old": True})
-        codec.armed = True
-        with ThreadPoolExecutor(2) as executor:
-            merge = executor.submit(first.set_many, items, on_conflict="merge")
-            assert codec.paused.wait(timeout=TIMEOUT)
-            removal = executor.submit(remove, second)
-            waited = not wait([removal], timeout=0.5).done
-            codec.release.set()
-            merge.result(timeout=TIMEOUT)
-            removal.result(timeout=TIMEOUT)
-        assert (waited, second.get("a")) == (True, expected)
-
-
-@pytest.mark.parametrize(("remove", "expected"), ASYNC_REMOVALS)
-async def test_async_write_waits_for_a_merge_in_progress(
-    table: str,
-    remove: Callable[[PostgresStore], Awaitable[None]],
-    expected: dict | None,
-) -> None:
-    r"""Async equivalent of
-    ``test_write_waits_for_a_merge_in_progress``."""
-    codec = PausingCodec()
-    with create_store(table, codec) as first, create_store(table) as second:
-        first.set("a", {"old": True})
-        codec.armed = True
-        merge = asyncio.ensure_future(
-            asyncio.to_thread(first.set, "a", {"merged": True}, on_conflict="merge")
-        )
-        assert await asyncio.to_thread(codec.paused.wait, TIMEOUT)
-        removal = asyncio.ensure_future(remove(second))
-        done, _ = await asyncio.wait([removal], timeout=0.5)
-        codec.release.set()
-        await asyncio.wait_for(asyncio.gather(merge, removal), TIMEOUT)
-        assert (done, await second.aget("a")) == (set(), expected)
-        await second.aclose()
-
-
 @pytest.mark.parametrize(
-    "write",
+    ("statement", "expected"),
     [
-        pytest.param(lambda s: s.set("new", {"v": 1}), id="set"),
-        pytest.param(lambda s: s.set_many({"new": {"v": 1}, "b": {}}), id="set_many"),
         pytest.param(
-            lambda s: s.set_many({key: {"v": 1} for key in ["new", *MANY_KEYS]}),
-            id="set_many_table_lock",
+            """INSERT INTO {} (key, value) VALUES ('b', '{{"theirs": 1}}')""",
+            [{"old": 1, "mine": 1}, {"theirs": 1, "mine": 1}],
+            id="insert",
         ),
+        pytest.param(
+            """UPDATE {} SET value = value || '{{"theirs": 1}}' WHERE key = 'a'""",
+            [{"old": 1, "theirs": 1, "mine": 1}, {"mine": 1}],
+            id="update",
+        ),
+        pytest.param("DELETE FROM {} WHERE key = 'a'", [{"mine": 1}, {"mine": 1}], id="delete"),
     ],
 )
-def test_overwrite_waits_for_a_merge_that_creates_the_key(
-    table: str, write: Callable[[PostgresStore], None]
+def test_merge_keeps_the_change_of_another_program(
+    table: str, statement: str, expected: list[dict]
 ) -> None:
-    r"""Test that an overwrite that waits for a merge which creates its
-    key replaces the value of the merge."""
-    codec = PausingCodec()
-    with create_store(table, codec) as first, create_store(table) as second:
-        first.set("a", {})
-        codec.armed = True
-        with ThreadPoolExecutor(2) as executor:
-            items = {"a": {}, "new": {"merged": True}}
-            merge = executor.submit(first.set_many, items, on_conflict="merge")
-            assert codec.paused.wait(timeout=TIMEOUT)
-            overwrite = executor.submit(write, second)
-            waited = not wait([overwrite], timeout=0.5).done
-            codec.release.set()
-            merge.result(timeout=TIMEOUT)
-            overwrite.result(timeout=TIMEOUT)
-        assert (waited, second.get("new")) == (True, {"v": 1})
+    r"""Test that a change committed by another program between the read
+    and the write of a merge is not lost."""
+    codec = OtherProgramCodec(table)
+    with create_store(table, codec) as store:
+        store.set("a", {"old": 1})
+        codec.statement = statement
+        store.set_many({"a": {"mine": 1}, "b": {"mine": 1}}, on_conflict="merge")
+        assert store.get_many(["a", "b"]) == expected
 
 
-@pytest.mark.parametrize(
-    "write",
-    [
-        pytest.param(lambda s: s.set("b", {}), id="set"),
-        pytest.param(lambda s: s.set_many({"b": {}, "c": {}}), id="set_many"),
-        pytest.param(lambda s: s.delete("b"), id="delete"),
-        pytest.param(lambda s: s.set("b", {}, on_conflict="merge"), id="merge"),
-    ],
-)
-def test_write_of_other_keys_does_not_wait(
-    table: str, write: Callable[[PostgresStore], None]
-) -> None:
-    r"""Test that a write is not blocked by a merge of other keys."""
-    codec = PausingCodec()
-    with create_store(table, codec) as first, create_store(table) as second:
-        first.set("a", {})
-        codec.armed = True
-        with ThreadPoolExecutor(2) as executor:
-            merge = executor.submit(first.set, "a", {}, on_conflict="merge")
-            assert codec.paused.wait(timeout=TIMEOUT)
-            other = executor.submit(write, second)
-            done = other.exception(timeout=10)
-            codec.release.set()
-            merge.result(timeout=TIMEOUT)
-        assert done is None
+async def test_amerge_keeps_the_change_of_another_program(table: str) -> None:
+    codec = OtherProgramCodec(table)
+    with create_store(table, codec) as store:
+        await store.aset("a", {"old": 1})
+        codec.statement = """UPDATE {} SET value = value || '{{"theirs": 1}}' WHERE key = 'a'"""
+        await store.aset("a", {"mine": 1}, on_conflict="merge")
+        assert await store.aget("a") == {"old": 1, "theirs": 1, "mine": 1}
+        await store.aclose()
 
 
-@pytest.mark.parametrize(
-    "write",
-    [
-        pytest.param(lambda s: s.set("a", {}), id="set"),
-        pytest.param(lambda s: s.clear(), id="clear"),
-    ],
-)
-def test_write_of_another_table_does_not_wait(
-    table: str, write: Callable[[PostgresStore], None]
-) -> None:
-    r"""Test that the locks of a table do not block the writes of
-    another table, even for the same keys."""
-    codec = PausingCodec()
-    with create_store(table, codec) as first, create_store(f"{table[:50]}_2") as second:
-        first.set_many({key: {} for key in ["a", *MANY_KEYS]})
-        codec.armed = True
-        with ThreadPoolExecutor(2) as executor:
-            items = {key: {} for key in ["a", *MANY_KEYS]}
-            merge = executor.submit(first.set_many, items, on_conflict="merge")
-            assert codec.paused.wait(timeout=TIMEOUT)
-            other = executor.submit(write, second)
-            done = other.exception(timeout=10)
-            codec.release.set()
-            merge.result(timeout=TIMEOUT)
-        assert done is None
+def test_violation_of_another_unique_index_is_raised(table: str) -> None:
+    r"""Test that a violation of a unique index that another program
+    added is raised, and not run again forever."""
+    with create_store(table) as store:
+        index = sql.Identifier(f"{table[:50]}_name")
+        create = sql.SQL("CREATE UNIQUE INDEX {} ON {} ((value->>'name'))")
+        store.connection.execute(create.format(index, sql.Identifier(table)))
+        store.set("a", {"name": "x"})
+        with pytest.raises(psycopg.errors.UniqueViolation, match=r"_name"):
+            store.set("b", {"name": "x"}, on_conflict="skip")
 
 
-@pytest.mark.parametrize(
-    "read",
-    [
-        pytest.param(lambda s: s.get("a"), id="get"),
-        pytest.param(lambda s: s.get_many(["a", "b"]), id="get_many"),
-        pytest.param(lambda s: s.filter(), id="filter"),
-        pytest.param(lambda s: list(s.keys()), id="keys"),
-        pytest.param(lambda s: s.count(), id="count"),
-    ],
-)
-def test_read_does_not_wait(table: str, read: Callable[[PostgresStore], Any]) -> None:
-    r"""Test that the reads are not blocked by a merge that locks the
-    table."""
-    codec = PausingCodec()
-    with create_store(table, codec) as first, create_store(table) as second:
-        first.set("a", {})
-        codec.armed = True
-        with ThreadPoolExecutor(2) as executor:
-            items = {key: {} for key in ["a", *MANY_KEYS]}
-            merge = executor.submit(first.set_many, items, on_conflict="merge")
-            assert codec.paused.wait(timeout=TIMEOUT)
-            other = executor.submit(read, second)
-            done = other.exception(timeout=10)
-            codec.release.set()
-            merge.result(timeout=TIMEOUT)
-        assert done is None
+def test_write_that_deadlocks_with_another_program_runs_again(table: str) -> None:
+    r"""Test that an overwrite that the server stops to end a deadlock
+    with another program is run again."""
+    with create_store(table) as store:
+        store.set_many({"a": {}, "b": {}})
+        query = sql.SQL("UPDATE {} SET value = value WHERE key = %s").format(sql.Identifier(table))
+        with psycopg.connect(get_postgres_conninfo()) as other, ThreadPoolExecutor(1) as executor:
+            other.execute(query, ("b",))
+            # Locks "a", then waits for "b".
+            write = executor.submit(store.set_many, {"a": {"v": 1}, "b": {"v": 1}})
+            assert not wait([write], timeout=0.3).done
+            # Waits for "a": the server stops the write, which waited first.
+            other.execute(query, ("a",))
+            other.commit()
+            write.result(timeout=TIMEOUT)
+        assert store.get_many(["a", "b"]) == [{"v": 1}, {"v": 1}]
 
 
-def test_merge_locks_the_table_before_it_reads(table: str) -> None:
-    r"""Test that a merge holds the lock of the table that PostgreSQL
-    takes for a write while it waits between its read and its write, as
-    an upsert does, so a statement that waits for the table cannot make
-    the writes wait for each other."""
-    codec = PausingCodec()
-    name = f"persista-{uuid.uuid4().hex}"
-    with PostgresStore(
-        get_postgres_conninfo(), codec=codec, table=table, application_name=name
-    ) as store:
-        store.set("a", {})
-        codec.armed = True
-        with ThreadPoolExecutor(1) as executor:
-            merge = executor.submit(store.set, "a", {}, on_conflict="merge")
-            assert codec.paused.wait(timeout=TIMEOUT)
-            with psycopg.connect(get_postgres_conninfo(), autocommit=True) as server:
-                modes = server.execute(
-                    "SELECT l.mode FROM pg_locks AS l "
-                    "JOIN pg_stat_activity AS a ON a.pid = l.pid "
-                    "JOIN pg_class AS c ON c.oid = l.relation "
-                    "WHERE a.application_name = %s AND c.relname = %s",
-                    (name, table[:63]),
-                ).fetchall()
-            codec.release.set()
-            merge.result(timeout=TIMEOUT)
-        assert ("RowExclusiveLock",) in modes
+@pytest.mark.parametrize("key", ["one", "distinct"])
+def test_merges_of_many_instances_lose_no_field(table: str, key: str) -> None:
+    r"""Test that 8 writers of 50 merges lose no field."""
+
+    def write(writer: int) -> None:
+        with create_store(table) as store:
+            for i in range(50):
+                name = "a" if key == "one" else f"{writer}-{i}"
+                store.set(name, {f"{writer}-{i}": i}, on_conflict="merge")
+
+    with create_store(table):
+        pass
+    with ThreadPoolExecutor(8) as executor:
+        list(executor.map(write, range(8)))
+    with create_store(table) as store:
+        assert sum(len(value) for value in store.filter().values()) == 400
 
 
 def test_writes_continue_while_another_program_creates_indexes(table: str) -> None:
@@ -387,29 +250,6 @@ def test_writes_continue_while_another_program_creates_indexes(table: str) -> No
         assert first.count() == 0
 
 
-async def test_cancelled_write_waiting_for_a_key_is_not_applied(table: str) -> None:
-    r"""Test that an async write cancelled while it waits for the lock
-    of a key writes nothing, and leaves its store usable."""
-    codec = PausingCodec()
-    with create_store(table, codec) as first, create_store(table) as second:
-        first.set("a", {})
-        codec.armed = True
-        merge = asyncio.ensure_future(
-            asyncio.to_thread(first.set, "a", {"merged": True}, on_conflict="merge")
-        )
-        assert await asyncio.to_thread(codec.paused.wait, TIMEOUT)
-        removal = asyncio.ensure_future(second.adelete("a"))
-        done, _ = await asyncio.wait([removal], timeout=0.5)
-        removal.cancel()
-        await asyncio.wait([removal], timeout=10)
-        codec.release.set()
-        await asyncio.wait_for(merge, TIMEOUT)
-        assert (done, removal.cancelled()) == (set(), True)
-        await asyncio.wait_for(second.aset("b", {}), TIMEOUT)
-        assert await second.aget_many(["a", "b"]) == [{"merged": True}, {}]
-        await second.aclose()
-
-
 #########################################
 #     Tests for concurrent writes     #
 #########################################
@@ -441,7 +281,7 @@ async def test_raise_succeeds_for_one_async_instance_only(astores: Stores) -> No
     assert winners == [("a", astores[0].get("a")["writer"])]
 
 
-@pytest.mark.parametrize("size", [2, 70], ids=["key_locks", "table_lock"])
+@pytest.mark.parametrize("size", [2, 70])
 def test_raise_with_several_keys_writes_all_or_nothing(stores: Stores, size: int) -> None:
     r"""Test that instances that create overlapping keys with ``raise``
     never write only a part of their keys."""
@@ -662,7 +502,7 @@ def test_skip_and_raise_with_concurrent_delete_and_clear(stores: Stores) -> None
 
 def test_overlapping_writes_in_any_order_do_not_deadlock(stores: Stores) -> None:
     r"""Test that writes of the same keys given in opposite orders, with
-    key locks, table locks and clears, all succeed."""
+    clears, all succeed."""
     small = [str(i) for i in range(20)]
     large = [str(i) for i in range(100)]
 
@@ -697,43 +537,6 @@ async def test_async_overlapping_writes_do_not_deadlock(astores: Stores) -> None
 
     await asyncio.wait_for(asyncio.gather(write(astores[0], 1), write(astores[1], -1)), TIMEOUT)
     assert await astores[0].acount() <= len(small)
-
-
-def test_table_locked_writes_of_few_pairs_with_other_writes(stores: Stores) -> None:
-    r"""Test that conditional writes that lock the table, and then write
-    only a few pairs, end while other writes ask for the lock of the
-    table (they ask for the locks of these pairs while they hold it)."""
-    first, second = stores
-    existing = {key: {} for key in MANY_KEYS}
-    first.set_many(existing)
-
-    def create() -> None:
-        for i in range(NUM_WRITES):
-            first.set_many(existing | {f"new-{i}": {}}, on_conflict="skip")
-
-    def write() -> None:
-        for i in range(NUM_WRITES):
-            second.set("a", {"i": i})
-            second.set_many({"a": {}, "b": {}}, on_conflict="merge")
-            second.set_many(existing)
-
-    run_in_threads(create, write)
-    assert first.count() == len(MANY_KEYS) + NUM_WRITES + 2
-
-
-def test_many_instances_write_many_keys(table: str) -> None:
-    r"""Test that concurrent writes of many keys do not fill the lock
-    table of the server (regression test of the table lock)."""
-
-    def write(writer: int) -> None:
-        with create_store(table) as store:
-            items = {f"{writer}-{i}": {} for i in range(5_000)}
-            store.set_many(items, on_conflict="raise")
-
-    with ThreadPoolExecutor(8) as executor:
-        list(executor.map(write, range(8)))
-    with create_store(table) as store:
-        assert store.count() == 40_000
 
 
 def test_instances_create_the_table_at_the_same_time(table: str) -> None:

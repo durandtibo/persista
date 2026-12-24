@@ -9,6 +9,8 @@ import contextlib
 import functools
 import logging
 import re
+import secrets
+import time
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import quote, urlencode
@@ -27,7 +29,6 @@ if TYPE_CHECKING:
         AsyncGenerator,
         Awaitable,
         Callable,
-        Generator,
         Iterable,
         Iterator,
         Mapping,
@@ -38,8 +39,8 @@ if TYPE_CHECKING:
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
 
-    # The named parameters of a query.
-    _Params = dict[str, Any]
+    # The positional parameters of a query.
+    _Params = tuple[Any, ...]
 
 if TYPE_CHECKING:
     import psycopg
@@ -63,46 +64,19 @@ MAX_KEY_BYTES = 2692
 # The longest name that PostgreSQL does not truncate.
 _MAX_TABLE_NAME_LENGTH = 63
 
-# A write of more keys locks the whole table instead of each key. The
-# server keeps its locks in a table of fixed size, sized for 64 locks per
-# transaction (max_locks_per_transaction) by default.
-_MAX_KEY_LOCKS = 64
-
-# The first number of the advisory locks of the tables, and of the locks
-# that serialize the creation of a table. A lock identified by two numbers
-# never collides with the lock of a key, identified by one number.
-_TABLE_LOCK_SPACE = 0x70657273
+# The first number of the advisory locks that serialize the creation of a
+# table.
 _CREATE_LOCK_SPACE = 0x70657274
-
-# The statements that take the advisory locks of a write, as the FROM
-# clause of a query, which no row of the query can precede. Every write
-# first locks the table, then its keys in the order of the numbers of
-# their locks (two keys can have the same number), so two transactions
-# cannot wait for each other.
-_LOCKS: dict[str, LiteralString] = {
-    # One key. The columns are evaluated in order.
-    "key": (
-        "(SELECT pg_advisory_xact_lock_shared(%(space)s, to_regclass(%(table)s)::oid::int), "
-        "pg_advisory_xact_lock("
-        "hashtextextended(%(key)s::text, to_regclass(%(table)s)::oid::bigint))) AS locks"
-    ),
-    # Several keys. The lock of the table is taken to produce the rows that
-    # are sorted before the first key is locked.
-    "keys": (
-        "(SELECT count(pg_advisory_xact_lock(id)) FROM ("
-        "SELECT DISTINCT hashtextextended(name, to_regclass(%(table)s)::oid::bigint) AS id "
-        "FROM (SELECT pg_advisory_xact_lock_shared("
-        "%(space)s, to_regclass(%(table)s)::oid::int)) AS table_lock, "
-        "unnest(%(keys)b::text[]) AS name ORDER BY id) AS ids) AS locks"
-    ),
-    # The whole table, which excludes every other write.
-    "table": (
-        "(SELECT pg_advisory_xact_lock(%(space)s, to_regclass(%(table)s)::oid::int)) AS locks"
-    ),
-}
 
 # The isolation level of the statements that run outside a transaction.
 _SET_ISOLATION = "SET default_transaction_isolation = 'read committed'"
+
+# The first statement of a transaction that reads before it writes: a
+# change committed after its read makes its write fail, and it runs again.
+_SET_REPEATABLE_READ = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"
+
+# The longest pause, in milliseconds, before a transaction runs again.
+_MAX_RETRY_DELAY_MS = 100
 
 # Number of keys that filter() and keys() read at a time.
 _SCAN_BATCH_SIZE = 256
@@ -156,18 +130,19 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
     ``JSONB`` also keeps the numbers as decimals, so ``-0.0`` is read back as
     ``0.0``, and it does not keep the order of the keys of a ``dict``.
 
-    A write or a delete runs in one transaction, which first takes
-    advisory locks: a shared lock of the table and an exclusive lock of
-    each key, or, for more than 64 keys and for :meth:`clear`, an exclusive
-    lock of the table, which makes the other writes of the table wait. So
-    ``raise``, ``skip`` and ``merge`` are atomic against every other write and
-    delete made by a ``PostgresStore``, in any process. Other programs that
-    write to the table do not take these locks. The lock of a key is a
-    64-bit hash of the key: two keys with the same hash only wait for each
-    other. Reads take no lock.
+    ``raise``, ``skip`` and ``merge`` are atomic against every writer of
+    the table, including other programs: the existing values are read and
+    written in one ``REPEATABLE READ`` transaction, which runs again, after
+    a short random pause, if another transaction changed one of its keys in
+    between. No advisory lock is taken, so writers of different keys do not
+    wait for each other, but many writers of the same keys repeat their
+    work. An overwrite, a delete and :meth:`clear` are single statements,
+    run again if the server reports a deadlock.
 
     The sync methods use one connection, protected by the lock of the
-    instance. The async methods use a ``psycopg.AsyncConnection``, without
+    instance, which is replaced if it is found closed (e.g. after a network
+    error): the call that finds the error fails, and the next one connects
+    again. The async methods use a ``psycopg.AsyncConnection``, without
     threads, which runs one operation at a time, so their transactions
     cannot nest. The async connection is created by the first async call
     in an event loop, belongs to that loop, and is only used by it:
@@ -269,6 +244,9 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         # The name of the table, as a SQL identifier.
         self._regclass = f'"{table}"'
         self._conn: psycopg.Connection | None = None
+        # The name of the unique index of the primary key, known once the
+        # store is open.
+        self._primary_key = ""
         self._aclients: LoopClients[_AsyncConnection] = LoopClients(
             self._create_async_connection,
             owner=type(self).__name__,
@@ -280,7 +258,9 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         r"""Return the underlying sync psycopg connection.
 
         This is not part of the regular store API. It is meant for
-        debugging or running specific commands. The store must be open.
+        debugging or running specific commands. The store must be open. A
+        connection that is closed, for example after a network error, is
+        replaced by a new one.
 
         Raises:
             RuntimeError: If the store is not open.
@@ -288,6 +268,9 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         if self._conn is None:
             msg = f"{type(self).__name__} is not open."
             raise RuntimeError(msg)
+        if self._conn.closed:
+            logger.info("Reconnecting to Postgres for table %s", self._table)
+            self._conn = self._connect()
         return self._conn
 
     def to_uri(self) -> str:
@@ -340,11 +323,7 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         check_psycopg()
         _check_conninfo(self._conninfo)
         self._build_queries()
-        self._conn = psycopg.connect(self._conninfo, autocommit=True, **self._kwargs)
-        # Each statement must see the writes committed before the locks of
-        # its transaction were taken.
-        self._conn.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
-        self._conn.execute(_SET_ISOLATION)
+        self._conn = self._connect()
         self._init_schema()
 
     def _close(self) -> None:
@@ -360,26 +339,29 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
 
     def _put_many(self, items: dict[str, Payload]) -> None:
         _check_keys(list(items))
-        # One statement, which is a transaction by itself: it takes the
-        # locks before it writes, in one round trip.
-        self.connection.execute(*self._write_statement(items))
+        statement = self._upsert_statement(items)
+        self._run_until_no_conflict(lambda: self.connection.execute(*statement))
         logger.debug("Added/replaced %d key-value pair(s)", len(items))
 
     def _update(self, keys: list[str], plan: Plan) -> None:
         _check_keys(keys)
-        with self._locked_transaction(keys) as connection:
-            existing = dict(connection.execute(*self._read_statement(keys)).fetchall())
-            if items := plan(existing):
-                connection.execute(*self._write_statement(items))
+
+        def transaction() -> None:
+            connection = self.connection
+            with connection.transaction():
+                connection.execute(_SET_REPEATABLE_READ)
+                existing = dict(connection.execute(*self._read_statement(keys)).fetchall())
+                for statement in self._plan_statements(plan(existing), existing):
+                    connection.execute(*statement)
+
+        self._run_until_no_conflict(transaction)
 
     def _delete_many(self, keys: list[str]) -> None:
         _check_keys(keys)
-        with self._locked_transaction(keys) as connection:
-            connection.execute(self._delete, (keys,))
+        self._run_until_no_conflict(lambda: self.connection.execute(self._delete, (sorted(keys),)))
 
     def _clear(self) -> None:
-        with self._locked_transaction(None) as connection:
-            connection.execute(self._delete_all)
+        self._run_until_no_conflict(lambda: self.connection.execute(self._delete_all))
 
     def _count(self) -> int:
         return self._fetch(self._select_count)[0][0]
@@ -434,26 +416,43 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
 
     async def _aput_many(self, items: dict[str, Payload]) -> None:
         _check_keys(list(items))
-        statement = self._write_statement(items)
-        async with self._async_connection() as connection:
-            await connection.execute(*statement)
+        statement = self._upsert_statement(items)
+
+        async def upsert() -> None:
+            async with self._async_connection() as connection:
+                await connection.execute(*statement)
+
+        await self._arun_until_no_conflict(upsert)
         logger.debug("Added/replaced %d key-value pair(s)", len(items))
 
     async def _aupdate(self, keys: list[str], plan: Plan) -> None:
         _check_keys(keys)
-        async with self._alocked_transaction(keys) as connection:
-            cursor = await connection.execute(*self._read_statement(keys))
-            if items := plan(dict(await cursor.fetchall())):
-                await connection.execute(*self._write_statement(items))
+
+        async def transaction() -> None:
+            async with self._async_connection() as connection, connection.transaction():
+                await connection.execute(_SET_REPEATABLE_READ)
+                cursor = await connection.execute(*self._read_statement(keys))
+                existing = dict(await cursor.fetchall())
+                for statement in self._plan_statements(plan(existing), existing):
+                    await connection.execute(*statement)
+
+        await self._arun_until_no_conflict(transaction)
 
     async def _adelete_many(self, keys: list[str]) -> None:
         _check_keys(keys)
-        async with self._alocked_transaction(keys) as connection:
-            await connection.execute(self._delete, (keys,))
+
+        async def delete() -> None:
+            async with self._async_connection() as connection:
+                await connection.execute(self._delete, (sorted(keys),))
+
+        await self._arun_until_no_conflict(delete)
 
     async def _aclear(self) -> None:
-        async with self._alocked_transaction(None) as connection:
-            await connection.execute(self._delete_all)
+        async def delete() -> None:
+            async with self._async_connection() as connection:
+                await connection.execute(self._delete_all)
+
+        await self._arun_until_no_conflict(delete)
 
     async def _acount(self) -> int:
         return (await self._afetch(self._select_count))[0][0]
@@ -549,40 +548,27 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         self._select_next_keys = query(
             "SELECT key FROM {table} WHERE key > %s ORDER BY key LIMIT %s"
         )
-        # The lock of the table that PostgreSQL takes for a write.
-        self._lock_relation = query("LOCK TABLE {table} IN ROW EXCLUSIVE MODE")
         self._delete = query("DELETE FROM {table} WHERE key = ANY(%s)")
         self._delete_all = query("DELETE FROM {table}")
         self._select_count = query("SELECT COUNT(*) FROM {table}")
 
-        # The statements that take the locks of a write, and the statements
-        # that add or replace pairs once they hold these locks, for each
-        # kind of lock.
-        rows: LiteralString = (
-            "SELECT rows.key, rows.value::{value_type} FROM {locks}, "
-            "unnest(%(keys)b::text[], %(values)b::{array}) AS rows (key, value)"
+        # The writes of one pair, and of several pairs, whose keys and
+        # values are two arrays.
+        rows: LiteralString = "unnest(%b::text[], %b::{array}) AS rows (key, value)"
+        rows_part = sql.SQL(rows).format(array=sql.SQL(array))
+        query = functools.partial(self._query, rows=rows_part, **parts)
+        insert_one: LiteralString = "INSERT INTO {table} (key, value) VALUES (%s, %s::{value_type})"
+        insert_many: LiteralString = (
+            "INSERT INTO {table} (key, value) SELECT rows.key, rows.value::{value_type} FROM {rows}"
         )
-        sources: dict[str, LiteralString] = {
-            "key": "SELECT %(key)s::text, %(value)s::{value_type} FROM {locks}",
-            "keys": rows,
-            "table": rows,
-        }
-        self._lock_queries = {
-            kind: query("SELECT 1 FROM {locks}", locks=sql.SQL(locks))
-            for kind, locks in _LOCKS.items()
-        }
-        self._upsert_queries = {
-            kind: query(
-                "INSERT INTO {table} (key, value) {source} "
-                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-                source=sql.SQL(source).format(
-                    locks=sql.SQL(_LOCKS[kind]),
-                    value_type=sql.SQL(value_type),
-                    array=sql.SQL(array),
-                ),
-            )
-            for kind, source in sources.items()
-        }
+        on_conflict: LiteralString = " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
+        self._upsert_one = query(insert_one + on_conflict)
+        self._upsert_many = query(insert_many + on_conflict)
+        self._insert_many = query(insert_many)
+        self._update_many = query(
+            "UPDATE {table} AS target SET value = rows.value::{value_type} "
+            "FROM {rows} WHERE target.key = rows.key"
+        )
 
     def _init_schema(self) -> None:
         r"""Create the table of the store if needed, and check that it
@@ -610,6 +596,13 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             table=self._table,
             column_types=_VALUE_COLUMN_TYPES,
         )
+        rows = self._fetch(
+            "SELECT c.relname::text FROM pg_index AS i "
+            "JOIN pg_class AS c ON c.oid = i.indexrelid "
+            "WHERE i.indrelid = to_regclass(%s) AND i.indisprimary",
+            (self._regclass,),
+        )
+        self._primary_key = rows[0][0]
 
     def _table_columns(self) -> list[tuple[str, str, bool]]:
         r"""Describe the columns of the table of the store.
@@ -678,9 +671,28 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             return self._select_one, (keys[0],)
         return self._select_many, (keys,)
 
-    def _write_statement(self, items: Mapping[str, Payload]) -> tuple[sql.Composed, _Params]:
-        r"""Build the statement that takes the locks of some pairs, then
-        adds or replaces them.
+    def _rows(self, items: Mapping[str, Payload]) -> tuple[list[str], list[Payload]]:
+        r"""Return the keys and the values of pairs, as the table keeps
+        them.
+
+        Args:
+            items: The payloads to write, keyed by their unique key.
+
+        Returns:
+            The keys, sorted, so that two writers lock the rows in the same
+            order, and their values.
+
+        Raises:
+            ValueError: If the table cannot keep a payload.
+        """
+        keys = sorted(items)
+        values: Iterable[Payload] = (items[key] for key in keys)
+        if self._value_type == "JSONB":
+            values = map(_to_jsonb, values)
+        return keys, list(values)
+
+    def _upsert_statement(self, items: Mapping[str, Payload]) -> tuple[sql.Composed, _Params]:
+        r"""Build the statement that adds or replaces pairs.
 
         Args:
             items: The payloads to write, keyed by their unique key. It
@@ -692,100 +704,112 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         Raises:
             ValueError: If the table cannot keep a payload.
         """
-        values: Iterable[Payload] = items.values()
-        if self._value_type == "JSONB":
-            values = map(_to_jsonb, values)
-        keys = list(items)
-        kind, params = self._lock_params(keys)
-        if kind == "key":
-            params["value"] = next(iter(values))
-        else:
-            params |= {"keys": keys, "values": list(values)}
-        return self._upsert_queries[kind], params
-
-    def _lock_statement(self, keys: list[str] | None) -> tuple[sql.Composed, _Params]:
-        r"""Build the statement that takes the advisory locks of a write.
-
-        The locks are released when the transaction ends.
-
-        Args:
-            keys: The keys that the transaction writes or deletes, or
-                ``None`` for every key.
-
-        Returns:
-            The query and its parameters.
-        """
-        kind, params = self._lock_params(keys)
-        return self._lock_queries[kind], params
-
-    def _lock_params(self, keys: list[str] | None) -> tuple[str, _Params]:
-        r"""Choose the locks of a write.
-
-        Args:
-            keys: The keys that the transaction writes or deletes, or
-                ``None`` for every key. It must not be empty.
-
-        Returns:
-            The kind of lock (``"key"``, ``"keys"`` or ``"table"``) and
-            the parameters of its statement.
-        """
-        params: _Params = {"space": _TABLE_LOCK_SPACE, "table": self._regclass}
-        if keys is None or len(keys) > _MAX_KEY_LOCKS:
-            return "table", params
+        keys, values = self._rows(items)
         if len(keys) == 1:
-            return "key", params | {"key": keys[0]}
-        return "keys", params | {"keys": keys}
+            return self._upsert_one, (keys[0], values[0])
+        return self._upsert_many, (keys, values)
 
-    @contextlib.contextmanager
-    def _locked_transaction(self, keys: list[str] | None) -> Generator[psycopg.Connection]:
-        r"""Run a block in a transaction that holds the locks of some
-        keys.
+    def _plan_statements(
+        self, items: Mapping[str, Payload], existing: Mapping[str, Payload]
+    ) -> list[tuple[sql.Composed, _Params]]:
+        r"""Build the statements that write the result of a plan.
 
-        The statements are sent in a pipeline, if the client library
-        supports it, so that they need fewer round trips.
-
-        Args:
-            keys: The keys that the block writes or deletes, or ``None``
-                for every key.
-
-        Yields:
-            The connection of the transaction.
-        """
-        connection = self.connection
-        with connection.transaction(), _pipeline(connection):
-            # Before the advisory locks, as the statement of an upsert does:
-            # otherwise a statement of another program that waits for the
-            # table (CREATE INDEX) would make the writes wait for each other.
-            connection.execute(self._lock_relation)
-            connection.execute(*self._lock_statement(keys))
-            yield connection
-
-    @contextlib.asynccontextmanager
-    async def _alocked_transaction(
-        self, keys: list[str] | None
-    ) -> AsyncGenerator[psycopg.AsyncConnection]:
-        r"""Async equivalent of :meth:`_locked_transaction`, which also
-        holds the async connection.
+        The existing keys are updated and the others are inserted, without
+        ``ON CONFLICT``: a key that another transaction added or removed
+        since the read makes a statement fail.
 
         Args:
-            keys: The keys that the block writes or deletes, or ``None``
-                for every key.
+            items: The payloads to write, keyed by their unique key.
+            existing: The payloads of the keys that were read.
 
-        Yields:
-            The connection of the transaction.
+        Returns:
+            The statements, none for no item.
 
         Raises:
-            RuntimeError: If the store is closed or being closed.
+            ValueError: If the table cannot keep a payload.
         """
-        holder = self._async_connection()
-        async with (
-            holder as connection,
-            connection.transaction(),
-            _pipeline(connection),
-        ):
-            await connection.execute(self._lock_relation)
-            await connection.execute(*self._lock_statement(keys))
-            yield connection
+        statements: list[tuple[sql.Composed, _Params]] = []
+        updated = {key: payload for key, payload in items.items() if key in existing}
+        inserted = {key: payload for key, payload in items.items() if key not in existing}
+        if updated:
+            statements.append((self._update_many, self._rows(updated)))
+        if inserted:
+            statements.append((self._insert_many, self._rows(inserted)))
+        return statements
+
+    def _is_conflict(self, error: BaseException) -> bool:
+        r"""Indicate whether an error is a conflict with another
+        transaction, which running again solves.
+
+        Args:
+            error: The error of a statement.
+
+        Returns:
+            ``True`` for a serialization failure, a deadlock, or a key that
+            another transaction added. ``False`` for the violation of
+            another unique index of the table, which would happen again.
+        """
+        if isinstance(error, psycopg.errors.UniqueViolation):
+            return error.diag.constraint_name == self._primary_key
+        return isinstance(
+            error, (psycopg.errors.SerializationFailure, psycopg.errors.DeadlockDetected)
+        )
+
+    def _run_until_no_conflict(self, operation: Callable[[], object]) -> None:
+        r"""Run an operation, and run it again while it conflicts with
+        other transactions.
+
+        Args:
+            operation: A function that runs a statement or a transaction,
+                which the server rolls back if it fails.
+        """
+        attempt = 0
+        while True:
+            try:
+                operation()
+            except psycopg.Error as error:
+                if not self._is_conflict(error):
+                    raise
+            else:
+                return
+            time.sleep(_retry_delay(attempt))
+            attempt += 1
+
+    async def _arun_until_no_conflict(self, operation: Callable[[], Awaitable[object]]) -> None:
+        r"""Async equivalent of :meth:`_run_until_no_conflict`.
+
+        Args:
+            operation: A function that runs a statement or a transaction.
+                The pause is outside of it, so it can hold the connection.
+        """
+        attempt = 0
+        while True:
+            try:
+                await operation()
+            except psycopg.Error as error:
+                if not self._is_conflict(error):
+                    raise
+            else:
+                return
+            await asyncio.sleep(_retry_delay(attempt))
+            attempt += 1
+
+    def _connect(self) -> psycopg.Connection:
+        r"""Open a sync connection to the database.
+
+        Returns:
+            The connection, in autocommit mode.
+        """
+        connection = psycopg.connect(self._conninfo, autocommit=True, **self._kwargs)
+        try:
+            # The single statements must not fail with a serialization
+            # error, whatever the default of the server.
+            connection.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
+            connection.execute(_SET_ISOLATION)
+        except BaseException:
+            connection.close()
+            raise
+        return connection
 
     @contextlib.asynccontextmanager
     async def _async_connection(self) -> AsyncGenerator[psycopg.AsyncConnection]:
@@ -949,20 +973,19 @@ class _AsyncConnection:
             connection.pgconn.finish()
 
 
-def _pipeline(connection: Any) -> Any:
-    r"""Return the context manager that sends the statements of a block
-    in a pipeline.
+def _retry_delay(attempt: int) -> float:
+    r"""Return the pause before a transaction runs again.
 
     Args:
-        connection: A sync or async connection.
+        attempt: The number of pauses already made.
 
     Returns:
-        The pipeline of the connection, or a context manager that does
-        nothing if the client library does not support pipelines.
+        A random number of seconds, at most ``2**attempt`` milliseconds and
+        at most 0.1 second, so that the writers that conflicted do not
+        conflict again.
     """
-    if psycopg.Pipeline.is_supported():
-        return connection.pipeline()
-    return contextlib.nullcontext()
+    limit = min(2 ** min(attempt, 10), _MAX_RETRY_DELAY_MS)
+    return secrets.randbelow(limit * 1000 + 1) / 1_000_000
 
 
 def _check_keys(keys: list[str]) -> None:

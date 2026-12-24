@@ -51,7 +51,7 @@ What every store guarantees, and where each guarantee stops. The
 | Value domain         | A value is a `dict` that the codec of the store can encode (`JsonCodec` by default, `PickleCodec` on request).                                                           | `PostgresStore` with a `JsonCodec` rejects a NUL character in a string. The libraries limit the size of a value.                                                                                                                                          |
 | Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`, the same on every backend that uses the same codec. A value that would lose data raises.                         | `JsonCodec` reads a tuple back as a list, and a subclass of a built-in type as that type. `PostgresStore` with a `JsonCodec` reads `-0.0` back as `0.0` and does not keep the order of the keys of a `dict`.                                              |
 | Isolation            | Mutating a value that was passed to a store or returned by it never changes the stored value.                                                                            | None.                                                                                                                                                                                                                                                     |
-| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.     | `FileStore`: one instance only. SQL stores and `PostgresStore`: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                                                         |
+| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against the other writers of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.     | `FileStore`: one instance only. SQLite and DuckDB: not against all the writes made without a store (see [concurrent writes](#concurrent-writes)). `set_batches` is atomic per batch.                                                                      |
 | One filter semantics | `filter` matches the equality of top-level fields with the types of JSON (`True` is not `1`, `1` is `1.0`); `None` matches a null or absent field. Any field name works. | A list and a tuple are equal. A PostgreSQL integer filter does not select a number that [another program wrote](#indexing-a-filtered-field) with more digits than a float keeps.                                                                          |
 | Stable iteration     | A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted. An iteration holds at most `batch_size` values.               | Some backends keep [all the keys](#iterating-over-a-store) in memory. `filter` is not an iteration: it returns all the matches. `FileStore`: if another instance or process writes while the directory is listed, the file system decides what is listed. |
 | Durable              | No TTL: a value stays until it is deleted or the store is cleared.                                                                                                       | `InMemoryStore` and `NullStore` are not persistent. A Redis server can evict or lose keys, depending on its configuration. `FileStore` does not flush its files to the disk (`fsync`), so a power failure can lose recent writes.                         |
@@ -62,15 +62,15 @@ What every store guarantees, and where each guarantee stops. The
 
 These limits apply to their backend only.
 
-| Backend         | Limits                                                                                                                                                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FileStore`     | [key length](#key-limits); writes of several keys are atomic per file only; `raise`, `skip` and `merge` are atomic within one instance only                                                                           |
-| `SQLiteStore`   | no lone surrogate in a key; a writer gives up after `timeout` seconds; a value nested about 1000 levels deep makes `filter` read every row                                                                            |
-| `DuckDBStore`   | no lone surrogate in a key; one process can write to a database                                                                                                                                                       |
-| `LmdbStore`     | a key has 1 to 511 UTF-8 bytes; the data is at most `map_size` bytes (`lmdb.MapFullError` beyond); one open store per path in a process                                                                               |
-| `RedisStore`    | no lone surrogate in a key; a limited number of connections; `clear` is [not atomic](#concurrency) against the writes of new keys                                                                                     |
-| `PostgresStore` | no NUL character and at most 2692 UTF-8 bytes in a key; with a `JsonCodec`, no NUL character in a string, `-0.0` read back as `0.0` and no key order; [only its own writes](#postgresql-concurrent-writes) are locked |
-| `NullStore`     | keeps nothing                                                                                                                                                                                                         |
+| Backend         | Limits                                                                                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FileStore`     | [key length](#key-limits); writes of several keys are atomic per file only; `raise`, `skip` and `merge` are atomic within one instance only                                                                                           |
+| `SQLiteStore`   | no lone surrogate in a key; a writer gives up after `timeout` seconds; a value nested about 1000 levels deep makes `filter` read every row                                                                                            |
+| `DuckDBStore`   | no lone surrogate in a key; one process can write to a database                                                                                                                                                                       |
+| `LmdbStore`     | a key has 1 to 511 UTF-8 bytes; the data is at most `map_size` bytes (`lmdb.MapFullError` beyond); one open store per path in a process                                                                                               |
+| `RedisStore`    | no lone surrogate in a key; a limited number of connections; `clear` is [not atomic](#concurrency) against the writes of new keys                                                                                                     |
+| `PostgresStore` | no NUL character and at most 2692 UTF-8 bytes in a key; with a `JsonCodec`, no NUL character in a string, `-0.0` read back as `0.0` and no key order; a heavily contended key makes writes [run again](#postgresql-concurrent-writes) |
+| `NullStore`     | keeps nothing                                                                                                                                                                                                                         |
 
 ## Not Guaranteed
 
@@ -576,16 +576,16 @@ trusted database.
 
 #### PostgreSQL Concurrent Writes
 
-- Each write or delete is one transaction, so a write of several keys is atomic.
-- A transaction first takes advisory locks: a shared lock of the table and an exclusive lock of each
-  key. A write or a delete of more than 64 keys, and `clear`, take an exclusive lock of the table
-  instead, so that the server never runs out of locks: the other writes of this table wait for it.
-- So `on_conflict="raise"`, `"skip"` and `"merge"` are atomic against every other write and delete
-  made by a `PostgresStore`, including the ones of other processes. A program that writes to the
-  table without these locks is not covered.
+- Each write or delete is one statement or one transaction, so a write of several keys is atomic.
+- `on_conflict="raise"`, `"skip"` and `"merge"` read and write in one `REPEATABLE READ`
+  transaction. If another transaction changes, adds or removes one of its keys in between, the
+  server rejects it and the store runs it again, after a short random pause. So they are atomic
+  against every writer of the table, including other programs.
+- No advisory lock is taken: writers of different keys do not wait for each other. Many writers of
+  the same keys repeat their work instead of waiting, which costs time on a heavily contended key.
 - Reads take no lock and do not wait for the writes.
-- A write waits without time limit for the locks it needs. Set a limit with the options of the server,
-  for example `PostgresStore(url, options="-c lock_timeout=5000")`.
+- A write waits without time limit for a row that another transaction is writing. Set a limit with
+  the options of the server, for example `PostgresStore(url, options="-c lock_timeout=5000")`.
 
 #### PostgreSQL Iteration
 
@@ -594,8 +594,9 @@ keeps no transaction open between two batches.
 
 #### PostgreSQL Async Connections
 
-The sync methods use one connection, protected by the lock of the instance. The async methods use a
-`psycopg.AsyncConnection` per event loop, without threads. It runs one operation at a time, so the
+The sync methods use one connection, protected by the lock of the instance. A connection that is
+found closed, for example after a network error, is replaced by the next call. The async methods use
+a `psycopg.AsyncConnection` per event loop, without threads. It runs one operation at a time, so the
 transactions of concurrent calls cannot nest. It follows the same rules as the async client of
 `RedisStore` (see [event loops and closing](#event-loops-and-closing)): another event loop gets its
 own connection, `aclose` closes it, and `close` raises `RuntimeError` while it is open. A connection
