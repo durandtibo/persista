@@ -6,6 +6,7 @@ __all__ = ["RedisStore"]
 
 import contextlib
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
@@ -14,6 +15,7 @@ from coola.utils.batching import batchify
 
 from persista.store.base import BaseStore
 from persista.store.encoding import encode_key, encode_keys, payload_to_bytes
+from persista.store.retry import retry_delay
 from persista.store.validation import validate_namespace
 from persista.utils.imports import check_redis, is_redis_available
 
@@ -64,9 +66,9 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
 
     A write of several keys runs in one transaction. A write with
     ``on_conflict`` set to ``"raise"``, ``"skip"`` or ``"merge"`` watches the
-    keys (``WATCH``/``MULTI``) and starts again if another client changes one
-    of them before the write, so it is atomic against every other writer,
-    including other processes. :meth:`clear` is not atomic against
+    keys (``WATCH``/``MULTI``) and starts again, after a short random pause,
+    if another client changes one of them before the write, so it is atomic
+    against every other writer, including other processes. :meth:`clear` is not atomic against
     concurrent writes: it reads the keys of the namespace, then removes
     them in one transaction. A key that another client creates in between
     is kept, and a value that it writes in between to one of the keys
@@ -243,6 +245,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
 
     def _update(self, keys: list[str], plan: Plan) -> None:
         names = self._value_names(encode_keys(keys, store="RedisStore"))
+        attempt = 0
         while True:
             with self.client.pipeline() as pipe:
                 try:
@@ -254,8 +257,12 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
                     self._queue_put(pipe, self._encode_rows(items))
                     pipe.execute()
                 except redis.WatchError:
-                    continue
-                return
+                    pass
+                else:
+                    return
+            # Outside of the pipeline, so its connection is free meanwhile.
+            time.sleep(retry_delay(attempt))
+            attempt += 1
 
     def _delete_many(self, keys: list[str]) -> None:
         raw_keys = encode_keys(keys, store="RedisStore")

@@ -19,7 +19,6 @@ from persista.store.postgres import (
     MAX_KEY_BYTES,
     _parse_location,
     _redact_conninfo,
-    _retry_delay,
     _validate_conninfo,
     _validate_json,
     _validate_keys,
@@ -845,22 +844,6 @@ def test__display_fields_codec_and_open(connection: MagicMock) -> None:
             "closed": False,
             "codec": codec,
         }
-
-
-##################################
-#     Tests for _retry_delay     #
-##################################
-
-
-@pytest.mark.parametrize(("attempt", "limit"), [(0, 0.001), (3, 0.008), (100, 0.1)])
-def test__retry_delay(monkeypatch: pytest.MonkeyPatch, attempt: int, limit: float) -> None:
-    monkeypatch.setattr(f"{MODULE}.secrets.randbelow", lambda bound: bound - 1)
-    assert _retry_delay(attempt) == limit
-
-
-def test__retry_delay_minimum(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(f"{MODULE}.secrets.randbelow", lambda _bound: 0)
-    assert _retry_delay(5) == 0.0
 
 
 #####################################

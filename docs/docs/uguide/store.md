@@ -863,7 +863,8 @@ Do not modify these keys with other programs, and do not use a server that evict
 - A write of several keys runs in one transaction.
 - `on_conflict="raise"`, `"skip"` and `"merge"` are atomic against every other writer, including
   other processes: the store watches the keys (`WATCH`/`MULTI`) and starts again if one of them
-  changes before the write. Many writers of the same key therefore slow each other down.
+  changes before the write. It first waits a short random time, at most 0.1 second, so that the
+  writers do not conflict again. Many writers of the same key still slow each other down.
 - `clear` is not atomic against concurrent writes. It reads the keys of the namespace, then
   removes them in one transaction: a key that another client creates in between is kept, and a value
   that another client writes in between to one of the keys read is removed.

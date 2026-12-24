@@ -7,12 +7,12 @@ __all__ = ["MAX_KEY_BYTES", "PostgresStore"]
 import contextlib
 import logging
 import re
-import secrets
 import time
 from typing import TYPE_CHECKING, Any, cast
 
 from coola.display import MultilineDisplayMixin
 
+from persista.store.retry import retry_delay
 from persista.store.sql import SQLStore
 from persista.store.validation import validate_field_name
 from persista.utils.imports import check_psycopg, is_psycopg_available
@@ -53,9 +53,6 @@ _SET_ISOLATION = "SET default_transaction_isolation = 'read committed'"
 # The first statement of a transaction that reads before it writes: a
 # change committed after its read makes its write fail, and it runs again.
 _SET_REPEATABLE_READ = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"
-
-# The longest pause, in milliseconds, before a transaction runs again.
-_MAX_RETRY_DELAY_MS = 100
 
 # The name of the server-side cursor of filter().
 _FILTER_CURSOR = "persista_filter"
@@ -430,7 +427,7 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
                     raise
             else:
                 return
-            time.sleep(_retry_delay(attempt))
+            time.sleep(retry_delay(attempt))
             attempt += 1
 
     def _connect(self) -> psycopg.Connection:
@@ -483,21 +480,6 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
 
     def _location(self) -> dict[str, Any]:
         return {"conninfo": _redact_conninfo(self._conninfo, self._kwargs), "table": self._table}
-
-
-def _retry_delay(attempt: int) -> float:
-    r"""Return the pause before a transaction runs again.
-
-    Args:
-        attempt: The number of pauses already made.
-
-    Returns:
-        A random number of seconds, at most ``2**attempt`` milliseconds and
-        at most 0.1 second, so that the writers that conflicted do not
-        conflict again.
-    """
-    limit = min(2 ** min(attempt, 10), _MAX_RETRY_DELAY_MS)
-    return secrets.randbelow(limit * 1000 + 1) / 1_000_000
 
 
 def _validate_keys(keys: list[str]) -> None:
