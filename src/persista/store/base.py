@@ -118,15 +118,11 @@ class BaseStore(ABC):
     and with encoded payloads. A list of keys or a mapping of items is
     never empty, and a list of keys can contain duplicates.
 
-    Each data primitive has an async twin (``_aget_many``, ...), which by
-    default runs the sync one in a thread. A backend with a native async
-    driver replaces the async twins, releases the resources that only
-    they use in ``_aclose()``, and, if :meth:`close` cannot release them,
-    raises in ``_check_close()`` while they are open. :meth:`aclose` runs
-    :meth:`close` in a thread; a backend sets the class attribute
-    ``_close_in_event_loop`` to ``True`` to run it in the event loop instead.
-    :class:`~persista.store.loop_clients.LoopClients` keeps one async
-    client per event loop.
+    A backend implements the sync primitives only. Each async method runs
+    the sync path in a thread, after it checked its arguments; the values
+    of a write are also encoded before the thread starts. Cancelling an
+    async call does not stop the thread: the timeouts of the backend are
+    the limit.
 
     A backend is assumed not to be thread-safe: the primitives run with
     one lock per instance, and the async calls run in a worker thread of
@@ -178,8 +174,6 @@ class BaseStore(ABC):
 
     #: Whether the primitives can be called by several threads at once.
     _thread_safe: ClassVar[bool] = False
-    #: Whether aclose() calls close() in the event loop, not in a thread.
-    _close_in_event_loop: ClassVar[bool] = False
 
     def __init__(self, *, codec: Codec | None = None, read_only: bool = False) -> None:
         self._read_only = read_only
@@ -228,8 +222,7 @@ class BaseStore(ABC):
         """Async equivalent of :meth:`get`."""
         validate_is_open(self)
         key = validate_key(key)
-        payload = (await self._aget_many([key])).get(key)
-        return None if payload is None else self._decode(payload)
+        return await self._run_in_thread(self.get, key)
 
     def get_many(self, keys: list[str]) -> list[dict[str, Any] | None]:
         """Retrieve multiple values by their keys.
@@ -258,7 +251,7 @@ class BaseStore(ABC):
         keys = validate_keys(keys)
         if not keys:
             return []
-        return self._decode_many(keys, await self._aget_many(keys))
+        return await self._run_in_thread(self.get_many, keys)
 
     def set(
         self, key: str, value: dict[str, Any], *, on_conflict: OnConflict = "overwrite"
@@ -331,12 +324,7 @@ class BaseStore(ABC):
         validate_on_conflict(on_conflict)
         if not items:
             return
-        payloads = self._encode_items(items)
-        if on_conflict == "overwrite":
-            self._call(self._put_many, payloads)
-        else:
-            plan = build_plan(payloads, on_conflict, self._codec)
-            self._call(self._update, list(payloads), plan)
+        self._write(self._encode_items(items), on_conflict)
 
     async def aset_many(
         self,
@@ -349,12 +337,10 @@ class BaseStore(ABC):
         validate_on_conflict(on_conflict)
         if not items:
             return
+        # Encoded in the event loop: a value that another task changes
+        # during the call is not read by the thread.
         payloads = self._encode_items(items)
-        if on_conflict == "overwrite":
-            await self._aput_many(payloads)
-        else:
-            plan = build_plan(payloads, on_conflict, self._codec)
-            await self._aupdate(list(payloads), plan)
+        await self._run_in_thread(self._write, payloads, on_conflict)
 
     def set_batches(
         self,
@@ -469,9 +455,7 @@ class BaseStore(ABC):
     async def afilter(self, /, **field_filters: Any) -> dict[str, dict[str, Any]]:
         r"""Async equivalent of :meth:`filter`."""
         validate_is_open(self)
-        return await self._afilter(
-            field_filters, partial(self._matching_items, fields=field_filters)
-        )
+        return await self._run_in_thread(partial(self.filter, **field_filters))
 
     def delete(self, key: str) -> None:
         """Delete a value by its key.
@@ -492,7 +476,7 @@ class BaseStore(ABC):
     async def adelete(self, key: str) -> None:
         """Async equivalent of :meth:`delete`."""
         validate_is_writable(self)
-        await self._adelete_many([validate_key(key)])
+        await self._run_in_thread(self.delete, validate_key(key))
 
     def delete_many(self, keys: list[str]) -> None:
         """Delete multiple values by their keys.
@@ -517,7 +501,7 @@ class BaseStore(ABC):
         validate_is_writable(self)
         keys = validate_keys(keys)
         if keys:
-            await self._adelete_many(keys)
+            await self._run_in_thread(self.delete_many, keys)
 
     def clear(self) -> None:
         """Remove every key-value pair from the store.
@@ -535,7 +519,7 @@ class BaseStore(ABC):
     async def aclear(self) -> None:
         """Async equivalent of :meth:`clear`."""
         validate_is_writable(self)
-        await self._aclear()
+        await self._run_in_thread(self.clear)
 
     def contains(self, key: str) -> bool:
         """Check if the key exists in the store.
@@ -558,7 +542,7 @@ class BaseStore(ABC):
         """Async equivalent of :meth:`contains`."""
         validate_is_open(self)
         key = validate_key(key)
-        return key in await self._acontains_many([key])
+        return await self._run_in_thread(self.contains, key)
 
     def contains_many(self, keys: list[str]) -> list[bool]:
         """Check which keys exist in the store.
@@ -588,8 +572,7 @@ class BaseStore(ABC):
         keys = validate_keys(keys)
         if not keys:
             return []
-        found = await self._acontains_many(keys)
-        return [key in found for key in keys]
+        return await self._run_in_thread(self.contains_many, keys)
 
     def keys(self) -> Iterator[str]:
         """Iterate over all keys in the store.
@@ -609,7 +592,9 @@ class BaseStore(ABC):
     async def akeys(self) -> AsyncIterator[str]:
         """Async equivalent of :meth:`keys`."""
         validate_is_open(self)
-        async with contextlib.aclosing(self._aiter_key_batches(_SCAN_BATCH_SIZE)) as batches:
+        async with contextlib.aclosing(
+            self._abatches(self._iter_key_batches, _SCAN_BATCH_SIZE)
+        ) as batches:
             async for batch in batches:
                 for key in batch:
                     yield key
@@ -681,7 +666,7 @@ class BaseStore(ABC):
         validate_is_open(self)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
-        async with contextlib.aclosing(self._aiter_batches(batch_size)) as batches:
+        async with contextlib.aclosing(self._abatches(self._iter_batches, batch_size)) as batches:
             async for batch in batches:
                 yield {key: self._decode(payload) for key, payload in batch.items()}
 
@@ -700,7 +685,7 @@ class BaseStore(ABC):
     async def acount(self) -> int:
         """Async equivalent of :meth:`count`."""
         validate_is_open(self)
-        return await self._acount()
+        return await self._run_in_thread(self.count)
 
     def open(self) -> None:
         r"""Connect to the underlying backend and prepare the store for
@@ -749,40 +734,24 @@ class BaseStore(ABC):
         :meth:`__exit__` calls it unconditionally and callers may also
         close a store manually before using it as a context manager.
 
-        Raises:
-            RuntimeError: If the store has a native async driver (Redis,
-                PostgreSQL) and an async client is open, i.e. an event
-                loop used an async method and has neither called
-                :meth:`aclose` nor shut down. The store stays open: call
-                ``await store.aclose()`` in that event loop.
         """
         with self._lock:
             if not self._closed:
-                self._check_close()
                 self._close()
                 self._closed = True
         self._shutdown_executor()
 
     async def aclose(self) -> None:
-        """Async equivalent of :meth:`close`.
+        """Async equivalent of :meth:`close`, which runs it in a thread.
 
-        A store with a native async driver first closes the async client
-        of the running event loop: the async calls of this loop that are
-        using the client end first, and the calls made in the meantime
-        raise ``RuntimeError``.
-
-        Raises:
-            RuntimeError: If the async client of another event loop is
-                open. The store stays open.
+        A backend that is not thread-safe first runs the async calls that
+        were already made. A thread-safe backend does not wait for the
+        calls that are running.
         """
         if self.closed:
             self._shutdown_executor()
             return
-        await self._aclose()
-        if self._close_in_event_loop:
-            self.close()
-        else:
-            await self._run_in_thread(self.close)
+        await self._run_in_thread(self.close)
 
     @property
     def read_only(self) -> bool:
@@ -1035,140 +1004,26 @@ class BaseStore(ABC):
         finally:
             self._close_iterator(iterator)
 
-    ############################
-    #     Async primitives     #
-    ############################
-
-    async def _aget_many(self, keys: list[str]) -> dict[str, Payload]:
-        r"""Async equivalent of :meth:`_get_many`.
-
-        Args:
-            keys: The keys to read.
-
-        Returns:
-            The payload of each key that exists.
-        """
-        return await self._run_in_thread(self._call, self._get_many, keys)
-
-    async def _aput_many(self, items: dict[str, Payload]) -> None:
-        r"""Async equivalent of :meth:`_put_many`.
-
-        Args:
-            items: The payloads to write, keyed by their unique key.
-        """
-        await self._run_in_thread(self._call, self._put_many, items)
-
-    async def _aupdate(self, keys: list[str], plan: Plan) -> None:
-        r"""Async equivalent of :meth:`_update`.
-
-        Args:
-            keys: The unique keys that the plan may write.
-            plan: A function that takes the existing payloads and
-                returns the payloads to write.
-
-        Raises:
-            KeyError: If ``plan`` rejects an existing key.
-        """
-        await self._run_in_thread(self._call, self._update, keys, plan)
-
-    async def _adelete_many(self, keys: list[str]) -> None:
-        r"""Async equivalent of :meth:`_delete_many`.
-
-        Args:
-            keys: The keys to delete.
-        """
-        await self._run_in_thread(self._call, self._delete_many, keys)
-
-    async def _aclear(self) -> None:
-        r"""Async equivalent of :meth:`_clear`."""
-        await self._run_in_thread(self._call, self._clear)
-
-    async def _acount(self) -> int:
-        r"""Async equivalent of :meth:`_count`.
-
-        Returns:
-            The number of keys.
-        """
-        return await self._run_in_thread(self._call, self._count)
-
-    async def _acontains_many(self, keys: list[str]) -> AbstractSet[str]:
-        r"""Async equivalent of :meth:`_contains_many`.
-
-        Args:
-            keys: The keys to check.
-
-        Returns:
-            The keys of ``keys`` that exist.
-        """
-        return await self._run_in_thread(self._call, self._contains_many, keys)
-
-    def _aiter_batches(self, batch_size: int) -> AsyncGenerator[dict[str, Payload]]:
-        r"""Async equivalent of :meth:`_iter_batches`.
-
-        Args:
-            batch_size: The maximum number of pairs per batch.
-
-        Returns:
-            An async generator of dicts mapping key to payload.
-        """
-        return self._abatches(self._iter_batches, batch_size)
-
-    async def _afilter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
-        r"""Async equivalent of :meth:`_filter`.
-
-        The default runs :meth:`_filter` in one thread call.
-
-        Args:
-            fields: The value that each field must be equal to.
-            select: The function that returns the matches of a batch.
-
-        Returns:
-            The matching values, keyed by their keys.
-
-        Raises:
-            RuntimeError: If the store is closed.
-        """
-        return await self._run_in_thread(self._filter, fields, select)
-
-    def _aiter_key_batches(self, batch_size: int) -> AsyncGenerator[list[str]]:
-        r"""Async equivalent of :meth:`_iter_key_batches`.
-
-        Args:
-            batch_size: The maximum number of keys per batch.
-
-        Returns:
-            An async generator of lists of keys.
-        """
-        return self._abatches(self._iter_key_batches, batch_size)
-
-    async def _aclose(self) -> None:
-        r"""Release the resources that only the async primitives use.
-
-        :meth:`aclose` calls it on an open store, before it closes the
-        store with :meth:`close`. The default does nothing.
-        """
-        return
-
-    def _check_close(self) -> None:
-        r"""Check that :meth:`close` can release the resources of the
-        store.
-
-        :meth:`close` calls it on an open store, before :meth:`_close`. It
-        is not called when a store failed to open. The default does
-        nothing.
-
-        Raises:
-            RuntimeError: If the store cannot be closed synchronously.
-        """
-        return
-
     ###########################
     #     Template helpers    #
     ###########################
+
+    def _write(self, payloads: dict[str, Payload], on_conflict: OnConflict) -> None:
+        r"""Write encoded payloads.
+
+        Args:
+            payloads: The payload of each key. It must not be empty.
+            on_conflict: The strategy for the keys that already exist.
+
+        Raises:
+            KeyError: If ``on_conflict`` is ``"raise"`` and a key exists.
+            RuntimeError: If the store is closed.
+        """
+        if on_conflict == "overwrite":
+            self._call(self._put_many, payloads)
+        else:
+            plan = build_plan(payloads, on_conflict, self._codec)
+            self._call(self._update, list(payloads), plan)
 
     def _call(self, func: Callable[..., T], *args: Any) -> T:
         r"""Call a function that uses the backend of an open store.

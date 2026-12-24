@@ -4,7 +4,7 @@ import asyncio
 import logging
 import traceback
 from typing import TYPE_CHECKING, Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -43,16 +43,12 @@ REDIS_KEYS = [b"persista:keys", b"persista:v:1", b"persista:v:2", b"persista:v:3
 
 @pytest.fixture
 def server(monkeypatch: pytest.MonkeyPatch) -> Any:
-    r"""Replace the Redis server of the sync and async clients by a fake
-    one, and return it."""
+    r"""Replace the Redis server of the client by a fake one, and return
+    it."""
     server = fakeredis.FakeServer()
     monkeypatch.setattr(
         f"{MODULE}.redis.Redis.from_url",
         lambda _url, **_kwargs: fakeredis.FakeRedis(server=server),
-    )
-    monkeypatch.setattr(
-        f"{MODULE}.aredis.Redis.from_url",
-        lambda _url, **_kwargs: fakeredis.FakeAsyncRedis(server=server),
     )
     return server
 
@@ -152,17 +148,6 @@ def test__open_passes_the_url_and_the_options(monkeypatch: pytest.MonkeyPatch) -
     from_url = MagicMock()
     monkeypatch.setattr(f"{MODULE}.redis.Redis.from_url", from_url)
     RedisStore(URL, socket_timeout=5.0).open()
-    from_url.assert_called_once_with(URL, socket_timeout=5.0)
-
-
-@redis_available
-async def test__async_client_passes_the_url_and_the_options(
-    server: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from_url = MagicMock(return_value=fakeredis.FakeAsyncRedis(server=server))
-    monkeypatch.setattr(f"{MODULE}.aredis.Redis.from_url", from_url)
-    async with RedisStore(URL, socket_timeout=5.0) as store:
-        await store.acount()
     from_url.assert_called_once_with(URL, socket_timeout=5.0)
 
 
@@ -556,264 +541,7 @@ def test__snapshot_keys(filled_store: RedisStore) -> None:
 # --- async primitives ---
 
 
-@redis_available
-@pytest.mark.parametrize(
-    ("keys", "expected"),
-    [
-        pytest.param(["1"], {"1": b'{"a": 1}'}, id="one"),
-        pytest.param(["4"], {}, id="one_missing"),
-        pytest.param(["1", "4", "3", "1"], {"1": b'{"a": 1}', "3": b'{"a": 3}'}, id="many"),
-    ],
-)
-async def test__aget_many(filled_store: RedisStore, keys: list[str], expected: dict) -> None:
-    assert await filled_store._aget_many(keys) == expected
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__aput_many(store: RedisStore, raw: Any) -> None:
-    await store._aput_many(PAYLOADS)
-    assert scan(raw) == REDIS_KEYS
-    await store.aclose()
-
-
-@redis_available
-async def test__aupdate(filled_store: RedisStore) -> None:
-    await filled_store._aupdate(["1", "4"], lambda _: {"4": b"{}"})
-    assert filled_store._get_many(["1", "4"]) == {"1": b'{"a": 1}', "4": b"{}"}
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__aupdate_gives_the_existing_payloads_to_the_plan(filled_store: RedisStore) -> None:
-    plan = MagicMock(return_value={})
-    await filled_store._aupdate(["2", "4"], plan)
-    plan.assert_called_once_with({"2": b'{"a": 2}'})
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__aupdate_plan_raises_writes_nothing(filled_store: RedisStore) -> None:
-    plan = build_plan({"1": "{}", "4": "{}"}, "raise", JsonCodec())
-    with pytest.raises(KeyError, match=r"already exist"):
-        await filled_store._aupdate(["1", "4"], plan)
-    assert filled_store._get_many(["1", "4"]) == {"1": b'{"a": 1}'}
-    await filled_store.aclose()
-
-
-@redis_available
-@pytest.mark.parametrize(
-    ("change", "second_existing"),
-    [
-        pytest.param(lambda c: c.set("persista:v:1", b"new"), {"1": b"new"}, id="overwrite"),
-        pytest.param(lambda c: c.delete("persista:v:1"), {}, id="delete"),
-    ],
-)
-async def test__aupdate_calls_the_plan_again_after_a_concurrent_write(
-    filled_store: RedisStore, raw: Any, change: Callable[[Any], Any], second_existing: dict
-) -> None:
-    calls = []
-
-    def plan(existing: dict) -> dict:
-        calls.append(existing)
-        if len(calls) == 1:
-            change(raw)
-        return {"1": b"planned"}
-
-    await filled_store._aupdate(["1"], plan)
-    assert (calls, raw.get("persista:v:1")) == (
-        [{"1": b'{"a": 1}'}, second_existing],
-        b"planned",
-    )
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__adelete_many(filled_store: RedisStore, raw: Any) -> None:
-    await filled_store._adelete_many(["1", "3", "4"])
-    assert (scan(raw), raw.smembers("persista:keys")) == (
-        [b"persista:keys", b"persista:v:2"],
-        {b"2"},
-    )
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__aclear(filled_store: RedisStore, raw: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(f"{MODULE}._DELETE_BATCH_SIZE", 2)
-    raw.set("other:v:1", "x")
-    await filled_store._aclear()
-    assert scan(raw) == [b"other:v:1"]
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__aclear_empty_store(store: RedisStore, raw: Any) -> None:
-    await store._aclear()
-    assert scan(raw) == []
-    await store.aclose()
-
-
-@redis_available
-async def test__acount(filled_store: RedisStore) -> None:
-    assert await filled_store._acount() == 3
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__acontains_many(filled_store: RedisStore) -> None:
-    assert await filled_store._acontains_many(["1", "4", "3", "1"]) == {"1", "3"}
-    await filled_store.aclose()
-
-
-@redis_available
-@pytest.mark.parametrize(("batch_size", "sizes"), [(1, [1, 1, 1]), (2, [2, 1]), (10, [3])])
-async def test__aiter_batches_sizes(
-    filled_store: RedisStore, batch_size: int, sizes: list[int]
-) -> None:
-    assert [len(batch) async for batch in filled_store._aiter_batches(batch_size)] == sizes
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__aiter_batches_payloads(filled_store: RedisStore) -> None:
-    assert [batch async for batch in filled_store._aiter_batches(10)] == [PAYLOADS]
-    await filled_store.aclose()
-
-
-@redis_available
-@pytest.mark.parametrize("method", ["_aiter_batches", "_aiter_key_batches"])
-async def test_async_iteration_empty_store(store: RedisStore, method: str) -> None:
-    assert [batch async for batch in getattr(store, method)(2)] == []
-    await store.aclose()
-
-
-@redis_available
-async def test_async_iteration_skips_keys_deleted_since_the_snapshot(
-    filled_store: RedisStore,
-) -> None:
-    iterator = filled_store._aiter_batches(1)
-    first = await anext(iterator)
-    filled_store._clear()
-    assert (len(first), [batch async for batch in iterator]) == (1, [])
-    await filled_store.aclose()
-
-
-@redis_available
-@pytest.mark.parametrize("method", ["_aiter_batches", "_aiter_key_batches"])
-async def test_async_iteration_does_not_yield_keys_written_after_the_snapshot(
-    filled_store: RedisStore, method: str
-) -> None:
-    iterator = getattr(filled_store, method)(1)
-    await anext(iterator)
-    filled_store._put_many({"4": b"{}"})
-    assert len([batch async for batch in iterator]) == 2
-    await filled_store.aclose()
-
-
-@redis_available
-@pytest.mark.parametrize("method", ["_aiter_batches", "_aiter_key_batches"])
-@pytest.mark.parametrize("batch_size", [1, 10])
-async def test_async_iteration_closed_store(
-    filled_store: RedisStore, method: str, batch_size: int
-) -> None:
-    iterator = getattr(filled_store, method)(batch_size)
-    await anext(iterator)
-    await filled_store.aclose()
-    with pytest.raises(RuntimeError, match=r"is not open"):
-        await anext(iterator)
-
-
-@redis_available
-async def test__afilter(filled_store: RedisStore) -> None:
-    assert await filled_store._afilter({"a": 1}, dict) == PAYLOADS
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__aiter_key_batches(filled_store: RedisStore) -> None:
-    keys = [key async for batch in filled_store._aiter_key_batches(2) for key in batch]
-    assert sorted(keys) == ["1", "2", "3"]
-    await filled_store.aclose()
-
-
-@redis_available
-async def test__asnapshot_keys(filled_store: RedisStore) -> None:
-    assert sorted(await filled_store._asnapshot_keys()) == [b"1", b"2", b"3"]
-    await filled_store.aclose()
-
-
-@redis_available
-async def test_async_calls_do_not_use_threads(
-    store: RedisStore, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(store, "_run_in_thread", MagicMock(side_effect=AssertionError("thread")))
-    await store.aset("1", {"a": 1}, on_conflict="merge")
-    await store.aset("2", {})
-    await store.acontains("1")
-    await store.afilter()
-    await store.acount()
-    await store.adelete("1")
-    await store.aclear()
-    assert [key async for key in store.akeys()] == []
-    await store._aclose()
-
-
 # --- async client ---
-
-
-@redis_available
-async def test__async_client_is_reused_in_a_loop(store: RedisStore) -> None:
-    assert await store._async_client() is await store._async_client()
-    await store.aclose()
-
-
-@redis_available
-@pytest.mark.usefixtures("server")
-async def test__async_client_closed_store() -> None:
-    with pytest.raises(RuntimeError, match=r"RedisStore is not open"):
-        await RedisStore()._async_client()
-
-
-@redis_available
-def test__create_async_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    from_url = MagicMock()
-    monkeypatch.setattr(f"{MODULE}.aredis.Redis.from_url", from_url)
-    client = RedisStore(URL, socket_timeout=5.0)._create_async_client()
-    from_url.assert_called_once_with(URL, socket_timeout=5.0)
-    assert client is from_url.return_value
-
-
-@redis_available
-async def test__aclients_names_the_store_in_its_errors(store: RedisStore) -> None:
-    await store.acount()
-    with pytest.raises(RuntimeError, match=r"An async client of RedisStore is open"):
-        store._check_close()
-    await store.aclose()
-
-
-@redis_available
-def test__check_close_without_async_client(store: RedisStore) -> None:
-    store._check_close()
-    assert not store.closed
-
-
-@redis_available
-async def test__async_client_being_closed(store: RedisStore) -> None:
-    entry = await store._async_client()
-    entry.closing = True
-    with pytest.raises(RuntimeError, match=r"it is being closed"):
-        await store._async_client()
-    entry.closing = False
-    await store.aclose()
-
-
-@redis_available
-def test_each_event_loop_has_its_own_client(store: RedisStore) -> None:
-    async def client() -> Any:
-        return (await store._async_client()).client
-
-    assert asyncio.run(client()) is not asyncio.run(client())
 
 
 @redis_available
@@ -824,36 +552,10 @@ def test_use_in_two_event_loops(store: RedisStore) -> None:
 
 
 @redis_available
-def test_loop_shutdown_closes_the_client(server: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    client = fakeredis.FakeAsyncRedis(server=server)
-    closed = []
-
-    async def aclose() -> None:
-        closed.append(True)
-
-    monkeypatch.setattr(client, "aclose", aclose)
-    monkeypatch.setattr(f"{MODULE}.aredis.Redis.from_url", lambda _url: client)
-    with RedisStore() as store:
-        asyncio.run(store.acount())
-        assert (closed, len(store._aclients)) == ([True], 0)
-
-
-@redis_available
-async def test_close_with_an_open_async_client_raises(store: RedisStore) -> None:
+async def test_close_after_async_calls(store: RedisStore) -> None:
     await store.aset("1", {})
-    with pytest.raises(RuntimeError, match=r"call `await store.aclose\(\)`"):
-        store.close()
-    assert await store.aget("1") == {}
-    await store.aclose()
-
-
-@redis_available
-@pytest.mark.usefixtures("server")
-async def test_sync_context_manager_with_an_async_call_raises() -> None:
-    store = RedisStore()
-    with pytest.raises(RuntimeError, match=r"An async client of RedisStore is open"), store:
-        await store.acount()
-    await store.aclose()
+    store.close()
+    assert store.closed
 
 
 @redis_available
@@ -861,39 +563,6 @@ def test_close_after_the_event_loop_shut_down(store: RedisStore) -> None:
     asyncio.run(store.acount())
     store.close()
     assert store.closed
-
-
-@redis_available
-def test_close_with_the_client_of_a_stopped_loop_raises(store: RedisStore) -> None:
-    loop = asyncio.new_event_loop()
-    try:
-        loop.run_until_complete(store.acount())
-        with pytest.raises(RuntimeError, match=r"An async client of RedisStore is open"):
-            store.close()
-        loop.run_until_complete(store.aclose())
-    finally:
-        loop.close()
-    assert store.closed
-
-
-@redis_available
-def test_aclose_with_the_client_of_another_loop_raises(store: RedisStore) -> None:
-    loop = asyncio.new_event_loop()
-    try:
-        loop.run_until_complete(store.acount())
-        with pytest.raises(RuntimeError, match=r"An async client of RedisStore is open"):
-            asyncio.run(store.aclose())
-        assert not store.closed
-        loop.run_until_complete(store.aclose())
-    finally:
-        loop.close()
-
-
-@redis_available
-async def test_aclose(store: RedisStore) -> None:
-    await store.acount()
-    await store.aclose()
-    assert (store.closed, len(store._aclients)) == (True, 0)
 
 
 @redis_available
@@ -915,50 +584,6 @@ async def test_aclose_then_reopen(store: RedisStore) -> None:
     await store.aclose()
     async with store:
         assert await store.aget("1") == {}
-
-
-@redis_available
-async def test_aclose_waits_for_the_calls_that_use_the_client(store: RedisStore) -> None:
-    entry = await store._async_client()
-    with entry:
-        task = asyncio.ensure_future(store.aclose())
-        await asyncio.sleep(0)
-        waiting = not task.done() and not store.closed
-    await task
-    assert (waiting, store.closed) == (True, True)
-
-
-@redis_available
-async def test_concurrent_aclose_close_the_client_once(
-    store: RedisStore, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    entry = await store._async_client()
-    aclose = AsyncMock()
-    monkeypatch.setattr(entry.client, "aclose", aclose)
-    with entry:
-        tasks = [asyncio.ensure_future(store.aclose()) for _ in range(2)]
-        await asyncio.sleep(0)
-    await asyncio.gather(*tasks)
-    assert (aclose.await_count, store.closed) == (1, True)
-
-
-@redis_available
-async def test_aclose_cancelled_keeps_the_client_usable(store: RedisStore) -> None:
-    with await store._async_client():
-        task = asyncio.ensure_future(store.aclose())
-        await asyncio.sleep(0)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError, match=r"^$"):
-            await task
-    assert await store.acount() == 0
-    await store.aclose()
-
-
-@redis_available
-async def test__aclose_keeps_the_store_open(store: RedisStore) -> None:
-    await store.acount()
-    await store._aclose()
-    assert (store.closed, len(store._aclients)) == (False, 0)
 
 
 @redis_available

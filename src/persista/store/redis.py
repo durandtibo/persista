@@ -13,25 +13,22 @@ from coola.display import MultilineDisplayMixin
 from coola.utils.batching import batchify
 
 from persista.store.base import BaseStore
-from persista.store.loop_clients import LoopClients
 from persista.store.uri import split_uri
-from persista.store.validation import validate_is_open, validate_namespace
+from persista.store.validation import validate_namespace
 from persista.utils.imports import check_redis, is_redis_available
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Iterable, Iterator, Mapping
+    from collections.abc import Iterable, Iterator, Mapping
     from typing import Self
 
     from persista.store.codec import Codec
-    from persista.store.loop_clients import LoopClient
     from persista.store.types import Payload, Plan
 
 if TYPE_CHECKING or is_redis_available():
     import redis
-    import redis.asyncio as aredis
     from redis import exceptions as redis_exceptions
 else:  # pragma: no cover
-    from persista.utils.fallback.redis import aredis, redis, redis_exceptions
+    from persista.utils.fallback.redis import redis, redis_exceptions
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -84,21 +81,18 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
     codec raises a decoding error, so open it with the codec that wrote
     it.
 
-    The sync methods use a ``redis.Redis`` client, and the async methods a
-    ``redis.asyncio.Redis`` client, without threads. An async client is
-    created by the first async call in an event loop, belongs to that
-    loop, and is only used by it: another event loop gets its own client.
-    It is closed by :meth:`aclose` in its loop, or when its loop shuts
-    down its asynchronous generators, which ``asyncio.run`` does before it
-    returns. :meth:`close` raises ``RuntimeError`` while an async client is
-    open: call ``await store.aclose()`` instead.
+    The store uses a ``redis.Redis`` client, which several threads can
+    use at once. The async methods run the sync path in the default
+    executor of the event loop, so at most as many of their commands are
+    in flight as the executor has threads (``min(32, cpu + 4)`` by
+    default; ``loop.set_default_executor`` changes it). Use
+    :meth:`aget_many` to read many keys. Cancelling an async call does not
+    stop its command: set ``socket_timeout`` to limit it.
 
     A client has a limited number of connections (``max_connections``,
     whose default depends on the version of ``redis-py``: 100 in version
     8). A call that needs one more raises
-    ``redis.exceptions.MaxConnectionsError``: give a larger
-    ``max_connections``, or limit the number of concurrent calls (for
-    example more than 100 ``aget`` calls in one ``asyncio.gather``).
+    ``redis.exceptions.MaxConnectionsError``.
 
     Args:
         url: The Redis connection URL (e.g.
@@ -113,7 +107,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
             that two namespaces never share a Redis key.
         read_only: If ``True``, every write raises ``PermissionError``.
         **kwargs: Additional keyword arguments of
-            ``redis.Redis.from_url`` and of its async equivalent, such as
+            ``redis.Redis.from_url``, such as
             ``socket_timeout`` or ``max_connections``. An option in the
             query string of the URL takes precedence.
 
@@ -164,9 +158,6 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
 
     # The clients of redis-py can be used by several threads at once.
     _thread_safe = True
-    # No other task of the loop can create a new async client between the
-    # moment aclose() closes it and the moment it closes the store.
-    _close_in_event_loop = True
 
     def __init__(
         self,
@@ -192,9 +183,6 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         self._keys_set = f"{namespace}:keys".encode()
         self._kwargs = kwargs
         self._client: redis.Redis | None = None
-        self._aclients: LoopClients[aredis.Redis] = LoopClients(
-            self._create_async_client, owner=type(self).__name__
-        )
 
     @property
     def namespace(self) -> str:
@@ -334,102 +322,6 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         for raw_keys in batchify(self._snapshot_keys(), size=batch_size):
             yield _decode_keys(raw_keys)
 
-    ############################
-    #     Async primitives     #
-    ############################
-
-    async def _aget_many(self, keys: list[str]) -> dict[str, Payload]:
-        if len(keys) == 1:
-            key = keys[0]
-            name = self._value_prefix + _encode_key(key)
-            with await self._async_client() as client:
-                payload = await client.get(name)
-            return {} if payload is None else {key: payload}
-        names = self._value_names(_encode_keys(keys))
-        with await self._async_client() as client:
-            values = await client.mget(names)
-        return _present(keys, values)
-
-    async def _aput_many(self, items: dict[str, Payload]) -> None:
-        rows = self._encode_rows(items)
-        with await self._async_client() as client:
-            async with client.pipeline() as pipe:
-                self._queue_put(pipe, rows)
-                await pipe.execute()
-        logger.debug("Added/replaced %d key-value pair(s)", len(items))
-
-    async def _aupdate(self, keys: list[str], plan: Plan) -> None:
-        names = self._value_names(_encode_keys(keys))
-        with await self._async_client() as client:
-            while True:
-                async with client.pipeline() as pipe:
-                    try:
-                        await pipe.watch(*names)
-                        items = plan(_present(keys, await pipe.mget(names)))
-                        pipe.multi()
-                        self._queue_put(pipe, self._encode_rows(items))
-                        await pipe.execute()
-                    except redis.WatchError:
-                        continue
-                    return
-
-    async def _adelete_many(self, keys: list[str]) -> None:
-        raw_keys = _encode_keys(keys)
-        with await self._async_client() as client:
-            async with client.pipeline() as pipe:
-                self._queue_delete(pipe, raw_keys)
-                await pipe.execute()
-
-    async def _aclear(self) -> None:
-        with await self._async_client() as client:
-            raw_keys = _encode_members(await client.smembers(self._keys_set))
-            async with client.pipeline() as pipe:
-                for batch in batchify(raw_keys, size=_DELETE_BATCH_SIZE):
-                    self._queue_delete(pipe, batch)
-                await pipe.execute()
-
-    async def _acount(self) -> int:
-        with await self._async_client() as client:
-            return await client.scard(self._keys_set)
-
-    async def _acontains_many(self, keys: list[str]) -> set[str]:
-        raw_keys = _encode_keys(keys)
-        with await self._async_client() as client:
-            flags = await client.smismember(self._keys_set, raw_keys)
-        return {key for key, flag in zip(keys, flags, strict=True) if flag}
-
-    async def _aiter_batches(self, batch_size: int) -> AsyncGenerator[dict[str, Payload]]:
-        for raw_keys in batchify(await self._asnapshot_keys(), size=batch_size):
-            # Asked again for each batch: the store may have been closed.
-            with await self._async_client() as client:
-                values = await client.mget(self._value_names(raw_keys))
-            if batch := _present(_decode_keys(raw_keys), values):
-                yield batch
-                validate_is_open(self)
-
-    async def _afilter(
-        self,
-        fields: Mapping[str, Any],
-        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
-    ) -> dict[str, dict[str, Any]]:
-        del fields
-        matches: dict[str, dict[str, Any]] = {}
-        async with contextlib.aclosing(self._aiter_batches(_SCAN_BATCH_SIZE)) as batches:
-            async for batch in batches:
-                matches.update(select(batch))
-        return matches
-
-    async def _aiter_key_batches(self, batch_size: int) -> AsyncGenerator[list[str]]:
-        for raw_keys in batchify(await self._asnapshot_keys(), size=batch_size):
-            yield _decode_keys(raw_keys)
-            validate_is_open(self)
-
-    async def _aclose(self) -> None:
-        await self._aclients.aclose()
-
-    def _check_close(self) -> None:
-        self._aclients.check_none_open()
-
     ###########################
     #     Template helpers    #
     ###########################
@@ -441,43 +333,6 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
             The encoded keys, in no particular order.
         """
         return _encode_members(self.client.smembers(self._keys_set))
-
-    async def _asnapshot_keys(self) -> list[bytes]:
-        r"""Async equivalent of :meth:`_snapshot_keys`.
-
-        Returns:
-            The encoded keys, in no particular order.
-        """
-        with await self._async_client() as client:
-            return _encode_members(await client.smembers(self._keys_set))
-
-    async def _async_client(self) -> LoopClient[aredis.Redis]:
-        r"""Return the async client of the running event loop, creating
-        it if needed.
-
-        Use it as a context manager, which gives the client and tells
-        :meth:`aclose` that a call is using it::
-
-            with await self._async_client() as client:
-                await client.ping()
-
-        Returns:
-            The client of the loop.
-
-        Raises:
-            RuntimeError: If the store is closed or being closed.
-        """
-        validate_is_open(self)
-        return await self._aclients.get()
-
-    def _create_async_client(self) -> aredis.Redis:
-        r"""Create an async client of the server, which is not connected
-        yet.
-
-        Returns:
-            A new client.
-        """
-        return aredis.Redis.from_url(self._url, **self._kwargs)
 
     def _value_names(self, raw_keys: Iterable[bytes]) -> list[bytes]:
         r"""Return the Redis keys of the values of some keys.
@@ -508,7 +363,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         r"""Add the commands that write some values to a transaction.
 
         Args:
-            pipe: A sync or async pipeline, which buffers the commands.
+            pipe: A pipeline, which buffers the commands.
             rows: The payloads, keyed by their encoded key. Nothing is
                 added if it is empty.
         """
@@ -527,7 +382,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         r"""Add the commands that delete some keys to a transaction.
 
         Args:
-            pipe: A sync or async pipeline, which buffers the commands.
+            pipe: A pipeline, which buffers the commands.
             raw_keys: The encoded keys. It must not be empty.
         """
         raw_keys = list(raw_keys)

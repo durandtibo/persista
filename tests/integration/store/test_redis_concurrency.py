@@ -74,7 +74,7 @@ def stores(request: pytest.FixtureRequest) -> Generator[Stores, None, None]:
 
 @pytest.fixture
 async def astores(stores: Stores) -> AsyncGenerator[Stores]:
-    r"""Return two open stores, and close their async clients."""
+    r"""Return two open stores, and close them with their async method."""
     yield stores
     for store in stores:
         await store.aclose()

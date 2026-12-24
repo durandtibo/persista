@@ -7,7 +7,6 @@ the database to do. What a real server does with it is tested in
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import traceback
 from typing import TYPE_CHECKING, Any
@@ -20,7 +19,6 @@ from persista.store.plan import build_plan
 from persista.store.postgres import (
     _JSON_STRING_OR_LARGE_NUMBER,
     MAX_KEY_BYTES,
-    _AsyncConnection,
     _conninfo_to_uri,
     _expand_number,
     _parse_location,
@@ -63,14 +61,6 @@ KEY_PRIMITIVES = [
     pytest.param(lambda s, k: s._put_many({"a": "{}", k: "{}"}), id="put_many"),
     pytest.param(lambda s, k: s._update(["a", k], MagicMock()), id="update"),
     pytest.param(lambda s, k: s._delete_many(["a", k]), id="delete_many"),
-]
-
-ASYNC_KEY_PRIMITIVES = [
-    pytest.param(lambda s, k: s._aget_many(["a", k]), id="aget_many"),
-    pytest.param(lambda s, k: s._acontains_many(["a", k]), id="acontains_many"),
-    pytest.param(lambda s, k: s._aput_many({"a": "{}", k: "{}"}), id="aput_many"),
-    pytest.param(lambda s, k: s._aupdate(["a", k], MagicMock()), id="aupdate"),
-    pytest.param(lambda s, k: s._adelete_many(["a", k]), id="adelete_many"),
 ]
 
 
@@ -118,17 +108,6 @@ def sync_connection(columns: list[Any] | None = None) -> MagicMock:
     return connection
 
 
-def async_connection() -> MagicMock:
-    r"""Return a mock async connection, which is idle."""
-    connection = MagicMock()
-    connection.closed = False
-    connection.info.transaction_status = psycopg.pq.TransactionStatus.IDLE
-    connection.execute = AsyncMock(return_value=acursor([]))
-    connection.close = AsyncMock()
-    connection.set_isolation_level = AsyncMock()
-    return connection
-
-
 def built_store(**kwargs: Any) -> PostgresStore:
     r"""Return a store that is not open, with its queries."""
     store = PostgresStore(URL, **kwargs)
@@ -150,27 +129,10 @@ def connection(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 
 @pytest.fixture
-def aconnection(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    r"""Replace the async connections by one mock, and return it."""
-    connection = async_connection()
-    monkeypatch.setattr(
-        f"{MODULE}.psycopg.AsyncConnection.connect", AsyncMock(return_value=connection)
-    )
-    return connection
-
-
-@pytest.fixture
 def store(connection: MagicMock) -> Generator[PostgresStore, None, None]:
     with PostgresStore(URL) as store:
         connection.reset_mock()
         yield store
-
-
-@pytest.fixture
-async def astore(store: PostgresStore, aconnection: MagicMock) -> Any:
-    del aconnection  # The store connects to the mock.
-    yield store
-    await store._aclose()
 
 
 ###################################
@@ -625,186 +587,7 @@ def test__filter_statement() -> None:
 # --- async primitives ---
 
 
-@psycopg_available
-async def test__aget_many(astore: PostgresStore, aconnection: MagicMock) -> None:
-    aconnection.execute.return_value = acursor([("a", "{}")])
-    assert await astore._aget_many(["a"]) == {"a": "{}"}
-
-
-@psycopg_available
-async def test__acontains_many(astore: PostgresStore, aconnection: MagicMock) -> None:
-    aconnection.execute.return_value = acursor([("b",)])
-    assert await astore._acontains_many(["a", "b"]) == {"b"}
-
-
-@psycopg_available
-async def test__acount(astore: PostgresStore, aconnection: MagicMock) -> None:
-    aconnection.execute.return_value = acursor([(3,)])
-    assert await astore._acount() == 3
-
-
-@psycopg_available
-@pytest.mark.parametrize("key", [NUL, SURROGATE, "a" * (MAX_KEY_BYTES + 1)])
-@pytest.mark.parametrize("operation", ASYNC_KEY_PRIMITIVES)
-async def test_async_rejected_key_runs_no_statement(
-    astore: PostgresStore,
-    aconnection: MagicMock,
-    operation: Callable[[PostgresStore, str], Any],
-    key: str,
-) -> None:
-    with pytest.raises(ValueError, match=r"A key of PostgresStore"):
-        await operation(astore, key)
-    assert aconnection.execute.await_count == 0
-
-
-@psycopg_available
-async def test__aput_many(astore: PostgresStore, aconnection: MagicMock) -> None:
-    await astore._aput_many({"a": "{}"})
-    # The first statement sets the isolation level of the connection.
-    assert aconnection.execute.await_args.args[1] == ("a", "{}")
-
-
-@psycopg_available
-async def test__aput_many_rejected_value(astore: PostgresStore, aconnection: MagicMock) -> None:
-    with pytest.raises(ValueError, match=r"cannot keep a NUL character"):
-        await astore._aput_many({"a": f'{{"v": "{NUL_ESCAPE}"}}'})
-    assert aconnection.execute.await_count == 0
-
-
-@psycopg_available
-async def test__aupdate(astore: PostgresStore, aconnection: MagicMock) -> None:
-    aconnection.execute.return_value = acursor([("a", '{"x": 1}')])
-    await astore._aupdate(["a"], build_plan({"a": '{"y": 2}'}, "merge", JsonCodec()))
-    assert aconnection.execute.await_args.args[1] == (["a"], ['{"x": 1, "y": 2}'])
-
-
-@psycopg_available
-async def test__aupdate_empty_plan(astore: PostgresStore, aconnection: MagicMock) -> None:
-    await astore._aupdate(["a"], lambda _existing: {})
-    assert not any("INSERT" in statement for statement in statements(aconnection))
-
-
-@psycopg_available
-async def test__adelete_many(astore: PostgresStore, aconnection: MagicMock) -> None:
-    await astore._adelete_many(["a", "b"])
-    query, params = aconnection.execute.await_args.args
-    assert (text(query), params) == ('DELETE FROM "store" WHERE key = ANY(%s)', (["a", "b"],))
-
-
-@psycopg_available
-async def test__aclear(astore: PostgresStore, aconnection: MagicMock) -> None:
-    await astore._aclear()
-    assert statements(aconnection)[-1] == 'DELETE FROM "store"'
-
-
-@psycopg_available
-async def test__aiter_batches(astore: PostgresStore, aconnection: MagicMock) -> None:
-    async with astore._async_connection():
-        pass
-    aconnection.execute.side_effect = [acursor([("a", "1"), ("b", "2")]), acursor([("c", "3")])]
-    assert [batch async for batch in astore._aiter_batches(2)] == [
-        {"a": "1", "b": "2"},
-        {"c": "3"},
-    ]
-
-
-@psycopg_available
-async def test__aiter_batches_full_last_batch(
-    astore: PostgresStore, aconnection: MagicMock
-) -> None:
-    async with astore._async_connection():
-        pass
-    aconnection.execute.side_effect = [acursor([("a", "1")]), acursor([])]
-    assert [batch async for batch in astore._aiter_batches(1)] == [{"a": "1"}]
-
-
-@psycopg_available
-async def test__aiter_batches_closed_store(astore: PostgresStore, aconnection: MagicMock) -> None:
-    aconnection.execute.return_value = acursor([("a", "1")])
-    batches = astore._aiter_batches(2)
-    await anext(batches)
-    await astore.aclose()
-    with pytest.raises(RuntimeError, match=r"PostgresStore is not open"):
-        await anext(batches)
-
-
-@psycopg_available
-async def test__aiter_key_batches(astore: PostgresStore, aconnection: MagicMock) -> None:
-    async with astore._async_connection():
-        pass
-    aconnection.execute.side_effect = [acursor([("a",), ("b",)]), acursor([])]
-    assert [batch async for batch in astore._aiter_key_batches(2)] == [["a", "b"]]
-
-
-@psycopg_available
-async def test__aiter_key_batches_short_batch(
-    astore: PostgresStore, aconnection: MagicMock
-) -> None:
-    aconnection.execute.return_value = acursor([("a",)])
-    assert [batch async for batch in astore._aiter_key_batches(2)] == [["a"]]
-
-
-@psycopg_available
-async def test__aiter_key_batches_closed_store(
-    astore: PostgresStore, aconnection: MagicMock
-) -> None:
-    aconnection.execute.return_value = acursor([("a",)])
-    batches = astore._aiter_key_batches(2)
-    await anext(batches)
-    await astore.aclose()
-    with pytest.raises(RuntimeError, match=r"PostgresStore is not open"):
-        await anext(batches)
-
-
-@psycopg_available
-async def test__afilter_json(astore: PostgresStore, aconnection: MagicMock) -> None:
-    server = aserver_cursor(aconnection, [("a", "{}")])
-    assert await astore._afilter({"a": 1}, dict) == {"a": "{}"}
-    assert "WHERE" in text(server.execute.call_args.args[0])
-
-
-@psycopg_available
-async def test__afilter_pickle(connection: MagicMock, aconnection: MagicMock) -> None:
-    connection.execute.return_value = cursor(PICKLE_COLUMNS)
-    server = aserver_cursor(aconnection, [("a", b"x")])
-    async with PostgresStore(URL, codec=PickleCodec()) as store:
-        assert await store._afilter({"a": 1}, dict) == {"a": b"x"}
-    assert "WHERE" not in text(server.execute.call_args.args[0])
-
-
-@psycopg_available
-async def test__afilter_no_match(astore: PostgresStore, aconnection: MagicMock) -> None:
-    aserver_cursor(aconnection, [])
-    assert await astore._afilter({"a": 1}, dict) == {}
-
-
 # --- lifecycle of the async connections ---
-
-
-@psycopg_available
-async def test__aclose(astore: PostgresStore, aconnection: MagicMock) -> None:
-    async with astore._async_connection():
-        pass
-    await astore._aclose()
-    assert (astore.closed, aconnection.close.await_count, len(astore._aclients)) == (
-        False,
-        1,
-        0,
-    )
-
-
-@psycopg_available
-async def test__check_close_with_an_async_connection(astore: PostgresStore) -> None:
-    async with astore._async_connection():
-        pass
-    with pytest.raises(RuntimeError, match=r"An async client of PostgresStore is open"):
-        astore._check_close()
-
-
-@psycopg_available
-def test__check_close_without_async_connection(store: PostgresStore) -> None:
-    store._check_close()
-    assert not store.closed
 
 
 ###########################################
@@ -877,12 +660,6 @@ def test__fetch(store: PostgresStore, connection: MagicMock) -> None:
     connection.execute.return_value = cursor([(1,)])
     assert store._fetch("SELECT 1", ("a",)) == [(1,)]
     connection.execute.assert_called_once_with("SELECT 1", ("a",))
-
-
-@psycopg_available
-async def test__afetch(astore: PostgresStore, aconnection: MagicMock) -> None:
-    aconnection.execute.return_value = acursor([(1,)])
-    assert await astore._afetch("SELECT 1", ("a",)) == [(1,)]
 
 
 @psycopg_available
@@ -1004,20 +781,6 @@ def test__run_until_no_conflict_other_error(store: PostgresStore) -> None:
         store._run_until_no_conflict(operation)
 
 
-@psycopg_available
-async def test__arun_until_no_conflict_runs_again(store: PostgresStore) -> None:
-    operation = AsyncMock(side_effect=[psycopg.errors.DeadlockDetected("deadlock"), None])
-    await store._arun_until_no_conflict(operation)
-    assert operation.await_count == 2
-
-
-@psycopg_available
-async def test__arun_until_no_conflict_other_error(store: PostgresStore) -> None:
-    operation = AsyncMock(side_effect=psycopg.OperationalError("server gone"))
-    with pytest.raises(psycopg.OperationalError, match=r"server gone"):
-        await store._arun_until_no_conflict(operation)
-
-
 # --- connections ---
 
 
@@ -1043,65 +806,6 @@ def test_connection_closed_is_replaced(
     new = sync_connection()
     monkeypatch.setattr(f"{MODULE}.psycopg.connect", MagicMock(return_value=new))
     assert store.connection is new
-
-
-@psycopg_available
-async def test__async_connection(astore: PostgresStore, aconnection: MagicMock) -> None:
-    async with astore._async_connection() as used:
-        assert used is aconnection
-
-
-@psycopg_available
-async def test__async_connection_closed_store() -> None:
-    with pytest.raises(RuntimeError, match=r"PostgresStore is not open"):
-        async with PostgresStore(URL)._async_connection():
-            pass
-
-
-@psycopg_available
-async def test__async_connection_closed_while_waiting(astore: PostgresStore) -> None:
-    async def use() -> None:
-        async with astore._async_connection():
-            pass
-
-    async with astore._async_connection():
-        task = asyncio.ensure_future(use())
-        await asyncio.sleep(0)
-        # A sync close from another thread, which does not see the loop.
-        astore._closed = True
-    with pytest.raises(RuntimeError, match=r"PostgresStore is not open"):
-        await task
-    astore._closed = False
-
-
-@psycopg_available
-def test__create_async_connection() -> None:
-    store = PostgresStore(URL)
-
-    async def create() -> _AsyncConnection:
-        return store._create_async_connection()
-
-    assert asyncio.run(create())._connect == store._connect_async
-
-
-@psycopg_available
-async def test__connect_async(monkeypatch: pytest.MonkeyPatch) -> None:
-    connection = async_connection()
-    connect = AsyncMock(return_value=connection)
-    monkeypatch.setattr(f"{MODULE}.psycopg.AsyncConnection.connect", connect)
-    assert await PostgresStore(URL, connect_timeout=3)._connect_async() is connection
-    connect.assert_awaited_once_with(URL, autocommit=True, connect_timeout=3)
-    connection.set_isolation_level.assert_awaited_once_with(psycopg.IsolationLevel.READ_COMMITTED)
-
-
-@psycopg_available
-async def test__connect_async_setup_failure_closes_the_connection(
-    aconnection: MagicMock,
-) -> None:
-    aconnection.execute.side_effect = OSError("lost")
-    with pytest.raises(OSError, match=r"lost"):
-        await PostgresStore(URL)._connect_async()
-    assert aconnection.close.await_count == 1
 
 
 # --- repr ---
@@ -1154,107 +858,6 @@ def test__display_fields_codec_and_open(connection: MagicMock) -> None:
             "closed": False,
             "codec": codec,
         }
-
-
-#######################################
-#     Tests for _AsyncConnection      #
-#######################################
-
-
-@psycopg_available
-async def test_async_connection_exclusive_connects_once() -> None:
-    connect = AsyncMock(return_value=async_connection())
-    holder = _AsyncConnection(connect)
-    for _ in range(2):
-        async with holder.exclusive():
-            pass
-    assert connect.await_count == 1
-
-
-@psycopg_available
-async def test_async_connection_exclusive_one_user_at_a_time() -> None:
-    holder = _AsyncConnection(AsyncMock(return_value=async_connection()))
-    entered = asyncio.Event()
-
-    async def use() -> None:
-        async with holder.exclusive():
-            entered.set()
-
-    async with holder.exclusive():
-        task = asyncio.ensure_future(use())
-        await asyncio.sleep(0)
-        waiting = not entered.is_set()
-    await task
-    assert (waiting, entered.is_set()) == (True, True)
-
-
-@psycopg_available
-async def test_async_connection_exclusive_replaces_a_closed_connection() -> None:
-    first, second = async_connection(), async_connection()
-    holder = _AsyncConnection(AsyncMock(side_effect=[first, second]))
-    async with holder.exclusive():
-        pass
-    first.closed = True
-    async with holder.exclusive() as used:
-        assert used is second
-
-
-@psycopg_available
-@pytest.mark.parametrize("status", ["ACTIVE", "INTRANS", "INERROR", "UNKNOWN"])
-async def test_async_connection_exclusive_discards_a_busy_connection(status: str) -> None:
-    connection = async_connection()
-    holder = _AsyncConnection(AsyncMock(return_value=connection))
-    async with holder.exclusive():
-        connection.info.transaction_status = psycopg.pq.TransactionStatus[status]
-    assert (connection.close.await_count, holder._connection) == (1, None)
-
-
-@psycopg_available
-async def test_async_connection_exclusive_error_keeps_an_idle_connection() -> None:
-    connection = async_connection()
-    holder = _AsyncConnection(AsyncMock(return_value=connection))
-
-    async def fail() -> None:
-        async with holder.exclusive():
-            msg = "conflict"
-            raise KeyError(msg)
-
-    with pytest.raises(KeyError, match=r"conflict"):
-        await fail()
-    assert (connection.close.await_count, holder._connection) == (0, connection)
-
-
-@psycopg_available
-async def test_async_connection_exclusive_connection_failure() -> None:
-    connection = async_connection()
-    holder = _AsyncConnection(AsyncMock(side_effect=[OSError("no server"), connection]))
-    with pytest.raises(OSError, match=r"no server"):
-        async with holder.exclusive():
-            pass
-    async with holder.exclusive() as used:
-        assert used is connection
-
-
-@psycopg_available
-async def test_async_connection_aclose() -> None:
-    connection = async_connection()
-    holder = _AsyncConnection(AsyncMock(return_value=connection))
-    async with holder.exclusive():
-        pass
-    await holder.aclose()
-    await holder.aclose()
-    assert (connection.close.await_count, holder._connection) == (1, None)
-
-
-@psycopg_available
-async def test_async_connection_abandon() -> None:
-    connection = async_connection()
-    holder = _AsyncConnection(AsyncMock(return_value=connection))
-    async with holder.exclusive():
-        pass
-    holder.abandon()
-    holder.abandon()
-    assert (connection.pgconn.finish.call_count, holder._connection) == (1, None)
 
 
 ##################################
