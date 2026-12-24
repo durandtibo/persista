@@ -19,6 +19,9 @@ PAGES = [ROOT / "README.md", *sorted(DOCS.rglob("*.md"))]
 PAGE_PARAMS = [pytest.param(page, id=str(page.relative_to(ROOT))) for page in PAGES]
 GUIDES = ["cache", "http", "record", "store", "testing"]
 
+# The source distribution ships the tests but not the documentation.
+pytestmark = pytest.mark.skipif(not DOCS.is_dir(), reason="requires the documentation sources")
+
 CODE_BLOCK = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 # The target of a Markdown link, inline or of a reference definition.
 LINK = re.compile(r"\]\(([^()\s]+)\)|^\[[^\]]+\]:\s+(\S+)", re.MULTILINE)

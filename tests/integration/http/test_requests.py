@@ -5,14 +5,13 @@ import time
 
 import pytest
 
+from persista.http.requests import create_session, fetch_response
 from persista.testing.fixtures import requests_available, requests_not_available
 from persista.utils.imports import is_requests_available
 from tests.integration.http.server_helpers import DROP, STALL, Answer, run_server
 
 if is_requests_available():
     import requests
-
-    from persista.http.requests import create_session, fetch_response
 
 REMOTE_URL = "https://jsonplaceholder.typicode.com/todos/1"
 
