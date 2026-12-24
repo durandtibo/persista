@@ -194,7 +194,8 @@ def _build_per_key_table(per_key: dict[str, Any], count: int) -> rich_table.Tabl
 
     Returns:
         A ``rich.table.Table`` titled "Metadata Keys" with one row per
-        key, sorted in the order given by ``per_key``.
+        key, sorted in the order given by ``per_key``. The keys and the
+        type names are escaped, so rich does not read them as markup.
 
     Examples:
         >>> per_key = {
@@ -221,9 +222,9 @@ def _build_per_key_table(per_key: dict[str, Any], count: int) -> rich_table.Tabl
 
     for key, info in per_key.items():
         table.add_row(
-            key,
+            rich_markup.escape(key),
             _format_count(info["present_in_records"], count),
-            ", ".join(info["value_types"]),
+            rich_markup.escape(", ".join(info["value_types"])),
             _format_count(info["none_or_empty_count"], count),
             _build_key_sample(info),
             _build_key_flags(info),
@@ -256,7 +257,7 @@ def print_metadata_stats_report(
             for an empty corpus (e.g. ``count=0``) still renders
             correctly.
         title: Panel title shown above the report, at the top-left of
-            the panel border.
+            the panel border. Displayed as it is, not as rich markup.
         console: An existing ``rich.console.Console`` to print to.
             Defaults to the shared rich console via ``get_console()``.
 
@@ -285,7 +286,7 @@ def print_metadata_stats_report(
     check_rich()
     console = console or rich.get_console()
 
-    panel_title = f"[bold]{title}[/bold]"
+    panel_title = f"[bold]{rich_markup.escape(title)}[/bold]"
     count = stats["count"]
     per_key: dict[str, Any] = stats.get("per_key", {})
 
