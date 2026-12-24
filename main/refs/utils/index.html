@@ -277,7 +277,7 @@
     
     
       <li class="md-tabs__item">
-        <a href="../../uguide/store/" class="md-tabs__link">
+        <a href="../../uguide/package/" class="md-tabs__link">
           
   
   
@@ -286,6 +286,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../migration/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Migration Guide
+
+      </a>
+    </li>
   
 
       
@@ -488,6 +507,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../uguide/package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Properties of the Package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../uguide/store/" class="md-nav__link">
         
   
@@ -551,7 +598,7 @@
   <span class="md-ellipsis">
     
   
-    HTTP Fetch Utilities
+    HTTP Utilities
   
 
     
@@ -632,6 +679,33 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -651,10 +725,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
             
   
   
@@ -672,8 +746,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -897,6 +971,73 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#persista.utils.canonical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        canonical
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="canonical">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#persista.utils.canonical.encode_canonical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        encode_canonical
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persista.utils.canonical.hash_canonical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hash_canonical
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#persista.utils.hashing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hashing
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="hashing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#persista.utils.hashing.hash_bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hash_bytes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#persista.utils.imports" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -986,43 +1127,21 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#persista.utils.imports.check_rich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_rich
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#persista.utils.imports.check_urllib3" class="md-nav__link">
     <span class="md-ellipsis">
       
         check_urllib3
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.duckdb_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        duckdb_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.faker_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        faker_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.httpx_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        httpx_available
       
     </span>
   </a>
@@ -1107,6 +1226,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#persista.utils.imports.is_rich_available" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_rich_available
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#persista.utils.imports.is_urllib3_available" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1117,11 +1247,28 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.lmdb_available" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#persista.utils.lazy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        lmdb_available
+        lazy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="lazy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#persista.utils.lazy.LazyModule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LazyModule
       
     </span>
   </a>
@@ -1129,131 +1276,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#persista.utils.imports.psycopg_available" class="md-nav__link">
+  <a href="#persista.utils.lazy.lazy_import" class="md-nav__link">
     <span class="md-ellipsis">
       
-        psycopg_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_duckdb_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_duckdb_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_faker_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_faker_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_httpx_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_httpx_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_lmdb_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_lmdb_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_psycopg_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_psycopg_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_redis_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_redis_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_requests_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_requests_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_urllib3_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_urllib3_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.redis_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        redis_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.requests_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        requests_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.urllib3_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        urllib3_available
+        lazy_import
       
     </span>
   </a>
@@ -1372,6 +1398,73 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#persista.utils.canonical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        canonical
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="canonical">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#persista.utils.canonical.encode_canonical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        encode_canonical
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persista.utils.canonical.hash_canonical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hash_canonical
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#persista.utils.hashing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hashing
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="hashing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#persista.utils.hashing.hash_bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hash_bytes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#persista.utils.imports" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1461,43 +1554,21 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#persista.utils.imports.check_rich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check_rich
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#persista.utils.imports.check_urllib3" class="md-nav__link">
     <span class="md-ellipsis">
       
         check_urllib3
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.duckdb_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        duckdb_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.faker_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        faker_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.httpx_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        httpx_available
       
     </span>
   </a>
@@ -1582,6 +1653,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#persista.utils.imports.is_rich_available" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_rich_available
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#persista.utils.imports.is_urllib3_available" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1592,11 +1674,28 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.lmdb_available" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#persista.utils.lazy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        lmdb_available
+        lazy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="lazy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#persista.utils.lazy.LazyModule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LazyModule
       
     </span>
   </a>
@@ -1604,131 +1703,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#persista.utils.imports.psycopg_available" class="md-nav__link">
+  <a href="#persista.utils.lazy.lazy_import" class="md-nav__link">
     <span class="md-ellipsis">
       
-        psycopg_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_duckdb_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_duckdb_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_faker_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_faker_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_httpx_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_httpx_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_lmdb_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_lmdb_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_psycopg_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_psycopg_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_redis_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_redis_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_requests_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_requests_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.raise_urllib3_missing_error" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        raise_urllib3_missing_error
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.redis_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        redis_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.requests_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        requests_available
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.utils.imports.urllib3_available" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        urllib3_available
+        lazy_import
       
     </span>
   </a>
@@ -1836,6 +1814,490 @@
 
 
 
+<h2 id="persista.utils.canonical" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">persista.utils.canonical</span>
+
+
+<a href="#persista.utils.canonical" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Provide a canonical encoding of Python values.</p>
+<p>By default, two values have the same encoding only if they are equal and
+have the same types, at every depth, and the encoding does not depend on
+the process that computes it. It is therefore a safe input of a hash
+that identifies a value, such as the key of a memoized call.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="persista.utils.canonical.encode_canonical" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.utils.canonical.encode_canonical</span>
+
+
+<a href="#persista.utils.canonical.encode_canonical" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">encode_canonical</span><span class="p">(</span>
+    <span class="n">value</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">numbers_by_value</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">False</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="bytes">bytes</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Encode a value in a canonical form.</p>
+<p>The encoding covers <code>None</code>, <code>bool</code>, <code>int</code>, <code>float</code>,
+<code>str</code>, <code>bytes</code>, <code>list</code>, <code>tuple</code>, <code>dict</code>, <code>set</code> and
+<code>frozenset</code>, nested at any depth. Each value is written with a
+tag of its type, and with its length when it has no fixed size, so
+two different values never have the same encoding:</p>
+<ul>
+<li>the types are kept apart: <code>1</code>, <code>1.0</code>, <code>True</code> and <code>"1"</code> have
+  four encodings, and so have a list and a tuple, or a set and a
+  frozenset;</li>
+<li>the order of the items of a <code>dict</code>, a <code>set</code> or a <code>frozenset</code>
+  does not change the encoding: they are sorted by their encodings;</li>
+<li><code>-0.0</code> and <code>0.0</code> have different encodings, because they are
+  different values, although they compare equal;</li>
+<li>every <code>NaN</code> has the same encoding, although <code>NaN</code> is not equal
+  to itself;</li>
+<li>an <code>int</code> of any size can be encoded (the limit of
+  <code>sys.set_int_max_str_digits</code> does not apply);</li>
+<li>a <code>str</code> with a lone surrogate can be encoded;</li>
+<li>an object that appears several times is encoded by value, like
+  copies of it.</li>
+</ul>
+<p>Only the exact types are accepted: an instance of a subclass (for
+example a <code>str</code> enum, a named tuple or an <code>OrderedDict</code>) raises,
+because it can differ from an instance of the built-in type in ways
+that the encoding would lose.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>value</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The value to encode.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>numbers_by_value</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>True</code>, a number is encoded by its value,
+at any depth, as :func:<code>persista.store.predicate.values_equal</code>
+compares it: a <code>float</code> with an integral value is encoded as
+the <code>int</code> (<code>1.0</code> as <code>1</code>, and <code>-0.0</code> as <code>0</code>), and
+<code>NaN</code>, which is equal to nothing, raises. <code>True</code> and <code>1</code>
+keep different encodings. :mod:<code>persista.record.equality</code>
+uses it; the keys of the cache do not.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="bytes">bytes</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The encoding.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>value</code> is, or contains, an object of another type.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>value</code> contains itself, or if it contains <code>NaN</code>
+and <code>numbers_by_value</code> is <code>True</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="RecursionError">RecursionError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>value</code> is nested too deeply for the
+recursion limit of Python.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="example" open>
+  <summary>Example</summary>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.canonical</span><span class="w"> </span><span class="kn">import</span> <span class="n">encode_canonical</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">encode_canonical</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">])</span>
+<span class="go">b'l2:i1:\x01s1:1'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">encode_canonical</span><span class="p">({</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="mi">2</span><span class="p">})</span> <span class="o">==</span> <span class="n">encode_canonical</span><span class="p">({</span><span class="s2">"b"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"a"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
+<span class="go">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">encode_canonical</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">))</span> <span class="o">==</span> <span class="n">encode_canonical</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span>
+<span class="go">False</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">encode_canonical</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">numbers_by_value</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">==</span> <span class="n">encode_canonical</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="go">True</span>
+</code></pre></div>
+</details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="persista.utils.canonical.hash_canonical" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.utils.canonical.hash_canonical</span>
+
+
+<a href="#persista.utils.canonical.hash_canonical" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">hash_canonical</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="str">str</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Hash the canonical encoding of a value.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>value</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The value to hash. See :func:<code>encode_canonical</code> for the
+accepted values.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The BLAKE2b hash of the encoding, as 64 hexadecimal characters.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>value</code> is, or contains, an object that cannot be
+encoded.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>value</code> contains itself.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="RecursionError">RecursionError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>value</code> is nested too deeply for the
+recursion limit of Python.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="example" open>
+  <summary>Example</summary>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.canonical</span><span class="w"> </span><span class="kn">import</span> <span class="n">hash_canonical</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">len</span><span class="p">(</span><span class="n">hash_canonical</span><span class="p">({</span><span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Intro to Python"</span><span class="p">}))</span>
+<span class="go">64</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">hash_canonical</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">==</span> <span class="n">hash_canonical</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span>
+<span class="go">False</span>
+</code></pre></div>
+</details>
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
+<h2 id="persista.utils.hashing" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">persista.utils.hashing</span>
+
+
+<a href="#persista.utils.hashing" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Contain utilities to hash data.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="persista.utils.hashing.hash_bytes" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.utils.hashing.hash_bytes</span>
+
+
+<a href="#persista.utils.hashing.hash_bytes" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">hash_bytes</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n"><span title="bytes">bytes</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="str">str</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Return the BLAKE2b hash of bytes.</p>
+<p>Identifiers that are already stored depend on the output, so the
+algorithm and the digest size must not change.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>value</code>
+            </td>
+            <td>
+                  <code><span title="bytes">bytes</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The bytes to hash.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The hash, a lowercase hexadecimal string of 64 characters.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="example" open>
+  <summary>Example</summary>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.hashing</span><span class="w"> </span><span class="kn">import</span> <span class="n">hash_bytes</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">len</span><span class="p">(</span><span class="n">hash_bytes</span><span class="p">(</span><span class="sa">b</span><span class="s2">"hello"</span><span class="p">))</span>
+<span class="go">64</span>
+</code></pre></div>
+</details>
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
+
+
+
 <h2 id="persista.utils.imports" class="doc doc-heading">
             <span class="doc doc-object-name doc-module-name">persista.utils.imports</span>
 
@@ -1845,6 +2307,9 @@
     <div class="doc doc-contents first">
 
         <p>Contain utilities for optional dependencies.</p>
+<p>Each optional library has two functions: <code>is_&lt;name&gt;_available</code>, which
+indicates if the library is installed, and <code>check_&lt;name&gt;</code>, which
+raises an error if it is not. Neither of them imports the library.</p>
 
 
 
@@ -2219,6 +2684,56 @@
 <div class="doc doc-object doc-function">
 
 
+<h3 id="persista.utils.imports.check_rich" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.utils.imports.check_rich</span>
+
+
+<a href="#persista.utils.imports.check_rich" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">check_rich</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Check if the <code>rich</code> package is installed.</p>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="RuntimeError">RuntimeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>if the <code>rich</code> package is not installed.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="example" open>
+  <summary>Example</summary>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_rich</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">check_rich</span><span class="p">()</span>
+</code></pre></div>
+</details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="persista.utils.imports.check_urllib3" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">persista.utils.imports.check_urllib3</span>
 
@@ -2259,267 +2774,6 @@
   <summary>Example</summary>
   <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_urllib3</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">check_urllib3</span><span class="p">()</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.duckdb_available" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.duckdb_available</span>
-
-
-<a href="#persista.utils.imports.duckdb_available" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">duckdb_available</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="persista.utils.imports.duckdb.F">F</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="persista.utils.imports.duckdb.F">F</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Implement a decorator to execute a function only if <code>duckdb</code>
-package is installed.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>fn</code>
-            </td>
-            <td>
-                  <code><span title="persista.utils.imports.duckdb.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The function to execute.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="persista.utils.imports.duckdb.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A wrapper around <code>fn</code> if <code>duckdb</code> package is installed,
-otherwise <code>None</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">duckdb_available</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nd">@duckdb_available</span>
-<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">my_function</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">return</span> <span class="mi">42</span> <span class="o">+</span> <span class="n">n</span>
-<span class="gp">...</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">my_function</span><span class="p">()</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.faker_available" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.faker_available</span>
-
-
-<a href="#persista.utils.imports.faker_available" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">faker_available</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="persista.utils.imports.faker.F">F</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="persista.utils.imports.faker.F">F</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Implement a decorator to execute a function only if <code>faker</code>
-package is installed.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>fn</code>
-            </td>
-            <td>
-                  <code><span title="persista.utils.imports.faker.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The function to execute.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="persista.utils.imports.faker.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A wrapper around <code>fn</code> if <code>faker</code> package is installed,
-otherwise <code>None</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">faker_available</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nd">@faker_available</span>
-<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">my_function</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">return</span> <span class="mi">42</span> <span class="o">+</span> <span class="n">n</span>
-<span class="gp">...</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">my_function</span><span class="p">()</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.httpx_available" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.httpx_available</span>
-
-
-<a href="#persista.utils.imports.httpx_available" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">httpx_available</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="persista.utils.imports.httpx.F">F</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="persista.utils.imports.httpx.F">F</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Implement a decorator to execute a function only if <code>httpx</code>
-package is installed.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>fn</code>
-            </td>
-            <td>
-                  <code><span title="persista.utils.imports.httpx.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The function to execute.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="persista.utils.imports.httpx.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A wrapper around <code>fn</code> if <code>httpx</code> package is installed,
-otherwise <code>None</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">httpx_available</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nd">@httpx_available</span>
-<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">my_function</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">return</span> <span class="mi">42</span> <span class="o">+</span> <span class="n">n</span>
-<span class="gp">...</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">my_function</span><span class="p">()</span>
 </code></pre></div>
 </details>
 
@@ -2908,6 +3162,60 @@ otherwise <code>None</code>.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="persista.utils.imports.is_rich_available" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.utils.imports.is_rich_available</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-cached"><code>cached</code></small>
+  </span>
+
+<a href="#persista.utils.imports.is_rich_available" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">is_rich_available</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="bool">bool</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Indicate if the <code>rich</code> package is installed or not.</p>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>True</code> if <code>rich</code> is available otherwise <code>False</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="example" open>
+  <summary>Example</summary>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_rich_available</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">is_rich_available</span><span class="p">()</span>
+</code></pre></div>
+</details>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="persista.utils.imports.is_urllib3_available" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">persista.utils.imports.is_urllib3_available</span>
 
@@ -2959,108 +3267,122 @@ otherwise <code>None</code>.</p>
 
 </div>
 
-<div class="doc doc-object doc-function">
 
 
-<h3 id="persista.utils.imports.lmdb_available" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.lmdb_available</span>
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-module">
 
 
-<a href="#persista.utils.imports.lmdb_available" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">lmdb_available</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="persista.utils.imports.lmdb.F">F</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="persista.utils.imports.lmdb.F">F</span></span>
-</code></pre></div>
+
+<h2 id="persista.utils.lazy" class="doc doc-heading">
+            <span class="doc doc-object-name doc-module-name">persista.utils.lazy</span>
+
+
+<a href="#persista.utils.lazy" class="headerlink" title="Permanent link">&para;</a></h2>
+
+    <div class="doc doc-contents first">
+
+        <p>Contain utilities to import a module the first time it is used.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h3 id="persista.utils.lazy.LazyModule" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">persista.utils.lazy.LazyModule</span>
+
+
+<a href="#persista.utils.lazy.LazyModule" class="headerlink" title="Permanent link">&para;</a></h3>
+
 
     <div class="doc doc-contents ">
-
-        <p>Implement a decorator to execute a function only if <code>lmdb</code>
-package is installed.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>fn</code>
-            </td>
-            <td>
-                  <code><span title="persista.utils.imports.lmdb.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The function to execute.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="types.ModuleType">ModuleType</span></code></p>
 
 
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="persista.utils.imports.lmdb.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A wrapper around <code>fn</code> if <code>lmdb</code> package is installed,
-otherwise <code>None</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
+
+        <p>Define a proxy of a module that is imported when it is used.</p>
+<p>The proxy is created with the fully-qualified name of the module,
+and the module is imported the first time one of its attributes is
+read.</p>
 
 
 <details class="example" open>
   <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">lmdb_available</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nd">@lmdb_available</span>
-<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">my_function</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">return</span> <span class="mi">42</span> <span class="o">+</span> <span class="n">n</span>
-<span class="gp">...</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">my_function</span><span class="p">()</span>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.lazy</span><span class="w"> </span><span class="kn">import</span> <span class="n">LazyModule</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">math</span> <span class="o">=</span> <span class="n">LazyModule</span><span class="p">(</span><span class="s2">"math"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">math</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="mf">1.5</span><span class="p">)</span>
+<span class="go">1</span>
 </code></pre></div>
 </details>
 
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+
+
+  </div>
+
     </div>
 
 </div>
 
+
 <div class="doc doc-object doc-function">
 
 
-<h3 id="persista.utils.imports.psycopg_available" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.psycopg_available</span>
+<h3 id="persista.utils.lazy.lazy_import" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.utils.lazy.lazy_import</span>
 
 
-<a href="#persista.utils.imports.psycopg_available" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">psycopg_available</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="persista.utils.imports.psycopg.F">F</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="persista.utils.imports.psycopg.F">F</span></span>
+<a href="#persista.utils.lazy.lazy_import" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">lazy_import</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="persista.utils.lazy.LazyModule" href="#persista.utils.lazy.LazyModule">LazyModule</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>Implement a decorator to execute a function only if <code>psycopg</code>
-package is installed.</p>
+        <p>Return a proxy of a module that is imported when it is used.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3076,14 +3398,14 @@ package is installed.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                <code>fn</code>
+                <code>name</code>
             </td>
             <td>
-                  <code><span title="persista.utils.imports.psycopg.F">F</span></code>
+                  <code><span title="str">str</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The function to execute.</p>
+                <p>The fully-qualified name of the module.</p>
               </div>
             </td>
             <td>
@@ -3105,12 +3427,11 @@ package is installed.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="persista.utils.imports.psycopg.F">F</span></code>
+                  <code><a class="autorefs autorefs-internal" title="persista.utils.lazy.LazyModule" href="#persista.utils.lazy.LazyModule">LazyModule</a></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>A wrapper around <code>fn</code> if <code>psycopg</code> package is installed,
-otherwise <code>None</code>.</p>
+                <p>The proxy of the module.</p>
               </div>
             </td>
           </tr>
@@ -3120,441 +3441,10 @@ otherwise <code>None</code>.</p>
 
 <details class="example" open>
   <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">psycopg_available</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nd">@psycopg_available</span>
-<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">my_function</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">return</span> <span class="mi">42</span> <span class="o">+</span> <span class="n">n</span>
-<span class="gp">...</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">my_function</span><span class="p">()</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.raise_duckdb_missing_error" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.raise_duckdb_missing_error</span>
-
-
-<a href="#persista.utils.imports.raise_duckdb_missing_error" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">raise_duckdb_missing_error</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Never">Never</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Raise a RuntimeError to indicate the <code>duckdb</code> package is
-missing.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.raise_faker_missing_error" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.raise_faker_missing_error</span>
-
-
-<a href="#persista.utils.imports.raise_faker_missing_error" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">raise_faker_missing_error</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Never">Never</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Raise a RuntimeError to indicate the <code>faker</code> package is
-missing.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.raise_httpx_missing_error" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.raise_httpx_missing_error</span>
-
-
-<a href="#persista.utils.imports.raise_httpx_missing_error" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">raise_httpx_missing_error</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Never">Never</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Raise a RuntimeError to indicate the <code>httpx</code> package is
-missing.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.raise_lmdb_missing_error" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.raise_lmdb_missing_error</span>
-
-
-<a href="#persista.utils.imports.raise_lmdb_missing_error" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">raise_lmdb_missing_error</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Never">Never</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Raise a RuntimeError to indicate the <code>lmdb</code> package is
-missing.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.raise_psycopg_missing_error" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.raise_psycopg_missing_error</span>
-
-
-<a href="#persista.utils.imports.raise_psycopg_missing_error" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">raise_psycopg_missing_error</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Never">Never</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Raise a RuntimeError to indicate the <code>psycopg</code> package is
-missing.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.raise_redis_missing_error" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.raise_redis_missing_error</span>
-
-
-<a href="#persista.utils.imports.raise_redis_missing_error" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">raise_redis_missing_error</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Never">Never</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Raise a RuntimeError to indicate the <code>redis</code> package is
-missing.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.raise_requests_missing_error" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.raise_requests_missing_error</span>
-
-
-<a href="#persista.utils.imports.raise_requests_missing_error" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">raise_requests_missing_error</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Never">Never</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Raise a RuntimeError to indicate the <code>requests</code> package is
-missing.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.raise_urllib3_missing_error" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.raise_urllib3_missing_error</span>
-
-
-<a href="#persista.utils.imports.raise_urllib3_missing_error" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">raise_urllib3_missing_error</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="typing.Never">Never</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Raise a RuntimeError to indicate the <code>urllib3</code> package is
-missing.</p>
-
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.redis_available" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.redis_available</span>
-
-
-<a href="#persista.utils.imports.redis_available" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">redis_available</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="persista.utils.imports.redis.F">F</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="persista.utils.imports.redis.F">F</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Implement a decorator to execute a function only if <code>redis</code>
-package is installed.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>fn</code>
-            </td>
-            <td>
-                  <code><span title="persista.utils.imports.redis.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The function to execute.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="persista.utils.imports.redis.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A wrapper around <code>fn</code> if <code>redis</code> package is installed,
-otherwise <code>None</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">redis_available</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nd">@redis_available</span>
-<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">my_function</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">return</span> <span class="mi">42</span> <span class="o">+</span> <span class="n">n</span>
-<span class="gp">...</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">my_function</span><span class="p">()</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.requests_available" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.requests_available</span>
-
-
-<a href="#persista.utils.imports.requests_available" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">requests_available</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="persista.utils.imports.requests.F">F</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="persista.utils.imports.requests.F">F</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Implement a decorator to execute a function only if <code>requests</code>
-package is installed.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>fn</code>
-            </td>
-            <td>
-                  <code><span title="persista.utils.imports.requests.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The function to execute.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="persista.utils.imports.requests.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A wrapper around <code>fn</code> if <code>requests</code> package is installed,
-otherwise <code>None</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">requests_available</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nd">@requests_available</span>
-<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">my_function</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">return</span> <span class="mi">42</span> <span class="o">+</span> <span class="n">n</span>
-<span class="gp">...</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">my_function</span><span class="p">()</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.utils.imports.urllib3_available" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.utils.imports.urllib3_available</span>
-
-
-<a href="#persista.utils.imports.urllib3_available" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">urllib3_available</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="n"><span title="persista.utils.imports.urllib3.F">F</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="persista.utils.imports.urllib3.F">F</span></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Implement a decorator to execute a function only if <code>urllib3</code>
-package is installed.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>fn</code>
-            </td>
-            <td>
-                  <code><span title="persista.utils.imports.urllib3.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The function to execute.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="persista.utils.imports.urllib3.F">F</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>A wrapper around <code>fn</code> if <code>urllib3</code> package is installed,
-otherwise <code>None</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">urllib3_available</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nd">@urllib3_available</span>
-<span class="gp">... </span><span class="k">def</span><span class="w"> </span><span class="nf">my_function</span><span class="p">(</span><span class="n">n</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">return</span> <span class="mi">42</span> <span class="o">+</span> <span class="n">n</span>
-<span class="gp">...</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">my_function</span><span class="p">()</span>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.lazy</span><span class="w"> </span><span class="kn">import</span> <span class="n">lazy_import</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">math</span> <span class="o">=</span> <span class="n">lazy_import</span><span class="p">(</span><span class="s2">"math"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">math</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="mf">1.5</span><span class="p">)</span>
+<span class="go">1</span>
 </code></pre></div>
 </details>
 

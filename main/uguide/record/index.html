@@ -281,7 +281,7 @@
     
     
       <li class="md-tabs__item md-tabs__item--active">
-        <a href="../store/" class="md-tabs__link">
+        <a href="../package/" class="md-tabs__link">
           
   
   
@@ -290,6 +290,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../migration/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Migration Guide
+
+      </a>
+    </li>
   
 
       
@@ -493,6 +512,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Properties of the Package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../store/" class="md-nav__link">
         
   
@@ -556,7 +603,7 @@
   <span class="md-ellipsis">
     
   
-    HTTP Fetch Utilities
+    HTTP Utilities
   
 
     
@@ -648,6 +695,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Properties
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-record-container" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -655,6 +713,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="The Record Container">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#when-are-two-values-equal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When Are Two Values Equal
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -874,6 +949,33 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -888,10 +990,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
@@ -909,8 +1011,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1160,6 +1262,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Properties
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-record-container" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1167,6 +1280,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="The Record Container">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#when-are-two-values-equal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When Are Two Values Equal
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1366,7 +1496,7 @@ top of <code>persista.store</code>, and a <code>persista.record.analysis</code> 
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>The <code>persista.record</code> package provides:</p>
 <ul>
-<li><code>Record</code>: an immutable container pairing a stable <code>id</code> with an arbitrary <code>metadata</code> dict</li>
+<li><code>Record</code>: an immutable value pairing a stable <code>id</code> with a read-only <code>metadata</code> mapping</li>
 <li><code>filter_by_metadata</code> / <code>filter_by_metadata_range</code> / <code>filter_by_metadata_values</code>: filter a list
   of records by their metadata</li>
 <li><code>sort_by_metadata</code>: sort a list of records by a metadata key</li>
@@ -1376,10 +1506,50 @@ top of <code>persista.store</code>, and a <code>persista.record.analysis</code> 
 <li><code>persista.record.analysis</code>: functions to check a corpus of records for exact/near duplicates,
   id collisions, orphan references, schema drift, and other data-quality issues</li>
 </ul>
+<h2 id="properties">Properties<a class="headerlink" href="#properties" title="Permanent link">&para;</a></h2>
+<p>What the records guarantee, and where each guarantee stops. The
+<a href="../package/">properties of the package</a> apply too.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Guarantee</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plain value</td>
+<td>A <code>Record</code> is an id and a read-only metadata mapping. It can be compared, hashed, pickled and copied.</td>
+<td>The copy of the metadata is shallow, pickling needs metadata that can be pickled, <code>==</code> compares like two <code>dict</code> (<code>1</code> equals <code>True</code>), and <code>dataclasses.asdict</code> is not supported.</td>
+</tr>
+<tr>
+<td>Thin layer</td>
+<td><code>RecordStore</code> converts records and delegates to a <code>BaseStore</code>: same method names, conflict strategies, filter semantics and errors.</td>
+<td><code>filter</code> returns a list, there is no <code>to_uri</code>/<code>from_uri</code>, <code>get_many</code> needs a list of ids, and records of one list or batch that share an id are resolved by <code>on_conflict</code>.</td>
+</tr>
+<tr>
+<td>One equality</td>
+<td>Filters, id derivation and duplicate analyses agree that <code>1</code>, <code>"1"</code> and <code>True</code> differ, and that <code>1</code> and <code>1.0</code> are equal.</td>
+<td>They <a href="#when-are-two-values-equal">differ</a> for a list and a tuple, <code>NaN</code> and other types. <code>filter_by_metadata_range</code>, <code>sort_by_metadata</code> and <code>find_orphan_references</code> use the comparisons of Python.</td>
+</tr>
+<tr>
+<td>Honest analyses</td>
+<td>An analysis that is approximate says so in its name or docstring.</td>
+<td><code>count_approx_duplicate_records</code> can overcount, and <code>find_near_duplicate_record_ids</code> can miss or wrongly group records.</td>
+</tr>
+<tr>
+<td>No side effect</td>
+<td>The filter, sort and analysis functions do not modify their input, and accept any iterable of records, consumed once.</td>
+<td>Some keep every record or every distinct value in memory.</td>
+</tr>
+</tbody>
+</table>
+<p>The limits of the <a href="../store/#limits-of-the-backends">backing store</a> apply to a <code>RecordStore</code>.</p>
 <h2 id="the-record-container">The <code>Record</code> Container<a class="headerlink" href="#the-record-container" title="Permanent link">&para;</a></h2>
-<p>A <code>Record</code> pairs an <code>id</code> with a <code>metadata</code> dict. Use <code>Record.from_metadata</code> to derive a stable
-UUID <code>id</code> from the metadata itself, so two records with the same metadata contents get the same
-<code>id</code> regardless of key insertion order:</p>
+<p>A <code>Record</code> pairs an <code>id</code> with a <code>metadata</code> mapping. Use <code>Record.from_metadata</code> to derive a stable
+UUID <code>id</code> from the metadata itself, so two records with <a href="#when-are-two-values-equal">equal metadata</a>
+get the same <code>id</code> regardless of key insertion order:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">record</span> <span class="o">=</span> <span class="n">Record</span><span class="o">.</span><span class="n">from_metadata</span><span class="p">({</span><span class="s2">"source"</span><span class="p">:</span> <span class="s2">"cats.txt"</span><span class="p">,</span> <span class="s2">"page"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">record</span><span class="o">.</span><span class="n">metadata</span>
@@ -1391,8 +1561,88 @@ UUID <code>id</code> from the metadata itself, so two records with the same meta
 <span class="gp">&gt;&gt;&gt; </span><span class="n">record</span><span class="o">.</span><span class="n">id</span>
 <span class="go">'doc-1'</span>
 </code></pre></div>
+<p>A record is a plain value. Its metadata are copied behind a read-only proxy, it is hashed by its
+<code>id</code>, and it can be pickled and copied:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">copy</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">record</span> <span class="o">=</span> <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"doc-1"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"tags"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">]})</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">record</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"tags"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="w">    </span><span class="o">...</span>
+<span class="gr">TypeError</span>: <span class="n">'mappingproxy' object does not support item assignment</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">record</span><span class="p">)</span> <span class="o">==</span> <span class="n">record</span>
+<span class="go">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">len</span><span class="p">({</span><span class="n">record</span><span class="p">,</span> <span class="n">record</span><span class="p">})</span>
+<span class="go">1</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">dict</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">metadata</span><span class="p">)</span>
+<span class="go">{'tags': ['a']}</span>
+</code></pre></div>
+<ul>
+<li>The copy of the metadata is shallow: a nested value, such as the list above, is shared with the
+  caller and is not read-only. Do not modify it.</li>
+<li>Use <code>dict(record.metadata)</code> to get a modifiable copy, or an object that <code>json.dumps</code> accepts.</li>
+<li><code>dataclasses.asdict</code> and <code>dataclasses.astuple</code> are not supported: they raise <code>TypeError</code>.</li>
+<li><code>==</code> compares the metadata like two <code>dict</code>, so <code>{"x": 1}</code> equals <code>{"x": True}</code>. The ids and the
+  analyses use the stricter equality below.</li>
+</ul>
+<h3 id="when-are-two-values-equal">When Are Two Values Equal<a class="headerlink" href="#when-are-two-values-equal" title="Permanent link">&para;</a></h3>
+<p><code>Record.from_metadata</code>, the analyses of <code>persista.record.analysis</code> and the filters agree that <code>1</code>,
+<code>"1"</code> and <code>True</code> are three different values, and that <code>1</code> and <code>1.0</code> (like <code>0.0</code> and <code>-0.0</code>) are one:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Record</span><span class="o">.</span><span class="n">from_metadata</span><span class="p">({</span><span class="s2">"page"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">Record</span><span class="o">.</span><span class="n">from_metadata</span><span class="p">({</span><span class="s2">"page"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">})</span><span class="o">.</span><span class="n">id</span>
+<span class="go">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">Record</span><span class="o">.</span><span class="n">from_metadata</span><span class="p">({</span><span class="s2">"page"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">Record</span><span class="o">.</span><span class="n">from_metadata</span><span class="p">({</span><span class="s2">"page"</span><span class="p">:</span> <span class="s2">"1"</span><span class="p">})</span><span class="o">.</span><span class="n">id</span>
+<span class="go">False</span>
+</code></pre></div>
+<p>The ids and the analyses are based on the canonical encoding of
+<code>persista.utils.canonical</code>, as defined by <code>persista.record.equality</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Values</th>
+<th>Ids and analyses</th>
+<th>Filters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1</code>, <code>"1"</code>, <code>True</code></td>
+<td>different</td>
+<td>different</td>
+</tr>
+<tr>
+<td><code>1</code> and <code>1.0</code>, <code>0.0</code> and <code>-0.0</code></td>
+<td>equal</td>
+<td>equal</td>
+</tr>
+<tr>
+<td>a list and a tuple, a set and a frozenset</td>
+<td>different</td>
+<td>equal (JSON arrays)</td>
+</tr>
+<tr>
+<td><code>NaN</code></td>
+<td>raise <code>ValueError</code></td>
+<td>matches nothing</td>
+</tr>
+<tr>
+<td><code>datetime</code>, <code>Decimal</code>, subclasses, other custom objects</td>
+<td>raise <code>TypeError</code></td>
+<td>compared as documented</td>
+</tr>
+</tbody>
+</table>
+<p>A JSON store reads a tuple back as a list. The record keeps its <code>id</code>, but the metadata that it
+returns differ from the ones that were written: <code>Record.from_metadata</code> derives another <code>id</code> from
+them, and <code>diff_records</code> reports a change. Use lists, or a <code>PickleCodec</code>, to avoid this.</p>
+<p>An id or an analysis only accepts <code>None</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>str</code>, <code>bytes</code>, <code>list</code>, <code>tuple</code>,
+<code>dict</code>, <code>set</code> and <code>frozenset</code>, nested at any depth. Convert another value first (for example a
+<code>datetime</code> with <code>isoformat()</code>), or give the <code>id</code> to the constructor. For the comparisons of the
+filters, see <a href="../store/#filtering">filtering</a>.</p>
 <h2 id="filtering-and-sorting-records">Filtering and Sorting Records<a class="headerlink" href="#filtering-and-sorting-records" title="Permanent link">&para;</a></h2>
-<p><code>filter_by_metadata</code> keeps records whose metadata field equals a given value:</p>
+<p><code>filter_by_metadata</code> keeps records whose metadata field equals a given value, with the
+<a href="../store/#filtering">filter semantics of the stores</a>: <code>True</code> is not <code>1</code>, <code>"1"</code> is not <code>1</code>, and
+<code>None</code> matches a field that is <code>None</code> or absent:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span><span class="p">,</span> <span class="n">filter_by_metadata</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
 <span class="gp">... </span>    <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"a"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"category"</span><span class="p">:</span> <span class="s2">"Science"</span><span class="p">}),</span>
@@ -1404,7 +1654,8 @@ UUID <code>id</code> from the metadata itself, so two records with the same meta
 </code></pre></div>
 <p><code>filter_by_metadata_range</code> keeps records whose metadata field falls within an inclusive
 <code>[lower, upper]</code> range (either bound can be omitted), and <code>filter_by_metadata_values</code> keeps
-records whose metadata field is a member of a given set of values:</p>
+records whose metadata field is equal to one of the given values (in any iterable), with the same
+equality as <code>filter_by_metadata</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span><span class="p">,</span> <span class="n">filter_by_metadata_range</span><span class="p">,</span> <span class="n">filter_by_metadata_values</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
 <span class="gp">... </span>    <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"a"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"page"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"category"</span><span class="p">:</span> <span class="s2">"Science"</span><span class="p">}),</span>
@@ -1528,11 +1779,13 @@ pass it to the <code>RecordStore</code>:</p>
 whatever <code>_target_</code> names. See
 <a href="../store/#building-a-store-from-a-configuration">building a store from a configuration</a>.</p>
 <h2 id="analyzing-a-corpus-of-records">Analyzing a Corpus of Records<a class="headerlink" href="#analyzing-a-corpus-of-records" title="Permanent link">&para;</a></h2>
-<p><code>persista.record.analysis</code> provides single-pass, streaming-friendly checks over a corpus of
-records (a list, generator, or other iterable) to spot data-quality issues before they cause
-problems downstream.</p>
+<p><code>persista.record.analysis</code> provides checks over a corpus of records to spot data-quality issues
+before they cause problems downstream. No function modifies its input, and each accepts any
+iterable of records (a list, a generator, ...), consumed once. The functions that compare metadata
+values use <a href="#when-are-two-values-equal">the equality above</a>: a value that cannot be compared raises
+instead of being ignored.</p>
 <h3 id="exact-and-approximate-duplicate-detection">Exact and Approximate Duplicate Detection<a class="headerlink" href="#exact-and-approximate-duplicate-detection" title="Permanent link">&para;</a></h3>
-<p><code>find_duplicate_record_ids</code> groups record ids that share byte-for-byte identical metadata:</p>
+<p><code>find_duplicate_record_ids</code> groups record ids that have equal metadata:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_duplicate_record_ids</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
@@ -1544,8 +1797,9 @@ problems downstream.</p>
 <span class="go">[['a', 'b']]</span>
 </code></pre></div>
 <p><code>count_approx_duplicate_records</code> estimates the same thing using a Bloom filter, with fixed (O(1))
-memory usage regardless of corpus size, at the cost of a tunable false-positive rate — useful when
-a corpus is too large for the exact hash groups above to fit in memory:</p>
+memory usage regardless of corpus size, at the cost of a tunable false-positive rate (it can
+overcount, never undercount). It is useful when a corpus is too large for the exact hash groups
+above to fit in memory:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">count_approx_duplicate_records</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
@@ -1558,7 +1812,8 @@ a corpus is too large for the exact hash groups above to fit in memory:</p>
 </code></pre></div>
 <p><code>find_near_duplicate_record_ids</code> catches records whose metadata overlaps substantially but not
 completely (e.g. the same document re-ingested with one extra or corrected field), using MinHash
-signatures and locality-sensitive hashing (LSH):</p>
+signatures and locality-sensitive hashing (LSH). Its result is approximate: similar records can be
+missed, and different ones can be grouped:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_near_duplicate_record_ids</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
@@ -1600,8 +1855,8 @@ or whose metadata changed — useful for auditing what an ingestion or transform
 <h3 id="orphan-references">Orphan References<a class="headerlink" href="#orphan-references" title="Permanent link">&para;</a></h3>
 <p><code>find_orphan_references</code> finds records whose metadata references another record's id (e.g. a
 <code>"parent_id"</code> for a chunk pointing back at the document it came from) that does not exist in the
-corpus. Unlike the other analyses, this requires a re-iterable collection (not a one-shot
-generator), since it makes two passes over <code>records</code>:</p>
+corpus. It keeps all the records in memory, since it needs every id before it checks the
+references:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_orphan_references</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
@@ -1625,9 +1880,9 @@ present, ignoring values), which surfaces schema drift across a corpus:</p>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">compute_schema_shapes</span><span class="p">(</span><span class="n">records</span><span class="p">)</span>
 <span class="go">{('page', 'source'): ['a', 'b'], ('source',): ['c']}</span>
 </code></pre></div>
-<p><code>compute_value_frequency</code> reports, for each metadata key, its most common values (top-K) and an
-approximate cardinality (via HyperLogLog) — useful for spotting near-constant keys or keys
-unsuitable for grouping/joins because of excessive uniqueness (e.g. UUIDs):</p>
+<p><code>compute_value_frequency</code> reports, for each metadata key, its most common values (top-K) and its
+number of distinct values, both exact. This is useful to spot near-constant keys, or keys unsuitable
+for grouping/joins because of excessive uniqueness (e.g. UUIDs):</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute_value_frequency</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
@@ -1635,9 +1890,8 @@ unsuitable for grouping/joins because of excessive uniqueness (e.g. UUIDs):</p>
 <span class="gp">... </span>    <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"b"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"lang"</span><span class="p">:</span> <span class="s2">"en"</span><span class="p">}),</span>
 <span class="gp">... </span>    <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"c"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"lang"</span><span class="p">:</span> <span class="s2">"fr"</span><span class="p">}),</span>
 <span class="gp">... </span><span class="p">]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span> <span class="o">=</span> <span class="n">compute_value_frequency</span><span class="p">(</span><span class="n">records</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">result</span><span class="p">[</span><span class="s2">"lang"</span><span class="p">][</span><span class="s2">"top_values"</span><span class="p">]</span>
-<span class="go">[('en', 2), ('fr', 1)]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">compute_value_frequency</span><span class="p">(</span><span class="n">records</span><span class="p">)</span>
+<span class="go">{'lang': {'top_values': [('en', 2), ('fr', 1)], 'distinct_count': 2}}</span>
 </code></pre></div>
 <h3 id="metadata-stats-and-reporting">Metadata Stats and Reporting<a class="headerlink" href="#metadata-stats-and-reporting" title="Permanent link">&para;</a></h3>
 <p><code>compute_metadata_stats</code> streams over a corpus and reports keys-per-record statistics and, for
@@ -1657,6 +1911,7 @@ each metadata key, presence counts, value types, and a sample of unique values:<
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute_metadata_stats</span><span class="p">,</span> <span class="n">print_metadata_stats_report</span>
 
+<span class="c1"># rich is only imported here, when a report is printed.</span>
 <span class="n">records</span> <span class="o">=</span> <span class="p">[</span><span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"a"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"source"</span><span class="p">:</span> <span class="s2">"a.pdf"</span><span class="p">})]</span>
 <span class="n">print_metadata_stats_report</span><span class="p">(</span><span class="n">compute_metadata_stats</span><span class="p">(</span><span class="n">records</span><span class="p">),</span> <span class="n">title</span><span class="o">=</span><span class="s2">"My Corpus"</span><span class="p">)</span>
 </code></pre></div>

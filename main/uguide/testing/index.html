@@ -14,7 +14,7 @@
         <link rel="prev" href="../record/">
       
       
-        <link rel="next" href="../../refs/cache/">
+        <link rel="next" href="../../migration/">
       
       
         
@@ -281,7 +281,7 @@
     
     
       <li class="md-tabs__item md-tabs__item--active">
-        <a href="../store/" class="md-tabs__link">
+        <a href="../package/" class="md-tabs__link">
           
   
   
@@ -290,6 +290,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../migration/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Migration Guide
+
+      </a>
+    </li>
   
 
       
@@ -493,6 +512,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Properties of the Package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../store/" class="md-nav__link">
         
   
@@ -556,7 +603,7 @@
   <span class="md-ellipsis">
     
   
-    HTTP Fetch Utilities
+    HTTP Utilities
   
 
     
@@ -676,6 +723,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Properties
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-for-an-optional-dependency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking for an Optional Dependency
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#skipping-tests-based-on-optional-dependencies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -730,6 +799,33 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -744,10 +840,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
@@ -765,8 +861,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1016,6 +1112,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Properties
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-for-an-optional-dependency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking for an Optional Dependency
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#skipping-tests-based-on-optional-dependencies" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1076,7 +1194,7 @@ tests based on whether an optional dependency is installed.</p>
 of <code>persista</code> itself.</p>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>Several <code>persista</code> stores and utilities depend on optional packages (<code>duckdb</code>, <code>faker</code>,
-<code>httpx</code>, <code>lmdb</code>, <code>psycopg</code>, <code>redis</code>, <code>requests</code>, <code>urllib3</code>). <code>persista.testing.fixtures</code>
+<code>httpx</code>, <code>lmdb</code>, <code>psycopg</code>, <code>redis</code>, <code>requests</code>, <code>rich</code>, <code>urllib3</code>). <code>persista.testing.fixtures</code>
 exposes, for each of these, a pair of <code>pytest</code> markers:</p>
 <ul>
 <li><code>&lt;dep&gt;_available</code>: skip the test unless <code>&lt;dep&gt;</code> is installed</li>
@@ -1084,6 +1202,37 @@ exposes, for each of these, a pair of <code>pytest</code> markers:</p>
 </ul>
 <p>For example, <code>lmdb_available</code> and <code>lmdb_not_available</code> are available for the <code>lmdb</code> package, and
 similarly for the other optional dependencies.</p>
+<h2 id="properties">Properties<a class="headerlink" href="#properties" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Guarantee</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Utilities are a leaf</td>
+<td><code>persista.utils</code> holds the helpers of the other sub-packages and imports none of them.</td>
+</tr>
+<tr>
+<td>Optional dependencies</td>
+<td><code>persista.utils.imports</code> has <code>is_&lt;name&gt;_available</code> and <code>check_&lt;name&gt;</code> for every optional library. Neither imports the library.</td>
+</tr>
+<tr>
+<td>Testing stays in tests</td>
+<td><code>persista.testing</code> needs <code>pytest</code>, and no library code imports it.</td>
+</tr>
+</tbody>
+</table>
+<p>A mark tells whether a library is installed, not whether a server that it talks to is reachable.</p>
+<h2 id="checking-for-an-optional-dependency">Checking for an Optional Dependency<a class="headerlink" href="#checking-for-an-optional-dependency" title="Permanent link">&para;</a></h2>
+<p><code>is_&lt;name&gt;_available</code> returns whether a library is installed, and <code>check_&lt;name&gt;</code> raises
+<code>RuntimeError</code>, with the command that installs it, if it is not:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_lmdb</span><span class="p">,</span> <span class="n">is_lmdb_available</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">if</span> <span class="n">is_lmdb_available</span><span class="p">():</span>
+<span class="gp">... </span>    <span class="n">check_lmdb</span><span class="p">()</span>
+</code></pre></div>
 <h2 id="skipping-tests-based-on-optional-dependencies">Skipping Tests Based on Optional Dependencies<a class="headerlink" href="#skipping-tests-based-on-optional-dependencies" title="Permanent link">&para;</a></h2>
 <p>Use <code>&lt;dep&gt;_available</code> to only run a test when the corresponding package is installed, for example
 a test that exercises <code>LmdbStore</code>:</p>
@@ -1113,7 +1262,7 @@ when a required optional dependency is missing:</p>
 </code></pre></div>
 <h2 id="available-markers">Available Markers<a class="headerlink" href="#available-markers" title="Permanent link">&para;</a></h2>
 <p>Markers are provided for: <code>duckdb</code>, <code>faker</code>, <code>httpx</code>, <code>lmdb</code>, <code>psycopg</code>, <code>redis</code>, <code>requests</code>,
-and <code>urllib3</code>. Import them directly from <code>persista.testing.fixtures</code>, for example:</p>
+<code>rich</code>, and <code>urllib3</code>. Import them directly from <code>persista.testing.fixtures</code>, for example:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.testing.fixtures</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">duckdb_available</span><span class="p">,</span>
     <span class="n">psycopg_available</span><span class="p">,</span>

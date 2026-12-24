@@ -279,7 +279,7 @@
     
     
       <li class="md-tabs__item">
-        <a href="../../uguide/store/" class="md-tabs__link">
+        <a href="../../uguide/package/" class="md-tabs__link">
           
   
   
@@ -288,6 +288,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../migration/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Migration Guide
+
+      </a>
+    </li>
   
 
       
@@ -490,6 +509,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../uguide/package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Properties of the Package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../uguide/store/" class="md-nav__link">
         
   
@@ -553,7 +600,7 @@
   <span class="md-ellipsis">
     
   
-    HTTP Fetch Utilities
+    HTTP Utilities
   
 
     
@@ -634,6 +681,33 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -653,10 +727,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
             
   
   
@@ -674,8 +748,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1752,17 +1826,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#persista.store.normalize_on_conflict" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        normalize_on_conflict
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#persista.store.register_scheme" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1778,39 +1841,6 @@
     <span class="md-ellipsis">
       
         store_from_uri
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.store.validate_batch_size" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        validate_batch_size
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.store.validate_field_name" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        validate_field_name
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.store.validate_on_conflict" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        validate_on_conflict
       
     </span>
   </a>
@@ -2866,17 +2896,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#persista.store.normalize_on_conflict" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        normalize_on_conflict
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#persista.store.register_scheme" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2892,39 +2911,6 @@
     <span class="md-ellipsis">
       
         store_from_uri
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.store.validate_batch_size" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        validate_batch_size
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.store.validate_field_name" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        validate_field_name
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#persista.store.validate_on_conflict" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        validate_on_conflict
       
     </span>
   </a>
@@ -5311,7 +5297,9 @@ positive integer.</p>
 exist in the store. See :meth:<code>set</code> for the meaning
 of each option. Applied independently per batch, so
 with <code>"raise"</code> a conflict is only detected once the
-offending batch is written, not upfront.</p>
+offending batch is written, not upfront. Two pairs of
+one batch with the same key are not a conflict: a batch
+is collected in a <code>dict</code>, so the last pair wins.</p>
               </div>
             </td>
             <td>
@@ -6021,6 +6009,9 @@ database. A write made without a store (for example with
 of them raise <code>duckdb.TransactionException</code>.</p>
 <p>Opening the store creates the database file, its parent directories
 and the table if they do not exist (unless <code>read_only</code>).</p>
+<p>A key must be valid Unicode: every method that takes a key raises
+<code>ValueError</code> for a key with a lone surrogate, and nothing is
+written.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -8939,9 +8930,11 @@ every value, since Redis cannot query inside the values.</p>
 <code>on_conflict</code> set to <code>"raise"</code>, <code>"skip"</code> or <code>"merge"</code> watches the
 keys (<code>WATCH</code>/<code>MULTI</code>) and starts again if another client changes one
 of them before the write, so it is atomic against every other writer,
-including other processes. :meth:<code>clear</code> removes, in one transaction,
-every key that exists when it starts: a key that another client
-creates during the call is kept.</p>
+including other processes. :meth:<code>clear</code> is not atomic against
+concurrent writes: it reads the keys of the namespace, then removes
+them in one transaction. A key that another client creates in between
+is kept, and a value that it writes in between to one of the keys
+read is removed.</p>
 <p>An iteration reads the list of the keys when it starts, then their
 values in batches. It skips the keys deleted in the meantime and does
 not yield the keys created after it started. :meth:<code>keys</code> can yield a
@@ -9440,6 +9433,8 @@ use the same shared cache (<code>cache=shared</code>) wait for each other
 without time limit.</p>
 <p>Opening the store creates the database file, its parent directories
 and the table if they do not exist (unless <code>read_only</code>).</p>
+<p>A key with a lone surrogate raises <code>UnicodeEncodeError</code>, a subclass
+of <code>ValueError</code>, and nothing is written.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -9684,124 +9679,6 @@ writes again.</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="persista.store.normalize_on_conflict" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.store.normalize_on_conflict</span>
-
-
-<a href="#persista.store.normalize_on_conflict" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">normalize_on_conflict</span><span class="p">(</span><span class="n">on_conflict</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="persista.store.OnConflict
-
-
-  
-      module-attribute
-   (persista.store.types.OnConflict)" href="#persista.store.OnConflict">OnConflict</a></span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Normalize and validate an <code>on_conflict</code> value.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>on_conflict</code>
-            </td>
-            <td>
-                  <code><span title="str">str</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The value to normalize. Matched
-case-insensitively, with leading/trailing whitespace
-stripped.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><a class="autorefs autorefs-internal" title="persista.store.OnConflict
-
-
-  
-      module-attribute
-   (persista.store.types.OnConflict)" href="#persista.store.OnConflict">OnConflict</a></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The normalized value, one of :data:<code>ON_CONFLICT_VALUES</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<p><span class="doc-section-title">Raises:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="ValueError">ValueError</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>If the normalized value is not one of
-:data:<code>ON_CONFLICT_VALUES</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">normalize_on_conflict</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">normalize_on_conflict</span><span class="p">(</span><span class="s2">" Overwrite "</span><span class="p">)</span>
-<span class="go">'overwrite'</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
 <h3 id="persista.store.register_scheme" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">persista.store.register_scheme</span>
 
@@ -10028,262 +9905,6 @@ reached, is raised as it is.</p>
 <span class="gp">... </span>        <span class="nb">print</span><span class="p">(</span><span class="n">restored</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">))</span>
 <span class="gp">...</span>
 <span class="go">{'value': 1}</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.store.validate_batch_size" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.store.validate_batch_size</span>
-
-
-<a href="#persista.store.validate_batch_size" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">validate_batch_size</span><span class="p">(</span><span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Validate that a value is a valid <code>batch_size</code> strategy.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>batch_size</code>
-            </td>
-            <td>
-                  <code><span title="int">int</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The value to validate.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<p><span class="doc-section-title">Raises:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="ValueError">ValueError</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>If <code>batch_size</code> is invalid.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_batch_size</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">validate_batch_size</span><span class="p">(</span><span class="mi">32</span><span class="p">)</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.store.validate_field_name" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.store.validate_field_name</span>
-
-
-<a href="#persista.store.validate_field_name" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">validate_field_name</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Validate that a value filter field name is safe to interpolate
-into a SQL fragment.</p>
-<p>The SQL stores interpolate the field name of a filter directly into
-the query that selects the candidates (only the filter value is
-passed as a bound parameter), so an unrestricted field name is a SQL
-injection vector. Restricting it to a simple identifier shape closes
-that off. A filter accepts any field name: the SQL stores apply the
-conditions on the other names in Python.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>name</code>
-            </td>
-            <td>
-                  <code><span title="str">str</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The field name to validate.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<p><span class="doc-section-title">Raises:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="ValueError">ValueError</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>If <code>name</code> is not a valid identifier (letters,
-digits, underscores, not starting with a digit).</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_field_name</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">validate_field_name</span><span class="p">(</span><span class="s2">"user_id"</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">validate_field_name</span><span class="p">(</span><span class="s2">"bad name"</span><span class="p">)</span>
-<span class="gt">Traceback (most recent call last):</span>
-<span class="w">    </span><span class="o">...</span>
-<span class="gr">ValueError</span>: <span class="n">Invalid filter field name: 'bad name'. Field names must match '^[A-Za-z_][A-Za-z0-9_]*$'</span>
-</code></pre></div>
-</details>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-function">
-
-
-<h3 id="persista.store.validate_on_conflict" class="doc doc-heading">
-            <span class="doc doc-object-name doc-function-name">persista.store.validate_on_conflict</span>
-
-
-<a href="#persista.store.validate_on_conflict" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">validate_on_conflict</span><span class="p">(</span><span class="n">on_conflict</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
-</code></pre></div>
-
-    <div class="doc doc-contents ">
-
-        <p>Validate that a value is a valid <code>on_conflict</code> strategy.</p>
-
-
-<p><span class="doc-section-title">Parameters:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Description</th>
-          <th>Default</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                <code>on_conflict</code>
-            </td>
-            <td>
-                  <code><span title="str">str</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The value to validate.</p>
-              </div>
-            </td>
-            <td>
-                <em>required</em>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<p><span class="doc-section-title">Raises:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="ValueError">ValueError</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>If <code>on_conflict</code> is not one of
-:data:<code>ON_CONFLICT_VALUES</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
-<details class="example" open>
-  <summary>Example</summary>
-  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_on_conflict</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">validate_on_conflict</span><span class="p">(</span><span class="s2">"overwrite"</span><span class="p">)</span>
 </code></pre></div>
 </details>
 

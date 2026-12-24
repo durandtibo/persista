@@ -11,7 +11,7 @@
         <link rel="canonical" href="https://durandtibo.github.io/persista/main/uguide/store/">
       
       
-        <link rel="prev" href="../../get_started/">
+        <link rel="prev" href="../package/">
       
       
         <link rel="next" href="../cache/">
@@ -281,7 +281,7 @@
     
     
       <li class="md-tabs__item md-tabs__item--active">
-        <a href="./" class="md-tabs__link">
+        <a href="../package/" class="md-tabs__link">
           
   
   
@@ -290,6 +290,25 @@
         </a>
       </li>
     
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../migration/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Migration Guide
+
+      </a>
+    </li>
   
 
       
@@ -490,6 +509,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Properties of the Package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -557,6 +604,39 @@
     <span class="md-ellipsis">
       
         Overview
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Properties
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits-of-the-backends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits of the Backends
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-guaranteed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not Guaranteed
       
     </span>
   </a>
@@ -1130,7 +1210,7 @@
   <span class="md-ellipsis">
     
   
-    HTTP Fetch Utilities
+    HTTP Utilities
   
 
     
@@ -1213,6 +1293,33 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
@@ -1227,10 +1334,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
@@ -1248,8 +1355,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1492,6 +1599,39 @@
     <span class="md-ellipsis">
       
         Overview
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Properties
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits-of-the-backends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits of the Backends
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-guaranteed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not Guaranteed
       
     </span>
   </a>
@@ -2069,8 +2209,122 @@ under string keys, regardless of the backend used to persist them:</p>
 </ul>
 <p>Because every store implements the same interface, application code written against <code>BaseStore</code>
 can be moved between backends — for example using <code>InMemoryStore</code> in unit tests and
-<code>PostgresStore</code> in production — without changes, and can freely mix sync and async calls on the
-same store instance.</p>
+<code>PostgresStore</code> in production — without changes (within the <a href="#limits-of-the-backends">limits</a> of
+each backend), and can freely mix sync and async calls on the same store instance.</p>
+<h2 id="properties">Properties<a class="headerlink" href="#properties" title="Permanent link">&para;</a></h2>
+<p>What every store guarantees, and where each guarantee stops. The
+<a href="../package/">properties of the package</a> apply too.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Guarantee</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key domain</td>
+<td>A key is a <code>str</code>, compared exactly (case-sensitive). A backend that accepts fewer keys raises <code>ValueError</code> before it writes; its limit applies to it only.</td>
+<td>See <a href="#key-limits">key limits</a>.</td>
+</tr>
+<tr>
+<td>Value domain</td>
+<td>A value is a <code>dict</code> that the codec of the store can encode (<code>JsonCodec</code> by default, <code>PickleCodec</code> on request).</td>
+<td><code>PostgresStore</code> with a <code>JsonCodec</code> rejects a NUL character in a string. The libraries limit the size of a value.</td>
+</tr>
+<tr>
+<td>Round trip</td>
+<td><code>get(key)</code> returns <code>codec.decode(codec.encode(value))</code>, the same on every backend that uses the same codec. A value that would lose data raises.</td>
+<td><code>JsonCodec</code> reads a tuple back as a list, and a subclass of a built-in type as that type. <code>PostgresStore</code> with a <code>JsonCodec</code> reads <code>-0.0</code> back as <code>0.0</code> and does not keep the order of the keys of a <code>dict</code>.</td>
+</tr>
+<tr>
+<td>Isolation</td>
+<td>Mutating a value that was passed to a store or returned by it never changes the stored value.</td>
+<td>None.</td>
+</tr>
+<tr>
+<td>Atomic conflicts</td>
+<td><code>raise</code>, <code>skip</code> and <code>merge</code> are atomic against the other writers of the same data: threads, tasks, instances and processes. With <code>raise</code>, a conflict writes nothing.</td>
+<td><code>FileStore</code>: one instance only. SQL stores and <code>PostgresStore</code>: not against all the writes made without a store (see <a href="#concurrent-writes">concurrent writes</a>). <code>set_batches</code> is atomic per batch.</td>
+</tr>
+<tr>
+<td>One filter semantics</td>
+<td><code>filter</code> matches the equality of top-level fields with the types of JSON (<code>True</code> is not <code>1</code>, <code>1</code> is <code>1.0</code>); <code>None</code> matches a null or absent field. Any field name works.</td>
+<td>A list and a tuple are equal. A PostgreSQL integer filter does not select a number that <a href="#indexing-a-filtered-field">another program wrote</a> with more digits than a float keeps.</td>
+</tr>
+<tr>
+<td>Stable iteration</td>
+<td>A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted. An iteration holds at most <code>batch_size</code> values.</td>
+<td>Some backends keep <a href="#iterating-over-a-store">all the keys</a> in memory. <code>filter</code> is not an iteration: it returns all the matches. <code>FileStore</code>: if another instance or process writes while the directory is listed, the file system decides what is listed.</td>
+</tr>
+<tr>
+<td>Durable</td>
+<td>No TTL: a value stays until it is deleted or the store is cleared.</td>
+<td><code>InMemoryStore</code> and <code>NullStore</code> are not persistent. A Redis server can evict or lose keys, depending on its configuration. <code>FileStore</code> does not flush its files to the disk (<code>fsync</code>), so a power failure can lose recent writes.</td>
+</tr>
+<tr>
+<td>Owned data</td>
+<td>A store only reads, counts and clears the data under its own path, table or namespace.</td>
+<td>Two stores with the same location share their data. A SQL database file always uses the table <code>store</code>.</td>
+</tr>
+<tr>
+<td>Small extension</td>
+<td>A new backend implements the primitives (about ten methods) and its two URI methods, and inherits validation, codec, conflicts, filtering and the async twins.</td>
+<td>A backend that is shared between instances must make <code>_update</code> atomic itself (see <a href="#writing-a-custom-store">writing a custom store</a>).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="limits-of-the-backends">Limits of the Backends<a class="headerlink" href="#limits-of-the-backends" title="Permanent link">&para;</a></h2>
+<p>These limits apply to their backend only.</p>
+<table>
+<thead>
+<tr>
+<th>Backend</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FileStore</code></td>
+<td><a href="#key-limits">key length</a>; writes of several keys are atomic per file only; <code>raise</code>, <code>skip</code> and <code>merge</code> are atomic within one instance only</td>
+</tr>
+<tr>
+<td><code>SQLiteStore</code></td>
+<td>no lone surrogate in a key; a writer gives up after <code>timeout</code> seconds; a value nested about 1000 levels deep makes <code>filter</code> read every row</td>
+</tr>
+<tr>
+<td><code>DuckDBStore</code></td>
+<td>no lone surrogate in a key; one process can write to a database</td>
+</tr>
+<tr>
+<td><code>LmdbStore</code></td>
+<td>a key has 1 to 511 UTF-8 bytes; the data is at most <code>map_size</code> bytes (<code>lmdb.MapFullError</code> beyond); one open store per path in a process</td>
+</tr>
+<tr>
+<td><code>RedisStore</code></td>
+<td>no lone surrogate in a key; a limited number of connections; <code>clear</code> is <a href="#concurrency">not atomic</a> against the writes of new keys</td>
+</tr>
+<tr>
+<td><code>PostgresStore</code></td>
+<td>no NUL character and at most 2692 UTF-8 bytes in a key; with a <code>JsonCodec</code>, no NUL character in a string, <code>-0.0</code> read back as <code>0.0</code> and no key order; <a href="#postgresql-concurrent-writes">only its own writes</a> are locked</td>
+</tr>
+<tr>
+<td><code>NullStore</code></td>
+<td>keeps nothing</td>
+</tr>
+</tbody>
+</table>
+<h2 id="not-guaranteed">Not Guaranteed<a class="headerlink" href="#not-guaranteed" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Transactions</strong> across several calls.</li>
+<li><strong>Cancellation</strong>: cancelling an async call that runs in a thread does not stop the operation.</li>
+<li><strong>Iteration order</strong>, and whether a key written during an iteration is yielded.</li>
+<li><strong>URIs</strong> do not describe a whole store (see <a href="#limitations-of-the-uris">limitations of the URIs</a>).</li>
+<li><strong>Library errors</strong> are not rewritten.</li>
+<li><strong><code>pickle</code></strong>: decoding a payload can execute arbitrary code. Only use <code>PickleCodec</code> with trusted
+  data.</li>
+</ul>
 <h2 id="getting-started">Getting Started<a class="headerlink" href="#getting-started" title="Permanent link">&para;</a></h2>
 <h3 id="in-memory-store">In-Memory Store<a class="headerlink" href="#in-memory-store" title="Permanent link">&para;</a></h3>
 <p><code>InMemoryStore</code> keeps data in process memory. It requires no setup and is a good default for tests
@@ -2187,7 +2441,8 @@ written:</p>
 from trusted sources.</p>
 <p>All the stores take a codec (<code>NullStore</code> always uses <code>JsonCodec</code>, to check the values it discards).
 <code>PostgresStore</code> with a <code>JsonCodec</code> also rejects a string with a NUL character, which <code>JSONB</code> cannot
-keep (see <a href="#postgresql">PostgreSQL</a>).</p>
+keep. <code>JSONB</code> also reads <code>-0.0</code> back as <code>0.0</code> and does not keep the order of the keys of a <code>dict</code>
+(see <a href="#postgresql">PostgreSQL</a>).</p>
 <h3 id="setting-multiple-values">Setting Multiple Values<a class="headerlink" href="#setting-multiple-values" title="Permanent link">&para;</a></h3>
 <p><code>set_many</code> writes several values in a single call. <code>filter</code> retrieves the pairs whose value
 matches the given keyword arguments, as a <code>dict</code> that maps each key to its value:</p>
@@ -2282,10 +2537,11 @@ are decoded, with the types of JSON.</p>
 </code></pre></div>
 <p>The same predicate is available as <code>persista.store.predicate.matches_filter(value, fields)</code>.</p>
 <h4 id="performance">Performance<a class="headerlink" href="#performance" title="Permanent link">&para;</a></h4>
-<p><code>filter</code> reads and decodes every value, except for the SQL stores (<code>SQLiteStore</code>, <code>DuckDBStore</code>,
-<code>PostgresStore</code>) with the <code>JsonCodec</code>. Their database first selects the rows that may match, and the
-predicate is then applied to these rows, so this never changes the result. A condition is applied by
-the database if:</p>
+<p><code>filter</code> returns all the matches in one <code>dict</code>, so they must fit in memory. It reads and decodes
+every value, in batches, except for the SQL stores (<code>SQLiteStore</code>, <code>DuckDBStore</code>,
+<code>PostgresStore</code>) with the <code>JsonCodec</code>. Their database first selects the rows that may match, with one
+query whose rows are all loaded, and the predicate is then applied to these rows, so this never
+changes the result. A condition is applied by the database if:</p>
 <ul>
 <li>the field name is an identifier (ASCII letters, digits and underscores, not starting with a
   digit); and</li>
@@ -2314,6 +2570,16 @@ key already exists:</p>
 <span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">))</span>
 <span class="go">{'title': 'Intro to Python', 'views': 11}</span>
 <span class="go">{'title': 'Intro to Python', 'views': 11}</span>
+</code></pre></div>
+<p><code>set_batches</code> applies <code>on_conflict</code> to one batch at a time, against the content of the store: with
+<code>"raise"</code>, the batches written before a conflict are kept. Each batch is first collected in a
+<code>dict</code>, so if two pairs of <strong>one batch</strong> have the same key, the last one wins whatever
+<code>on_conflict</code> is, and <code>"raise"</code> does not raise. Pass pairs with distinct keys.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">InMemoryStore</span><span class="p">()</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_batches</span><span class="p">([(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"v"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}),</span> <span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"v"</span><span class="p">:</span> <span class="mi">2</span><span class="p">})],</span> <span class="n">on_conflict</span><span class="o">=</span><span class="s2">"raise"</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">))</span>
+<span class="go">{'v': 2}</span>
 </code></pre></div>
 <h3 id="deleting-and-clearing">Deleting and Clearing<a class="headerlink" href="#deleting-and-clearing" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
@@ -2367,7 +2633,8 @@ arguments before doing anything, also when there is nothing to do (for example <
 <span class="gr">RuntimeError</span>: <span class="n">InMemoryStore is not open; call open()/aopen() or use it as a context manager.</span>
 </code></pre></div>
 <h3 id="key-limits">Key Limits<a class="headerlink" href="#key-limits" title="Permanent link">&para;</a></h3>
-<p>A key is a <code>str</code>, compared exactly: <code>"a"</code> and <code>"A"</code> are two keys. Some backends cannot keep every
+<p>A key is a <code>str</code>, compared exactly: <code>"a"</code> and <code>"A"</code> are two keys (an instance of a subclass of
+<code>str</code> is converted to a plain <code>str</code>). Some backends cannot keep every
 string. Their limits apply to them only, and every method that takes a key (reads and deletes
 included) raises <code>ValueError</code> for a key outside them, before anything is read or written:</p>
 <table>
@@ -2378,6 +2645,14 @@ included) raises <code>ValueError</code> for a key outside them, before anything
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>SQLiteStore</code></td>
+<td>no lone surrogate (the error is a <code>UnicodeEncodeError</code>, a subclass of <code>ValueError</code>)</td>
+</tr>
+<tr>
+<td><code>DuckDBStore</code></td>
+<td>no lone surrogate</td>
+</tr>
 <tr>
 <td><code>LmdbStore</code></td>
 <td>1 to 511 UTF-8 bytes, so not the empty string; no lone surrogate</td>
@@ -2396,6 +2671,7 @@ included) raises <code>ValueError</code> for a key outside them, before anything
 </tr>
 </tbody>
 </table>
+<p><code>InMemoryStore</code> and <code>NullStore</code> accept every string.</p>
 <p>The limit of <code>PostgresStore</code> is the largest key that the index of its primary key accepts, whatever
 the content of the key, with the default page size of the server. PostgreSQL compresses long index
 entries, so a table written by an earlier version can contain a longer key: it is listed by <code>keys</code> and
@@ -2591,7 +2867,8 @@ transactions of concurrent calls cannot nest. It follows the same rules as the a
 <code>RedisStore</code> (see <a href="#event-loops-and-closing">event loops and closing</a>): another event loop gets its
 own connection, <code>aclose</code> closes it, and <code>close</code> raises <code>RuntimeError</code> while it is open. A connection
 that the network or the server closed fails the current call, and the next call opens a new one. The
-sync connection is not reopened: close and open the store again.</p>
+sync connection is not reopened by itself: close the store and open it again, which connects it
+anew.</p>
 <h4 id="postgresql-changes-from-earlier-versions">PostgreSQL Changes from Earlier Versions<a class="headerlink" href="#postgresql-changes-from-earlier-versions" title="Permanent link">&para;</a></h4>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <code>BasePostgresStore</code> was removed. The table of an earlier <code>PostgresStore</code> is read as is.
 <code>codec</code> and <code>table</code> are keyword-only arguments. A table with other columns, which was accepted
@@ -2658,6 +2935,9 @@ so the index depends on the type of the values that you filter on:</p>
 (<code>7</code>, <code>7.0</code>, <code>7.00</code>) is selected. <img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> It does not select a number that another program wrote
 with more digits than a float keeps, such as <code>6.99999999999999999999</code> (which <code>get</code> reads as
 <code>7.0</code>). <code>PostgresStore</code> never writes such a number.</p>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> An entry of the first kind of index (a B-tree) is limited in size: once it exists,
+PostgreSQL rejects the write of a value whose field is a long string (a few thousand bytes that do
+not compress) with <code>psycopg.errors.ProgramLimitExceeded</code>. Index only a field with short strings.</p>
 <p>Note the double parentheses of the first index, and replace <code>store</code> with the name of your table:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">PostgresStore</span>
 
@@ -2795,8 +3075,9 @@ Do not modify these keys with other programs, and do not use a server that evict
 <li><code>on_conflict="raise"</code>, <code>"skip"</code> and <code>"merge"</code> are atomic against every other writer, including
   other processes: the store watches the keys (<code>WATCH</code>/<code>MULTI</code>) and starts again if one of them
   changes before the write. Many writers of the same key therefore slow each other down.</li>
-<li><code>clear</code> removes, in one transaction, every key that exists when it starts. A key that another
-  client creates during the call is kept.</li>
+<li><code>clear</code> is not atomic against concurrent writes. It reads the keys of the namespace, then
+  removes them in one transaction: a key that another client creates in between is kept, and a value
+  that another client writes in between to one of the keys read is removed.</li>
 <li>A client has a limited number of connections (100 by default with <code>redis-py</code> 8). A call that needs
   one more raises <code>redis.exceptions.MaxConnectionsError</code>, for example with several hundred <code>aset</code>
   calls in one <code>asyncio.gather</code>: pass a larger <code>max_connections</code>, or limit the concurrency.</li>
@@ -2897,8 +3178,8 @@ as the input, without fetching the values themselves:</p>
 <span class="go">['3']</span>
 </code></pre></div>
 <h2 id="iterating-over-a-store">Iterating Over a Store<a class="headerlink" href="#iterating-over-a-store" title="Permanent link">&para;</a></h2>
-<p><code>keys</code>, <code>values</code>, and <code>iter_batches</code> iterate over a store's content without loading everything
-into memory at once:</p>
+<p><code>keys</code>, <code>values</code>, and <code>iter_batches</code> iterate over a store's content in batches, without loading
+all the values into memory at once (some stores load all the keys, see below):</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">InMemoryStore</span><span class="p">()</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_many</span><span class="p">({</span><span class="s2">"1"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span> <span class="s2">"2"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span> <span class="s2">"3"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">3</span><span class="p">}})</span>
@@ -2919,8 +3200,9 @@ in mini-batches, which is useful when the source data does not fit comfortably i
 write or delete keys during the iteration (for example, you can delete each batch after processing
 it). The SQL stores and <code>PostgresStore</code> read the keys in order and start each batch after the last key
 of the previous one (keyset pagination). <code>InMemoryStore</code>, <code>FileStore</code>, <code>LmdbStore</code> and <code>RedisStore</code>
-take a snapshot of the keys when the iteration starts, so a batch can be smaller than <code>batch_size</code>
-(<code>keys</code> of <code>RedisStore</code> can also yield a key deleted during the iteration). <code>keys</code> and <code>akeys</code> do not
+take a snapshot of all the keys when the iteration starts, which they keep in memory, so a batch can
+be smaller than <code>batch_size</code> (<code>keys</code> of <code>RedisStore</code> can also yield a key deleted during the
+iteration). <code>keys</code> and <code>akeys</code> do not
 read the values of the stores that keep data outside the process. A custom store must give the same
 guarantee in <code>_iter_batches</code>. Closing a store during an iteration raises <code>RuntimeError</code>.</p>
 <h2 id="writing-a-custom-store">Writing a Custom Store<a class="headerlink" href="#writing-a-custom-store" title="Permanent link">&para;</a></h2>
