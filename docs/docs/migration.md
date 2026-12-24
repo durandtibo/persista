@@ -156,6 +156,8 @@ driver is imported when it is first used.
   run one at a time, in a worker thread of the store.
 - `repr` and `str` show no number of values, run no query, hide the credentials and leave out the
   arguments of the drivers.
+- `set_batches` applies `on_conflict` to two pairs with the same key in one batch, where the last one
+  won before: they merge, the first one is kept (`skip`) or `KeyError` is raised (`raise`).
 
 ### Filtering
 
@@ -192,13 +194,17 @@ an integer filter: create a [GIN index](uguide/store.md#indexing-a-filtered-fiel
 
 - The schemes `sqlite+typed` and `duckdb+typed` are gone; `duckdb+pickle` and `unix` are new.
 - `from_uri` accepts keyword arguments for the constructor, such as `namespace` or `codec`.
-  `store_from_uri` still uses the default options.
+  `store_from_uri` forwards them too.
+- `store_from_uri` returns a store that is **not open**: use it in a `with` block, or call `open`
+  or `aopen`.
+- `from_uri` no longer has a `read_only` parameter of its own: it is an option of the stores that
+  have a read-only mode (SQLite, DuckDB, LMDB), and the other stores raise `TypeError`.
 - The scheme given to `register_scheme` ignores its case, and the errors no longer quote the URI.
 
 ### Custom Stores
 
 A subclass of `BaseStore` no longer implements the public methods. It calls `super().__init__()`,
-implements `to_uri`, `from_uri(uri, *, read_only=False, **kwargs)` and the primitives, which receive
+implements `to_uri`, `from_uri(uri, **kwargs)` and the primitives, which receive
 checked keys and encoded payloads. See [writing a custom
 store](uguide/store.md#writing-a-custom-store).
 

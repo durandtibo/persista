@@ -121,6 +121,8 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
             query string of the URL takes precedence.
 
     Raises:
+        TypeError: If ``read_only`` is given: the store has no such
+            option.
         RuntimeError: If the ``redis`` package is not installed.
         TypeError: If ``namespace`` is not a ``str``.
         ValueError: If ``namespace`` is invalid, or if ``decode_responses``
@@ -181,6 +183,11 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
     ) -> None:
         check_redis()
         validate_namespace(namespace)
+        # The other arguments go to the driver, which would only reject
+        # this one at the first command.
+        if "read_only" in kwargs:
+            msg = f"{type(self).__name__} has no read_only option"
+            raise TypeError(msg)
         if "decode_responses" in kwargs or "decode_responses" in parse_qs(split_uri(url).query):
             msg = (
                 "RedisStore reads the payloads as bytes: it does not accept decode_responses, "
@@ -232,7 +239,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         return self._url
 
     @classmethod
-    def from_uri(cls, uri: str, *, read_only: bool = False, **kwargs: Any) -> Self:
+    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
         r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
 
         The URI does not describe the namespace, the codec or the other
@@ -243,15 +250,12 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
 
         Args:
             uri: A Redis connection URL.
-            read_only: Ignored, since a Redis connection has no read-only
-                mode.
             **kwargs: The keyword arguments of the constructor, such as
                 ``codec`` or ``namespace``.
 
         Returns:
             A new store instance, not opened.
         """
-        del read_only
         return cls(uri, **kwargs)
 
     ######################

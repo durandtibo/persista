@@ -189,7 +189,7 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
         return encode_path_uri(self._scheme, str(self._path))
 
     @classmethod
-    def from_uri(cls, uri: str, *, read_only: bool = False, **kwargs: Any) -> Self:
+    def from_uri(cls, uri: str, **kwargs: Any) -> Self:
         r"""Reconstruct a store from a URI produced by :meth:`to_uri`.
 
         The scheme of the URI gives the codec. The other arguments of the
@@ -199,9 +199,8 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
 
         Args:
             uri: A URI produced by :meth:`to_uri`.
-            read_only: Whether to open the environment read-only.
-            **kwargs: The other keyword arguments of the constructor. A
-                ``codec`` must have the name of the codec of the scheme.
+            **kwargs: The keyword arguments of the constructor, such as
+                ``read_only``. A ``codec`` must have the name of the codec of the scheme.
 
         Returns:
             A new store instance, not opened.
@@ -211,7 +210,7 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
                 or if ``codec`` does not match it.
         """
         path, codec = decode_codec_uri(uri, schemes=_SCHEMES, codec=kwargs.pop("codec", None))
-        return cls(path, codec=codec, read_only=read_only, **kwargs)
+        return cls(path, codec=codec, **kwargs)
 
     ######################
     #     Primitives     #

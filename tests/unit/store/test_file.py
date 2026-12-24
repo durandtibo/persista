@@ -370,10 +370,10 @@ def test_from_uri_keeps_given_codec(tmp_path: Path) -> None:
     assert FileStore.from_uri(uri, codec=codec)._codec is codec
 
 
-def test_from_uri_ignores_read_only(tmp_path: Path) -> None:
-    with FileStore.from_uri(FileStore(tmp_path).to_uri(), read_only=True) as store:
-        store.set("a", {})
-        assert store.contains("a")
+def test_from_uri_read_only_raises(tmp_path: Path) -> None:
+    uri = FileStore(tmp_path).to_uri()
+    with pytest.raises(TypeError, match=r"unexpected keyword argument 'read_only'"):
+        FileStore.from_uri(uri, read_only=True)
 
 
 def test_from_uri_unknown_option(tmp_path: Path) -> None:

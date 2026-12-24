@@ -5,7 +5,7 @@ from __future__ import annotations
 
 __all__ = ["register_scheme", "store_from_uri"]
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from persista.store.duckdb import DuckDBStore
 from persista.store.file import FileStore
@@ -62,22 +62,19 @@ def register_scheme(scheme: str, store_cls: type[BaseStore]) -> None:
     _SCHEMES[scheme.lower()] = store_cls
 
 
-def store_from_uri(uri: str, *, read_only: bool = False) -> BaseStore:
+def store_from_uri(uri: str, **kwargs: Any) -> BaseStore:
     """Reconstruct a :class:`~persista.store.BaseStore` from a URI.
 
     Dispatches on ``uri``'s scheme to the matching store class's
     :meth:`~persista.store.base.BaseStore.from_uri`. The returned
     store supports both sync and async access.
 
-    The store has the default options of its class, since a URI says
-    where the data is, not how the store was configured: a ``redis://``
-    URI gives a :class:`~persista.store.RedisStore` with the default
-    codec and namespace, and a ``postgresql://`` URI a
-    :class:`~persista.store.PostgresStore` with the default codec and
-    table. For other options, call the ``from_uri`` method of the class,
-    such as ``RedisStore.from_uri(uri, codec=..., namespace=...)``. See
-    :meth:`~persista.store.base.BaseStore.from_uri` for the other
-    limitations of the URIs.
+    A URI says where the data is, not how the store was configured: the
+    options that are not given have their default values, so a
+    ``redis://`` URI gives a :class:`~persista.store.RedisStore` with the
+    default codec and namespace unless ``codec=`` or ``namespace=`` is
+    passed. See :meth:`~persista.store.base.BaseStore.from_uri` for the
+    other limitations of the URIs.
 
     The built-in schemes are ``memory``, ``null``, ``file+json``,
     ``file+pickle``, ``sqlite``, ``sqlite+pickle``, ``duckdb``,
@@ -88,21 +85,21 @@ def store_from_uri(uri: str, *, read_only: bool = False) -> BaseStore:
     Args:
         uri: A URI produced by some ``BaseStore`` subclass's
             ``to_uri()``.
-        read_only: Forwarded to the matched class's ``from_uri``.
-            Honored by the SQLite, DuckDB and LMDB stores, and ignored
-            by the others.
+        **kwargs: The options of the store, forwarded to the
+            ``from_uri`` method of its class, such as ``read_only`` or
+            ``table``.
 
     Returns:
-        A new, already-open store instance.
+        A new store instance, not opened: use it in a ``with`` block, or
+        call ``open``/``aopen``.
 
     Raises:
         ValueError: If ``uri`` cannot be parsed or its scheme is not
-            registered, or if the matched class rejects ``uri`` or
-            ``read_only``. The messages of persista do not quote the URI,
-            which can contain a password.
-
-    An error of ``open``, for example because a server cannot be
-    reached, is raised as it is.
+            registered, or if the matched class rejects ``uri``. The
+            messages of persista do not quote the URI, which can contain
+            a password.
+        TypeError: If an argument of ``kwargs`` is not an option of the
+            store.
 
     Example:
         ```pycon
@@ -125,6 +122,4 @@ def store_from_uri(uri: str, *, read_only: bool = False) -> BaseStore:
         # The URI is not quoted: it can contain a password.
         msg = f"No store registered for scheme {scheme!r}"
         raise ValueError(msg)
-    store = store_cls.from_uri(uri, read_only=read_only)
-    store.open()
-    return store
+    return store_cls.from_uri(uri, **kwargs)

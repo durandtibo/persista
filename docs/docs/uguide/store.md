@@ -296,16 +296,17 @@ key already exists:
 ```
 
 `set_batches` applies `on_conflict` to one batch at a time, against the content of the store: with
-`"raise"`, the batches written before a conflict are kept. Each batch is first collected in a
-`dict`, so if two pairs of **one batch** have the same key, the last one wins whatever
-`on_conflict` is, and `"raise"` does not raise. Pass pairs with distinct keys.
+`"raise"`, the batches written before a conflict are kept. Two pairs with the same key follow
+`on_conflict` like two calls, in one batch or in two, so the result does not depend on
+`batch_size`: `"overwrite"` keeps the last one, `"skip"` the first one, `"merge"` merges them, and
+`"raise"` raises a `KeyError`.
 
 ```pycon
 >>> from persista.store import InMemoryStore
 >>> with InMemoryStore() as store:
-...     store.set_batches([("1", {"v": 1}), ("1", {"v": 2})], on_conflict="raise")
+...     store.set_batches([("1", {"a": 1}), ("1", {"b": 2})], on_conflict="merge")
 ...     print(store.get("1"))
-{'v': 2}
+{'a': 1, 'b': 2}
 
 ```
 
@@ -996,7 +997,7 @@ the values with `_iter_batches`. `_filter_candidates` may yield more pairs than 
 never fewer: the base applies the filter to the decoded values (see [filtering](#filtering)). Its
 argument is the mapping of the expected values given to `filter`.
 
-`from_uri` is a class method with the signature `from_uri(uri, *, read_only=False, **kwargs)`: pass
+`from_uri` is a class method with the signature `from_uri(uri, **kwargs)`: pass
 `kwargs` to the constructor, so that a caller can give the options that the URI does not describe.
 
 ```pycon
@@ -1010,7 +1011,7 @@ argument is the mapping of the expected values given to `filter`.
 ...         return "dict://"
 ...
 ...     @classmethod
-...     def from_uri(cls, uri, *, read_only=False, **kwargs):
+...     def from_uri(cls, uri, **kwargs):
 ...         return cls(**kwargs)
 ...
 ...     def _open(self):
@@ -1068,7 +1069,7 @@ argument is the mapping of the expected values given to `filter`.
 ## Store URIs
 
 Every store implements `to_uri()`, which returns a URI identifying where its data lives, and the
-matching `from_uri(uri, *, read_only=False, **kwargs)` class method, which reconstructs a store of
+matching `from_uri(uri, **kwargs)` class method, which reconstructs a store of
 the same class from that URI. The new store is not open.
 
 ```pycon
@@ -1086,11 +1087,10 @@ A URI says **where the data is**, not how the store was configured.
 
 | Limitation                   | Detail                                                                                                                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Constructor options are lost | `table`, `namespace`, `map_size` and the arguments of the drivers are not in the URI. `Class.from_uri(uri, **kwargs)` passes them again.                                       |
+| Constructor options are lost | `table`, `namespace`, `read_only`, `map_size` and the arguments of the drivers are not in the URI. Pass them again to `from_uri` or `store_from_uri`.                          |
 | Codec of the server stores   | The scheme carries the codec of the local stores. `redis://` and `postgresql://` URIs do not: pass `codec=`.                                                                   |
-| Dispatch builds the default  | `store_from_uri` uses the class registered for the scheme with its default options. For other options, call `Class.from_uri`.                                                  |
+| Unsupported options          | An option that the store does not have, such as `read_only` for `FileStore`, raises `TypeError`.                                                                               |
 | In-memory data               | `memory://`, `null://` and the `:memory:` databases give a new, empty store. `InMemoryStore` is built with the `JsonCodec`, and a `:memory:` database cannot be read-only.     |
-| `read_only`                  | Honored by SQLite, DuckDB and LMDB; ignored by the others.                                                                                                                     |
 | Credentials                  | The URI of a server store contains the password. Treat it as a secret.                                                                                                         |
 | Machine-specific paths       | A local path is made absolute, so the URI is valid on a machine with the same files. A SQLite `file:` URI is kept as it was given, so a relative one depends on the directory. |
 
@@ -1119,7 +1119,7 @@ True
 ### Opening a Store from Any URI
 
 If you don't know the concrete store class ahead of time, `store_from_uri` dispatches on the
-URI's scheme to the right class, and returns an **open** store:
+URI's scheme to the right class. Like a constructor, it does not open the store:
 
 ```pycon
 >>> from persista.store import FileStore, store_from_uri
@@ -1134,9 +1134,9 @@ True
 
 ```
 
-`store_from_uri` builds a store with its default options: for a `redis://` URL, a `RedisStore` with
-the `JsonCodec` and the `persista` namespace. For other options, call the `from_uri` method of the
-class, for example `RedisStore.from_uri(uri, codec=PickleCodec(), namespace="documents")`.
+The options that are not in the URI have their default values: for a `redis://` URL, a
+`RedisStore` with the `JsonCodec` and the `persista` namespace. Pass the others as keyword
+arguments, for example `store_from_uri(uri, codec=PickleCodec(), namespace="documents")`.
 
 Use `register_scheme` to register a custom store class (or override a built-in one) under a
 given scheme (its case is ignored):

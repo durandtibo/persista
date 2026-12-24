@@ -315,7 +315,7 @@ def test_from_value_does_not_share_the_value() -> None:
     assert record.metadata == {"author": "Alice"}
 
 
-# --- _to_items ---
+# --- _collect ---
 
 
 @pytest.fixture
@@ -327,58 +327,33 @@ def duplicates() -> list[Record]:
     ]
 
 
-def test_to_items_distinct_ids(records: list[Record]) -> None:
-    store = RecordStore(InMemoryStore())
-    assert store._to_items(records[:2], "raise") == {
+def test_collect_distinct_ids(store: RecordStore, records: list[Record]) -> None:
+    assert store._collect(records[:2], "raise") == {
         "1": {"title": "Intro to Python", "author": "Alice"},
         "2": {"title": "Advanced Python", "author": "Alice"},
     }
 
 
-@pytest.mark.parametrize("on_conflict", ["overwrite", "skip", "merge", "raise"])
-def test_to_items_empty(on_conflict: OnConflict) -> None:
-    assert RecordStore(InMemoryStore())._to_items([], on_conflict) == {}
-
-
-def test_to_items_duplicates_overwrite_keeps_last(duplicates: list[Record]) -> None:
-    store = RecordStore(InMemoryStore())
-    assert store._to_items(duplicates, "overwrite") == {"1": {"a": 3, "c": 3}, "2": {"a": 2}}
-
-
-def test_to_items_duplicates_skip_keeps_first(duplicates: list[Record]) -> None:
-    store = RecordStore(InMemoryStore())
-    assert store._to_items(duplicates, "skip") == {"1": {"a": 1, "b": 1}, "2": {"a": 2}}
-
-
-def test_to_items_duplicates_merge(duplicates: list[Record]) -> None:
-    store = RecordStore(InMemoryStore())
-    assert store._to_items(duplicates, "merge") == {
+def test_collect_duplicates_merge(store: RecordStore, duplicates: list[Record]) -> None:
+    assert store._collect(duplicates, "merge") == {
         "1": {"a": 3, "b": 1, "c": 3},
         "2": {"a": 2},
     }
 
 
-def test_to_items_preserves_order_of_first_appearance(duplicates: list[Record]) -> None:
-    store = RecordStore(InMemoryStore())
-    assert list(store._to_items(duplicates, "overwrite")) == ["1", "2"]
+def test_collect_duplicates_raise(store: RecordStore, duplicates: list[Record]) -> None:
+    with pytest.raises(KeyError, match=r"appear more than once: \['1'\]"):
+        store._collect(duplicates, "raise")
 
 
-def test_to_items_duplicates_raise(duplicates: list[Record]) -> None:
-    with (
-        RecordStore(InMemoryStore()) as store,
-        pytest.raises(KeyError, match=r"appear more than once: \['1'\]"),
-    ):
-        store._to_items(duplicates, "raise")
-
-
-def test_to_items_duplicates_raise_closed_store(duplicates: list[Record]) -> None:
+def test_collect_closed_store(duplicates: list[Record]) -> None:
     store = RecordStore(InMemoryStore())
     with pytest.raises(RuntimeError, match=r"not open"):
-        store._to_items(duplicates, "raise")
+        store._collect(duplicates, "raise")
 
 
-def test_to_items_does_not_modify_records(duplicates: list[Record]) -> None:
-    RecordStore(InMemoryStore())._to_items(duplicates, "merge")
+def test_collect_does_not_modify_records(store: RecordStore, duplicates: list[Record]) -> None:
+    store._collect(duplicates, "merge")
     assert duplicates[0] == Record(id="1", metadata={"a": 1, "b": 1})
 
 
