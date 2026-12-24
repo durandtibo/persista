@@ -1042,10 +1042,10 @@ def test_repr_runs_no_query(store: PostgresStore, connection: MagicMock) -> None
 
 
 @psycopg_available
-def test__get_repr_kwargs() -> None:
+def test__display_fields() -> None:
     secrets = ["s3cret", "other"]
     store = PostgresStore(f"postgresql://u:{secrets[0]}@localhost/db", password=secrets[1])
-    assert store._get_repr_kwargs() == {
+    assert store._display_fields() == {
         "conninfo": "postgresql://localhost/db",
         "table": "store",
         "closed": True,
@@ -1053,11 +1053,11 @@ def test__get_repr_kwargs() -> None:
 
 
 @psycopg_available
-def test__get_repr_kwargs_codec_and_open(connection: MagicMock) -> None:
+def test__display_fields_codec_and_open(connection: MagicMock) -> None:
     connection.execute.return_value = cursor(PICKLE_COLUMNS)
     codec = PickleCodec()
     with PostgresStore(URL, codec=codec, table="t") as store:
-        assert store._get_repr_kwargs() == {
+        assert store._display_fields() == {
             "conninfo": URL,
             "table": "t",
             "closed": False,

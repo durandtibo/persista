@@ -51,7 +51,7 @@ def check_duckdb() -> None:
         ```
     """
     if not is_duckdb_available():
-        raise_package_missing_error("duckdb", "duckdb")
+        raise_package_missing_error("duckdb")
 
 
 @cache
@@ -90,7 +90,7 @@ def check_faker() -> None:
         ```
     """
     if not is_faker_available():
-        raise_package_missing_error("faker", "faker")
+        raise_package_missing_error("faker")
 
 
 @cache
@@ -129,7 +129,7 @@ def check_httpx() -> None:
         ```
     """
     if not is_httpx_available():
-        raise_package_missing_error("httpx", "httpx")
+        raise_package_missing_error("httpx")
 
 
 @cache
@@ -168,7 +168,7 @@ def check_lmdb() -> None:
         ```
     """
     if not is_lmdb_available():
-        raise_package_missing_error("lmdb", "lmdb")
+        raise_package_missing_error("lmdb")
 
 
 @cache
@@ -207,7 +207,7 @@ def check_psycopg() -> None:
         ```
     """
     if not is_psycopg_available():
-        raise_package_missing_error("psycopg", "psycopg[binary]")
+        raise_package_missing_error("psycopg", install="psycopg[binary]")
 
 
 @cache
@@ -246,7 +246,7 @@ def check_redis() -> None:
         ```
     """
     if not is_redis_available():
-        raise_package_missing_error("redis", "redis")
+        raise_package_missing_error("redis")
 
 
 @cache
@@ -285,7 +285,7 @@ def check_requests() -> None:
         ```
     """
     if not is_requests_available():
-        raise_package_missing_error("requests", "requests")
+        raise_package_missing_error("requests")
 
 
 @cache
@@ -324,7 +324,7 @@ def check_rich() -> None:
         ```
     """
     if not is_rich_available():
-        raise_package_missing_error("rich", "rich")
+        raise_package_missing_error("rich")
 
 
 @cache
@@ -363,7 +363,7 @@ def check_urllib3() -> None:
         ```
     """
     if not is_urllib3_available():
-        raise_package_missing_error("urllib3", "urllib3")
+        raise_package_missing_error("urllib3")
 
 
 @cache

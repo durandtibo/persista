@@ -12,8 +12,6 @@ import time
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Self
 
-from coola.utils.imports import lazy_import
-
 from persista.http.retry import (
     DEFAULT_MAX_DELAY,
     DEFAULT_RETRY_STATUS_CODES,
@@ -23,6 +21,7 @@ from persista.http.retry import (
 )
 from persista.utils.canonical import hash_canonical
 from persista.utils.imports import check_httpx
+from persista.utils.lazy import lazy_import
 from persista.utils.url import redact_url_credentials
 
 if TYPE_CHECKING:

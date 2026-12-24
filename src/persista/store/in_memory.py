@@ -113,5 +113,5 @@ class InMemoryStore(BaseStore, InlineDisplayMixin):
     def _contains_many(self, keys: list[str]) -> set[str]:
         return {key for key in keys if key in self._data}
 
-    def _get_repr_kwargs(self) -> dict[str, Any]:
+    def _display_fields(self) -> dict[str, Any]:
         return {"closed": self._closed}

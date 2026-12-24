@@ -815,24 +815,24 @@ def test__delete_chunk(filled_store: SQLiteStore) -> None:
 # --- repr ---
 
 
-def test__get_repr_kwargs_closed() -> None:
-    assert SQLiteStore()._get_repr_kwargs() == {"database": ":memory:", "closed": True}
+def test__display_fields_closed() -> None:
+    assert SQLiteStore()._display_fields() == {"database": ":memory:", "closed": True}
 
 
-def test__get_repr_kwargs_open(filled_store: SQLiteStore) -> None:
-    assert filled_store._get_repr_kwargs() == {"database": ":memory:", "closed": False}
+def test__display_fields_open(filled_store: SQLiteStore) -> None:
+    assert filled_store._display_fields() == {"database": ":memory:", "closed": False}
 
 
-def test__get_repr_kwargs_runs_no_query(filled_store: SQLiteStore) -> None:
+def test__display_fields_runs_no_query(filled_store: SQLiteStore) -> None:
     statements = trace(filled_store)
-    filled_store._get_repr_kwargs()
+    filled_store._display_fields()
     assert statements == []
 
 
-def test__get_repr_kwargs_options(tmp_path: Path) -> None:
+def test__display_fields_options(tmp_path: Path) -> None:
     codec = PickleCodec()
     store = SQLiteStore(tmp_path / "a.db", codec=codec, read_only=True, timeout=1.0)
-    assert store._get_repr_kwargs() == {
+    assert store._display_fields() == {
         "database": (tmp_path / "a.db").resolve(),
         "closed": True,
         "codec": codec,

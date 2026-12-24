@@ -702,7 +702,7 @@ class SQLStore(BaseStore):
         """
         return self._database
 
-    def _get_repr_kwargs(self) -> dict[str, Any]:
+    def _display_fields(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"database": self._safe_database(), "closed": self.closed}
         if self._codec.name != "json":
             kwargs["codec"] = self._codec

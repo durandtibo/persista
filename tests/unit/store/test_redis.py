@@ -1029,9 +1029,9 @@ def test_repr_runs_no_command(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @redis_available
-def test__get_repr_kwargs() -> None:
+def test__display_fields() -> None:
     store = RedisStore("redis://:secret@localhost:6379/0", socket_timeout=1.0)
-    assert store._get_repr_kwargs() == {
+    assert store._display_fields() == {
         "url": "redis://localhost:6379/0",
         "namespace": "persista",
         "closed": True,
@@ -1040,10 +1040,10 @@ def test__get_repr_kwargs() -> None:
 
 @redis_available
 @pytest.mark.usefixtures("server")
-def test__get_repr_kwargs_codec_and_open() -> None:
+def test__display_fields_codec_and_open() -> None:
     codec = PickleCodec()
     with RedisStore(codec=codec, namespace="app") as store:
-        assert store._get_repr_kwargs() == {
+        assert store._display_fields() == {
             "url": URL,
             "namespace": "app",
             "closed": False,

@@ -473,16 +473,16 @@ def test_repr_does_not_list_the_directory(
     assert "FileStore(" in repr(filled_store)
 
 
-def test__get_repr_kwargs_closed(tmp_path: Path) -> None:
-    assert FileStore(tmp_path)._get_repr_kwargs() == {
+def test__display_fields_closed(tmp_path: Path) -> None:
+    assert FileStore(tmp_path)._display_fields() == {
         "path": str(tmp_path.resolve()),
         "closed": True,
     }
 
 
-def test__get_repr_kwargs_pickle_codec(tmp_path: Path) -> None:
+def test__display_fields_pickle_codec(tmp_path: Path) -> None:
     codec = PickleCodec()
-    assert FileStore(tmp_path, codec=codec)._get_repr_kwargs()["codec"] is codec
+    assert FileStore(tmp_path, codec=codec)._display_fields()["codec"] is codec
 
 
 # --- helpers of the instance ---

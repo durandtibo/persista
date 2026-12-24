@@ -10,12 +10,12 @@ from typing import TYPE_CHECKING, Any
 
 from coola.display import MultilineDisplayMixin
 from coola.utils.batching import batchify
-from coola.utils.imports import lazy_import
 from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
 from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
 from persista.utils.imports import check_lmdb
+from persista.utils.lazy import lazy_import
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -333,7 +333,7 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
         with self.environment.begin() as txn, txn.cursor() as cursor:
             return list(cursor.iternext(values=False))
 
-    def _get_repr_kwargs(self) -> dict[str, Any]:
+    def _display_fields(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"path": str(self._path), "closed": self.closed}
         if self._codec.name != "json":
             kwargs["codec"] = self._codec

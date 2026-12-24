@@ -1101,14 +1101,14 @@ def test_split_entries_empty() -> None:
     assert Cache()._split_entries([], []) == ({}, [])
 
 
-########################################
-#     Tests for _get_repr_kwargs       #
-########################################
+#######################################
+#     Tests for _display_fields       #
+#######################################
 
 
-def test_get_repr_kwargs() -> None:
+def test_display_fields() -> None:
     store = InMemoryStore()
-    assert Cache(store, default_ttl=5)._get_repr_kwargs() == {"store": store, "default_ttl": 5}
+    assert Cache(store, default_ttl=5)._display_fields() == {"store": store, "default_ttl": 5}
 
 
 @pytest.mark.parametrize("func", [repr, str])

@@ -26,9 +26,8 @@ __all__ = ["encode_value", "hash_metadata"]
 
 from typing import TYPE_CHECKING, Any
 
-from coola.hashing import hash_bytes
-
 from persista.utils.canonical import encode_canonical
+from persista.utils.hashing import hash_bytes
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

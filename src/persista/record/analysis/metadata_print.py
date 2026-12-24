@@ -6,9 +6,8 @@ __all__ = ["print_metadata_stats_report"]
 
 from typing import TYPE_CHECKING, Any
 
-from coola.utils.imports import lazy_import
-
 from persista.utils.imports import check_rich
+from persista.utils.lazy import lazy_import
 
 if TYPE_CHECKING:
     import rich
