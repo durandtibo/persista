@@ -13,6 +13,7 @@ from coola.display import MultilineDisplayMixin
 from coola.utils.batching import batchify
 
 from persista.store.base import BaseStore
+from persista.store.encoding import encode_key, encode_keys, payload_to_bytes
 from persista.store.validation import validate_namespace
 from persista.utils.imports import check_redis, is_redis_available
 
@@ -228,9 +229,9 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         # The shortest path for the most frequent read.
         if len(keys) == 1:
             key = keys[0]
-            payload = self.client.get(self._value_prefix + _encode_key(key))
+            payload = self.client.get(self._value_prefix + encode_key(key, store="RedisStore"))
             return {} if payload is None else {key: payload}
-        names = self._value_names(_encode_keys(keys))
+        names = self._value_names(encode_keys(keys, store="RedisStore"))
         return _present(keys, self.client.mget(names))
 
     def _put_many(self, items: dict[str, Payload]) -> None:
@@ -241,7 +242,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         logger.debug("Added/replaced %d key-value pair(s)", len(items))
 
     def _update(self, keys: list[str], plan: Plan) -> None:
-        names = self._value_names(_encode_keys(keys))
+        names = self._value_names(encode_keys(keys, store="RedisStore"))
         while True:
             with self.client.pipeline() as pipe:
                 try:
@@ -257,7 +258,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
                 return
 
     def _delete_many(self, keys: list[str]) -> None:
-        raw_keys = _encode_keys(keys)
+        raw_keys = encode_keys(keys, store="RedisStore")
         with self.client.pipeline() as pipe:
             self._queue_delete(pipe, raw_keys)
             pipe.execute()
@@ -275,7 +276,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         return self.client.scard(self._keys_set)
 
     def _contains_many(self, keys: list[str]) -> set[str]:
-        flags = self.client.smismember(self._keys_set, _encode_keys(keys))
+        flags = self.client.smismember(self._keys_set, encode_keys(keys, store="RedisStore"))
         return {key for key, flag in zip(keys, flags, strict=True) if flag}
 
     def _iter_batches(self, batch_size: int) -> Iterator[dict[str, Payload]]:
@@ -324,7 +325,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         Raises:
             ValueError: If a key contains a lone surrogate.
         """
-        return dict(zip(_encode_keys(list(items)), items.values(), strict=True))
+        return dict(zip(encode_keys(list(items), store="RedisStore"), items.values(), strict=True))
 
     def _queue_put(self, pipe: Any, rows: Mapping[bytes, Payload]) -> None:
         r"""Add the commands that write some values to a transaction.
@@ -338,10 +339,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
             return
         prefix = self._value_prefix
         pipe.mset(
-            {
-                prefix + raw_key: payload.encode() if isinstance(payload, str) else payload
-                for raw_key, payload in rows.items()
-            }
+            {prefix + raw_key: payload_to_bytes(payload) for raw_key, payload in rows.items()}
         )
         pipe.sadd(self._keys_set, *rows)
 
@@ -356,55 +354,8 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         pipe.delete(*self._value_names(raw_keys))
         pipe.srem(self._keys_set, *raw_keys)
 
-    def _display_fields(self) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {
-            "url": _redact_url(self._url),
-            "namespace": self._namespace,
-            "closed": self.closed,
-        }
-        if self._codec.name != "json":
-            kwargs["codec"] = self._codec
-        if self._read_only:
-            kwargs["read_only"] = True
-        return kwargs
-
-
-def _encode_key(key: str) -> bytes:
-    r"""Encode a key as Redis keeps it.
-
-    Args:
-        key: The key.
-
-    Returns:
-        The key in UTF-8.
-
-    Raises:
-        ValueError: If the key contains a lone surrogate.
-    """
-    try:
-        return key.encode()
-    except UnicodeEncodeError as exc:
-        msg = f"A key of RedisStore must be valid Unicode, but it has a lone surrogate: {key!r}"
-        raise ValueError(msg) from exc
-
-
-def _encode_keys(keys: list[str]) -> list[bytes]:
-    r"""Encode several keys as Redis keeps them.
-
-    Args:
-        keys: The keys.
-
-    Returns:
-        The keys in UTF-8, in the same order.
-
-    Raises:
-        ValueError: If a key contains a lone surrogate.
-    """
-    # Fast path: encode all the keys at once.
-    with contextlib.suppress(UnicodeEncodeError):
-        return list(map(str.encode, keys))
-    # A key is invalid: encode them one by one to report it.
-    return [_encode_key(key) for key in keys]
+    def _location(self) -> dict[str, Any]:
+        return {"url": _redact_url(self._url), "namespace": self._namespace}
 
 
 def _encode_members(members: Iterable[bytes | str]) -> list[bytes]:

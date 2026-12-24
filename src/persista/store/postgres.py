@@ -176,6 +176,7 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
 
     _key_type = "TEXT"
     _marker = "%s"
+    _binary_type = "BYTEA"
 
     def __init__(
         self,
@@ -298,9 +299,6 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
     ###########################
     #     Template helpers    #
     ###########################
-
-    def _value_type(self) -> str:
-        return _value_column_type(self._codec)
 
     def _value_expression(self) -> str:
         # JSON is read as text, which the codec decodes.
@@ -483,17 +481,8 @@ class PostgresStore(SQLStore, MultilineDisplayMixin):
         # The expression of the documented indexes: it must not change.
         return f"value->>'{field}' = ANY(%s)", [texts]
 
-    def _display_fields(self) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {
-            "conninfo": _redact_conninfo(self._conninfo, self._kwargs),
-            "table": self._table,
-            "closed": self.closed,
-        }
-        if self._codec.name != "json":
-            kwargs["codec"] = self._codec
-        if self._read_only:
-            kwargs["read_only"] = True
-        return kwargs
+    def _location(self) -> dict[str, Any]:
+        return {"conninfo": _redact_conninfo(self._conninfo, self._kwargs), "table": self._table}
 
 
 def _retry_delay(attempt: int) -> float:
@@ -539,21 +528,6 @@ def _validate_keys(keys: list[str]) -> None:
         if chr(0) in key:
             msg = f"A key of PostgresStore cannot contain a NUL character: {key!r}"
             raise ValueError(msg)
-
-
-def _value_column_type(codec: Codec) -> str:
-    r"""Return the type of the value column for a codec.
-
-    Args:
-        codec: The codec of the store.
-
-    Returns:
-        ``"JSON"`` for a codec named ``"json"``, else ``"BYTEA"`` for a
-        binary codec and ``"TEXT"`` for a text codec.
-    """
-    if codec.name == "json":
-        return "JSON"
-    return "BYTEA" if codec.binary else "TEXT"
 
 
 def _validate_text(payload: Payload) -> Payload:

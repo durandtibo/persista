@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from coola.display import MultilineDisplayMixin
 from coola.utils.path import sanitize_path
 
+from persista.store.encoding import encode_key
 from persista.store.sql import SQLStore
 from persista.store.validation import validate_field_name
 from persista.utils.imports import check_duckdb, is_duckdb_available
@@ -267,14 +268,7 @@ def _validate_unicode_keys(params: Sequence[Any]) -> None:
     """
     for param in params:
         if isinstance(param, str):
-            try:
-                param.encode()
-            except UnicodeEncodeError as exc:
-                msg = (
-                    "A key of DuckDBStore must be valid Unicode, but it has a lone surrogate: "
-                    f"{param!r}"
-                )
-                raise ValueError(msg) from exc
+            encode_key(param, store="DuckDBStore")
 
 
 def _get_database_lock(database: Path) -> threading.RLock:
