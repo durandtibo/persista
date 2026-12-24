@@ -29,7 +29,7 @@ from coola.utils.batching import batchify
 from persista.store.base import BaseStore
 from persista.store.codec import JsonCodec
 from persista.store.uri import decode_codec_uri, encode_path_uri
-from persista.store.validation import is_valid_field_name
+from persista.store.validation import check_is_open, is_valid_field_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -51,6 +51,9 @@ _MAX_PUSH_DOWN_CONDITIONS = 100
 _VALUE_COLUMN_TYPES: dict[str, str] = {"json": "JSON", "pickle": "BLOB"}
 
 _DELETE_ALL = "DELETE FROM store"
+# Number of rows that filter() reads from the database at a time.
+_SCAN_BATCH_SIZE = 256
+
 _SELECT_KEYS = "SELECT key FROM store"
 _SELECT_FIRST_KEYS = "SELECT key FROM store ORDER BY key LIMIT ?"
 _SELECT_NEXT_KEYS = "SELECT key FROM store WHERE key > ? ORDER BY key LIMIT ?"
@@ -519,6 +522,21 @@ class SQLStore(BaseStore):
         """
 
     @abstractmethod
+    def _fetch_batches(
+        self, sql: str, params: Sequence[Any], batch_size: int
+    ) -> Iterator[list[tuple[Any, ...]]]:
+        r"""Run a query and read its rows in batches.
+
+        Args:
+            sql: The query.
+            params: The values of its parameters.
+            batch_size: The maximum number of rows per batch.
+
+        Yields:
+            Non-empty lists of rows.
+        """
+
+    @abstractmethod
     def _table_columns(self) -> list[tuple[str, str, bool]]:
         r"""Describe the columns of the table of the store.
 
@@ -644,10 +662,23 @@ class SQLStore(BaseStore):
                 return
             rows = self._fetch(_SELECT_NEXT_KEYS, [rows[-1][0], batch_size])
 
-    def _filter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
-        if not can_push_down(self._codec):
-            return super()._filter_candidates(fields)
-        return self._select_candidates(fields)
+    def _filter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
+        # One query, read in batches: with keyset batches, a database
+        # sorts the matches of an indexed field again for every batch.
+        where, params = build_where(
+            fields if can_push_down(self._codec) else {}, self._filter_condition
+        )
+        query = f"{_SELECT_ALL} WHERE {where}" if where else _SELECT_ALL
+        matches: dict[str, dict[str, Any]] = {}
+        with self._guard:
+            check_is_open(self)
+            for rows in self._fetch_batches(query, params, _SCAN_BATCH_SIZE):
+                matches.update(select(dict(rows)))
+        return matches
 
     ###########################
     #     Template helpers    #
@@ -676,21 +707,6 @@ class SQLStore(BaseStore):
         """
         placeholders = ", ".join("?" * len(keys))
         self._execute(f"{_DELETE_ALL} WHERE key IN ({placeholders})", keys)
-
-    def _select_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
-        r"""Select with one query the rows that may match a filter.
-
-        Args:
-            fields: The value that each field must be equal to.
-
-        Yields:
-            A superset of the matching pairs, in one batch, if it is not
-            empty.
-        """
-        where, params = build_where(fields, self._filter_condition)
-        sql = f"{_SELECT_ALL} WHERE {where}" if where else _SELECT_ALL
-        if rows := self._fetch(sql, params):
-            yield dict(rows)
 
     def _safe_database(self) -> Path | str:
         r"""Return the location of the database as a repr, a log message
