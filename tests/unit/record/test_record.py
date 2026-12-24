@@ -382,3 +382,16 @@ def test_record_asdict_is_not_supported() -> None:
 def test_record_astuple_is_not_supported() -> None:
     with pytest.raises(TypeError, match=r"cannot pickle 'mappingproxy' object"):
         astuple(Record(id="abc"))
+
+
+@pytest.mark.parametrize("record_id", [1, None, b"1"])
+def test_record_id_not_str_raises(record_id: object) -> None:
+    with pytest.raises(TypeError, match=r"id"):
+        Record(id=record_id)
+
+
+def test_record_id_str_subclass() -> None:
+    class Name(str):
+        __slots__ = ()
+
+    assert Record(id=Name("1")).id == "1"

@@ -13,10 +13,10 @@ from persista.store.sql import (
     _is_unicode,
     build_where,
     can_push_down,
-    check_table_layout,
     decode_sql_uri,
     encode_sql_uri,
     select_push_down_fields,
+    validate_table_layout,
     value_column_type,
 )
 
@@ -98,9 +98,9 @@ def test_value_column_type_text_type() -> None:
     assert value_column_type(OtherCodec(), text_type="VARCHAR") == "VARCHAR"
 
 
-########################################
-#     Tests for check_table_layout     #
-########################################
+###########################################
+#     Tests for validate_table_layout     #
+###########################################
 
 
 @pytest.mark.parametrize(
@@ -111,8 +111,8 @@ def test_value_column_type_text_type() -> None:
         pytest.param([("KEY", "text", True), ("Value", "json", False)], id="other_case"),
     ],
 )
-def test_check_table_layout(columns: list[tuple[str, str, bool]]) -> None:
-    check_table_layout(columns, codec=JsonCodec(), key_type="TEXT", database="db")
+def test_validate_table_layout(columns: list[tuple[str, str, bool]]) -> None:
+    validate_table_layout(columns, codec=JsonCodec(), key_type="TEXT", database="db")
 
 
 @pytest.mark.parametrize(
@@ -129,36 +129,40 @@ def test_check_table_layout(columns: list[tuple[str, str, bool]]) -> None:
         pytest.param([("key", "TEXT", True), ("value", "BLOB", False)], id="value_type"),
     ],
 )
-def test_check_table_layout_mismatch(columns: list[tuple[str, str, bool]]) -> None:
+def test_validate_table_layout_mismatch(columns: list[tuple[str, str, bool]]) -> None:
     with pytest.raises(ValueError, match=r"The table 'store' of 'db' does not match the codec"):
-        check_table_layout(columns, codec=JsonCodec(), key_type="TEXT", database="db")
+        validate_table_layout(columns, codec=JsonCodec(), key_type="TEXT", database="db")
 
 
-def test_check_table_layout_error_message() -> None:
+def test_validate_table_layout_error_message() -> None:
     with pytest.raises(
         ValueError,
         match=r"expected the columns \(key TEXT PRIMARY KEY, value BLOB\), "
         r"found \(key TEXT PRIMARY KEY, value JSON\)",
     ):
-        check_table_layout(COLUMNS, codec=PickleCodec(), key_type="TEXT", database="db")
+        validate_table_layout(COLUMNS, codec=PickleCodec(), key_type="TEXT", database="db")
 
 
-def test_check_table_layout_error_message_names_the_table() -> None:
+def test_validate_table_layout_error_message_names_the_table() -> None:
     with pytest.raises(ValueError, match=r"The table 'documents' of 'db' does not match"):
-        check_table_layout([], codec=JsonCodec(), key_type="TEXT", database="db", table="documents")
+        validate_table_layout(
+            [], codec=JsonCodec(), key_type="TEXT", database="db", table="documents"
+        )
 
 
 @pytest.mark.parametrize(
     ("codec", "value_type"), [(JsonCodec(), "JSONB"), (PickleCodec(), "BYTEA")]
 )
-def test_check_table_layout_value_type(codec: Codec, value_type: str) -> None:
+def test_validate_table_layout_value_type(codec: Codec, value_type: str) -> None:
     columns = [("key", "text", True), ("value", value_type.lower(), False)]
-    check_table_layout(columns, codec=codec, key_type="TEXT", database="db", value_type=value_type)
+    validate_table_layout(
+        columns, codec=codec, key_type="TEXT", database="db", value_type=value_type
+    )
 
 
-def test_check_table_layout_value_type_mismatch() -> None:
+def test_validate_table_layout_value_type_mismatch() -> None:
     with pytest.raises(ValueError, match=r"expected the columns .*value JSONB"):
-        check_table_layout(
+        validate_table_layout(
             COLUMNS, codec=JsonCodec(), key_type="TEXT", database="db", value_type="JSONB"
         )
 

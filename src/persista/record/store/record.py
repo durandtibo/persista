@@ -14,9 +14,9 @@ from coola.validation import validate_gt, validate_int
 from persista.record.record import Record
 from persista.store.plan import collect_items
 from persista.store.validation import (
-    check_is_open,
-    normalize_on_conflict,
+    validate_is_open,
     validate_keys,
+    validate_on_conflict,
 )
 
 if TYPE_CHECKING:
@@ -111,10 +111,12 @@ class RecordStore(MultilineDisplayMixin):
 
             ```
         """
+        validate_is_open(self._store)
         self._store.set(record.id, self._to_value(record), on_conflict=on_conflict)
 
     async def aset(self, record: Record, *, on_conflict: OnConflict = "overwrite") -> None:
         r"""Async equivalent of :meth:`set`."""
+        validate_is_open(self._store)
         await self._store.aset(record.id, self._to_value(record), on_conflict=on_conflict)
 
     def set_many(self, records: list[Record], *, on_conflict: OnConflict = "overwrite") -> None:
@@ -137,14 +139,16 @@ class RecordStore(MultilineDisplayMixin):
                 once in ``records``. Nothing is written.
             ValueError: If ``on_conflict`` is not a valid strategy.
         """
-        on_conflict = normalize_on_conflict(on_conflict)
+        validate_is_open(self._store)
+        validate_on_conflict(on_conflict)
         self._store.set_many(self._collect(records, on_conflict), on_conflict=on_conflict)
 
     async def aset_many(
         self, records: list[Record], *, on_conflict: OnConflict = "overwrite"
     ) -> None:
         r"""Async equivalent of :meth:`set_many`."""
-        on_conflict = normalize_on_conflict(on_conflict)
+        validate_is_open(self._store)
+        validate_on_conflict(on_conflict)
         await self._store.aset_many(self._collect(records, on_conflict), on_conflict=on_conflict)
 
     def set_batches(
@@ -195,10 +199,10 @@ class RecordStore(MultilineDisplayMixin):
 
             ```
         """
-        check_is_open(self._store)
+        validate_is_open(self._store)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
-        on_conflict = normalize_on_conflict(on_conflict)
+        validate_on_conflict(on_conflict)
         for batch in batchify(records, size=batch_size):
             self.set_many(list(batch), on_conflict=on_conflict)
 
@@ -210,10 +214,10 @@ class RecordStore(MultilineDisplayMixin):
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         r"""Async equivalent of :meth:`set_batches`."""
-        check_is_open(self._store)
+        validate_is_open(self._store)
         validate_int(batch_size, name="batch_size")
         validate_gt(batch_size, 0, name="batch_size")
-        on_conflict = normalize_on_conflict(on_conflict)
+        validate_on_conflict(on_conflict)
         for batch in batchify(records, size=batch_size):
             await self.aset_many(list(batch), on_conflict=on_conflict)
 
@@ -252,6 +256,7 @@ class RecordStore(MultilineDisplayMixin):
             TypeError: If ``record_ids`` is a single ``str``, or if an ID
                 is not a ``str``.
         """
+        validate_is_open(self._store)
         record_ids = validate_keys(record_ids)
         return [
             self._from_value(record_id, value) if value is not None else None
@@ -260,6 +265,7 @@ class RecordStore(MultilineDisplayMixin):
 
     async def aget_many(self, record_ids: list[str]) -> list[Record | None]:
         r"""Async equivalent of :meth:`get_many`."""
+        validate_is_open(self._store)
         record_ids = validate_keys(record_ids)
         return [
             self._from_value(record_id, value) if value is not None else None
@@ -489,7 +495,7 @@ class RecordStore(MultilineDisplayMixin):
 
         Args:
             records: The records to convert.
-            on_conflict: The normalized strategy used to resolve the
+            on_conflict: The strategy used to resolve the
                 records that share an ``id``.
 
         Returns:
@@ -501,7 +507,7 @@ class RecordStore(MultilineDisplayMixin):
             RuntimeError: If the underlying store is closed.
         """
         # A closed store raises the same error as for any other write.
-        check_is_open(self._store)
+        validate_is_open(self._store)
         return collect_items(
             ((record.id, self._to_value(record)) for record in records), on_conflict
         )

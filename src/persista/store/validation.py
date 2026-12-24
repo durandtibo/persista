@@ -5,10 +5,9 @@ from __future__ import annotations
 
 __all__ = [
     "ON_CONFLICT_VALUES",
-    "check_is_open",
     "is_valid_field_name",
-    "normalize_on_conflict",
     "validate_field_name",
+    "validate_is_open",
     "validate_key",
     "validate_keys",
     "validate_namespace",
@@ -17,7 +16,7 @@ __all__ = [
 ]
 
 import re
-from typing import TYPE_CHECKING, cast, get_args
+from typing import TYPE_CHECKING, get_args
 
 from coola.validation import validate_in
 
@@ -31,34 +30,6 @@ if TYPE_CHECKING:
 ON_CONFLICT_VALUES = sorted(get_args(OnConflict))
 
 _FIELD_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-
-def normalize_on_conflict(on_conflict: str) -> OnConflict:
-    """Normalize and validate an ``on_conflict`` value.
-
-    Args:
-        on_conflict: The value to normalize. Matched
-            case-insensitively, with leading/trailing whitespace
-            stripped.
-
-    Returns:
-        The normalized value, one of :data:`ON_CONFLICT_VALUES`.
-
-    Raises:
-        ValueError: If the normalized value is not one of
-            :data:`ON_CONFLICT_VALUES`.
-
-    Example:
-        ```pycon
-        >>> from persista.store.validation import normalize_on_conflict
-        >>> normalize_on_conflict(" Overwrite ")
-        'overwrite'
-
-        ```
-    """
-    normalized = on_conflict.lower().strip()
-    validate_on_conflict(normalized)
-    return cast("OnConflict", normalized)
 
 
 def validate_on_conflict(on_conflict: str) -> None:
@@ -275,7 +246,7 @@ def validate_table_name(name: str) -> None:
         raise ValueError(msg)
 
 
-def check_is_open(store: BaseStore) -> None:
+def validate_is_open(store: BaseStore) -> None:
     """Check that a store is open, raising if it is not.
 
     Args:
@@ -287,10 +258,10 @@ def check_is_open(store: BaseStore) -> None:
     Example:
         ```pycon
         >>> from persista.store import InMemoryStore
-        >>> from persista.store.validation import check_is_open
+        >>> from persista.store.validation import validate_is_open
         >>> store = InMemoryStore()
         >>> with store:
-        ...     check_is_open(store)
+        ...     validate_is_open(store)
         ...
 
         ```

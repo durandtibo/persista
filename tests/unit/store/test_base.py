@@ -892,12 +892,29 @@ def test_base_store_set_many_overwrite_uses_put_many(store: DictStore) -> None:
     assert store.calls == [("put_many", {"4": '{"a": 4}', "5": '{"a": 5}'})]
 
 
-@pytest.mark.parametrize("on_conflict", ["raise", "skip", "merge", " Merge "])
+@pytest.mark.parametrize("on_conflict", ["raise", "skip", "merge"])
 def test_base_store_set_many_conflict_strategy_uses_update(
     store: DictStore, on_conflict: str
 ) -> None:
     store.set_many({"4": {"a": 4}, "5": {"a": 5}}, on_conflict=on_conflict)
     assert store.calls == [("update", ["4", "5"])]
+
+
+@pytest.mark.parametrize("on_conflict", [" Merge ", "SKIP", "bogus", None])
+def test_base_store_set_many_inexact_on_conflict_raises(store: DictStore, on_conflict: str) -> None:
+    with pytest.raises(ValueError, match=r"on_conflict must be one of"):
+        store.set_many({"4": {"a": 4}}, on_conflict=on_conflict)
+    assert store.calls == []
+
+
+def test_base_store_set_closed_unhashable_key_raises() -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        DictStore().set(["a"], {})
+
+
+async def test_base_store_aset_closed_unhashable_key_raises() -> None:
+    with pytest.raises(RuntimeError, match=r"not open"):
+        await DictStore().aset(["a"], {})
 
 
 def test_base_store_set_many_invalid_value_writes_nothing(store: DictStore) -> None:

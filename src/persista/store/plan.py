@@ -7,7 +7,7 @@ __all__ = ["build_plan", "collect_items"]
 
 from typing import TYPE_CHECKING, Any
 
-from persista.store.codec import check_is_dict, payload_decoder
+from persista.store.codec import payload_decoder, validate_is_dict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -123,8 +123,8 @@ def collect_items(
         if key not in items or on_conflict == "overwrite":
             items[key] = value
         elif on_conflict == "merge":
-            check_is_dict(items[key])
-            check_is_dict(value)
+            validate_is_dict(items[key])
+            validate_is_dict(value)
             items[key] = {**items[key], **value}
         elif on_conflict == "raise":
             duplicates.add(key)

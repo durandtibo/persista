@@ -14,8 +14,8 @@ from persista.cache.memoize import (
     _is_async_callable,
     _is_generator_callable,
     build_key_function,
-    check_memoize_options,
     memoize_with,
+    validate_memoize_options,
 )
 from persista.utils.canonical import hash_canonical
 
@@ -460,9 +460,9 @@ def test_bind_arguments_positional_only_without_var_keyword() -> None:
         _bind_arguments(inspect.signature(func), (), {"a": 1})
 
 
-###########################################
-#     Tests for check_memoize_options     #
-###########################################
+##############################################
+#     Tests for validate_memoize_options     #
+##############################################
 
 
 @pytest.mark.parametrize(
@@ -473,21 +473,21 @@ def test_bind_arguments_positional_only_without_var_keyword() -> None:
         pytest.param((), str, id="key"),
     ],
 )
-def test_check_memoize_options_valid(ignore: list[str], key: Callable[..., str] | None) -> None:
-    check_memoize_options(ignore=ignore, key=key)
+def test_validate_memoize_options_valid(ignore: list[str], key: Callable[..., str] | None) -> None:
+    validate_memoize_options(ignore=ignore, key=key)
 
 
 @pytest.mark.parametrize("ignore", ["client", ""])
-def test_check_memoize_options_ignore_str(ignore: str) -> None:
+def test_validate_memoize_options_ignore_str(ignore: str) -> None:
     with pytest.raises(
         TypeError, match=r"ignore must be a collection of parameter names, not a str"
     ):
-        check_memoize_options(ignore=ignore, key=None)
+        validate_memoize_options(ignore=ignore, key=None)
 
 
-def test_check_memoize_options_ignore_and_key() -> None:
+def test_validate_memoize_options_ignore_and_key() -> None:
     with pytest.raises(ValueError, match=r"ignore and key cannot be used together"):
-        check_memoize_options(ignore=["x"], key=str)
+        validate_memoize_options(ignore=["x"], key=str)
 
 
 ##################################

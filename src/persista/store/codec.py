@@ -12,10 +12,10 @@ __all__ = [
     "Codec",
     "JsonCodec",
     "PickleCodec",
-    "check_is_dict",
-    "check_json_content",
     "payload_decoder",
     "validate_codec",
+    "validate_is_dict",
+    "validate_json_content",
 ]
 
 import json
@@ -41,7 +41,7 @@ _OPEN_BRACE = ord("{")
 _CODEC_NAME = re.compile(r"[a-z0-9+.-]+")
 
 
-def check_is_dict(value: Any) -> None:
+def validate_is_dict(value: Any) -> None:
     r"""Check that a value of a store is a ``dict``.
 
     Args:
@@ -52,9 +52,9 @@ def check_is_dict(value: Any) -> None:
 
     Example:
         ```pycon
-        >>> from persista.store.codec import check_is_dict
-        >>> check_is_dict({"title": "Intro to Python"})
-        >>> check_is_dict(["Intro to Python"])
+        >>> from persista.store.codec import validate_is_dict
+        >>> validate_is_dict({"title": "Intro to Python"})
+        >>> validate_is_dict(["Intro to Python"])
         Traceback (most recent call last):
             ...
         TypeError: A value must be a dict, not list
@@ -66,7 +66,7 @@ def check_is_dict(value: Any) -> None:
         raise TypeError(msg)
 
 
-def check_json_content(value: dict[str, Any]) -> None:
+def validate_json_content(value: dict[str, Any]) -> None:
     r"""Check that encoding a value as JSON loses no data.
 
     This function only checks what :func:`json.dumps` accepts without
@@ -85,9 +85,9 @@ def check_json_content(value: dict[str, Any]) -> None:
 
     Example:
         ```pycon
-        >>> from persista.store.codec import check_json_content
-        >>> check_json_content({"tags": ["python"]})
-        >>> check_json_content({"authors": [{1: "Alice"}]})
+        >>> from persista.store.codec import validate_json_content
+        >>> validate_json_content({"tags": ["python"]})
+        >>> validate_json_content({"authors": [{1: "Alice"}]})
         Traceback (most recent call last):
             ...
         TypeError: dict keys must be str, not int: 1
@@ -99,17 +99,17 @@ def check_json_content(value: dict[str, Any]) -> None:
     while stack:
         obj = stack.pop()
         if isinstance(obj, dict):
-            _check_json_keys(obj)
+            _validate_json_keys(obj)
             obj = obj.values()
         for item in obj:
             if isinstance(item, str):
                 if not str.isascii(item):
-                    _check_no_surrogate(item)
+                    _validate_no_surrogate(item)
             elif isinstance(item, (dict, list, tuple)):
                 stack.append(item)
 
 
-def _check_json_keys(mapping: dict[Any, Any]) -> None:
+def _validate_json_keys(mapping: dict[Any, Any]) -> None:
     r"""Check that the keys of a ``dict`` are different JSON strings.
 
     Args:
@@ -128,7 +128,7 @@ def _check_json_keys(mapping: dict[Any, Any]) -> None:
                 raise TypeError(msg)
             has_str_subclass = True
         if not str.isascii(key):
-            _check_no_surrogate(key)
+            _validate_no_surrogate(key)
     # A subclass of str can define its own equality, so two keys of the
     # dict can be one JSON string.
     if has_str_subclass and len({str.__str__(key) for key in mapping}) != len(mapping):
@@ -136,7 +136,7 @@ def _check_json_keys(mapping: dict[Any, Any]) -> None:
         raise ValueError(msg)
 
 
-def _check_no_surrogate(text: str) -> None:
+def _validate_no_surrogate(text: str) -> None:
     r"""Check that a string contains no lone surrogate.
 
     Args:
@@ -351,11 +351,11 @@ class JsonCodec(InlineDisplayMixin):
             ValueError: If ``value`` contains ``NaN``, infinity, a lone
                 surrogate, duplicate JSON keys, or itself.
         """
-        check_is_dict(value)
+        validate_is_dict(value)
         # The encoder runs first: it rejects a value that contains itself,
         # so the walk below always ends.
         payload = _JSON_ENCODER.encode(value)
-        check_json_content(value)
+        validate_json_content(value)
         return payload
 
     def decode(self, payload: str | bytes) -> dict[str, Any]:
@@ -421,7 +421,7 @@ class PickleCodec(InlineDisplayMixin):
                 object that cannot be pickled, such as ``TypeError`` or
                 ``pickle.PicklingError``.
         """
-        check_is_dict(value)
+        validate_is_dict(value)
         return pickle.dumps(value)
 
     def decode(self, payload: str | bytes) -> dict[str, Any]:

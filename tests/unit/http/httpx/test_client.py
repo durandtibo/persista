@@ -13,13 +13,13 @@ from persista.http.httpx.client import (
     AsyncHttpClient,
     HttpClient,
     _cache_key,
-    _check_client_is_open,
     _entry_to_response,
     _is_replayable_body,
     _is_transient_error,
     _plan_retry,
     _prepare_cache_lookup,
     _response_to_entry,
+    _validate_client_is_open,
 )
 from persista.http.retry import IDEMPOTENT_METHODS, RetryPolicy
 from persista.utils.canonical import hash_canonical
@@ -70,9 +70,9 @@ def _cache() -> Cache:
     return cache
 
 
-############################
+###########################
 #       HttpClient        #
-############################
+###########################
 
 
 def test_http_client_no_cache_by_default() -> None:
@@ -172,9 +172,9 @@ def test_http_client_does_not_cache_error_response() -> None:
     assert calls.call_count == 2
 
 
-############################
+###########################
 #     AsyncHttpClient     #
-############################
+###########################
 
 
 async def test_async_http_client_caches_get_on_hit() -> None:
@@ -1867,22 +1867,22 @@ async def test_async_http_client_send_uses_policy() -> None:
     assert len(script.requests) == 1
 
 
-###########################################
-#     Tests for _check_client_is_open     #
-###########################################
+##############################################
+#     Tests for _validate_client_is_open     #
+##############################################
 
 
 @pytest.mark.parametrize("name", ["Client", "AsyncClient"])
-def test_check_client_is_open(name: str) -> None:
-    _check_client_is_open(getattr(httpx, name)())
+def test_validate_client_is_open(name: str) -> None:
+    _validate_client_is_open(getattr(httpx, name)())
 
 
-def test_check_client_is_open_closed() -> None:
+def test_validate_client_is_open_closed() -> None:
     client = httpx.Client()
     client.close()
 
     with pytest.raises(RuntimeError, match=r"the client has been closed"):
-        _check_client_is_open(client)
+        _validate_client_is_open(client)
 
 
 #########################################

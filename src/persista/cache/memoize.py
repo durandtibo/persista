@@ -3,7 +3,7 @@ keys of these calls."""
 
 from __future__ import annotations
 
-__all__ = ["build_key_function", "check_memoize_options", "memoize_with"]
+__all__ = ["build_key_function", "memoize_with", "validate_memoize_options"]
 
 import functools
 import inspect
@@ -80,7 +80,7 @@ def build_key_function(
 
         ```
     """
-    check_memoize_options(ignore=ignore, key=key)
+    validate_memoize_options(ignore=ignore, key=key)
     if key is not None:
         return lambda args, kwargs: key(*args, **kwargs)
 
@@ -234,7 +234,7 @@ def _bind_arguments(
     return call.arguments
 
 
-def check_memoize_options(*, ignore: Collection[str], key: Callable[..., str] | None) -> None:
+def validate_memoize_options(*, ignore: Collection[str], key: Callable[..., str] | None) -> None:
     r"""Check the options of a memoized function that do not depend on
     the function.
 
@@ -248,9 +248,9 @@ def check_memoize_options(*, ignore: Collection[str], key: Callable[..., str] | 
 
     Example:
         ```pycon
-        >>> from persista.cache.memoize import check_memoize_options
-        >>> check_memoize_options(ignore=("client",), key=None)
-        >>> check_memoize_options(ignore="client", key=None)
+        >>> from persista.cache.memoize import validate_memoize_options
+        >>> validate_memoize_options(ignore=("client",), key=None)
+        >>> validate_memoize_options(ignore="client", key=None)
         Traceback (most recent call last):
             ...
         TypeError: ignore must be a collection of parameter names, not a str: 'client'
@@ -318,7 +318,7 @@ def memoize_with(
     """
     if ttl is not DEFAULT:
         validate_ttl(ttl)
-    check_memoize_options(ignore=ignore, key=key)
+    validate_memoize_options(ignore=ignore, key=key)
     # Read once: the decorator can be applied to several functions.
     ignored = frozenset(ignore)
 

@@ -9,10 +9,9 @@ import pytest
 from persista.store import InMemoryStore
 from persista.store.validation import (
     ON_CONFLICT_VALUES,
-    check_is_open,
     is_valid_field_name,
-    normalize_on_conflict,
     validate_field_name,
+    validate_is_open,
     validate_key,
     validate_keys,
     validate_namespace,
@@ -28,39 +27,6 @@ logger = logging.getLogger(__name__)
 
 class StrKey(enum.StrEnum):
     USER = "user"
-
-
-################################
-#     normalize_on_conflict    #
-################################
-
-
-@pytest.mark.parametrize("on_conflict", ["raise", "skip", "overwrite", "merge"])
-def test_normalize_on_conflict_valid(on_conflict: str) -> None:
-    assert normalize_on_conflict(on_conflict) == on_conflict
-
-
-@pytest.mark.parametrize("on_conflict", ["RAISE", "Skip", "OverWrite", "MERGE"])
-def test_normalize_on_conflict_case_insensitive(on_conflict: str) -> None:
-    assert normalize_on_conflict(on_conflict) == on_conflict.lower()
-
-
-def test_normalize_on_conflict_strips_whitespace() -> None:
-    assert normalize_on_conflict("  overwrite  ") == "overwrite"
-
-
-def test_normalize_on_conflict_strips_whitespace_and_lowercases() -> None:
-    assert normalize_on_conflict("  Skip\n") == "skip"
-
-
-def test_normalize_on_conflict_invalid() -> None:
-    with pytest.raises(ValueError, match=r"on_conflict must be one of .*, got 'bogus'"):
-        normalize_on_conflict("bogus")
-
-
-def test_normalize_on_conflict_empty_string() -> None:
-    with pytest.raises(ValueError, match=r"on_conflict must be one of .*, got ''"):
-        normalize_on_conflict("")
 
 
 ################################
@@ -245,9 +211,9 @@ def test_validate_field_name_invalid(name: str) -> None:
         validate_field_name(name)
 
 
-###############################
+################################
 #     validate_table_name      #
-###############################
+################################
 
 
 def test_validate_table_name_accepts_valid_identifier() -> None:
@@ -265,29 +231,29 @@ def test_validate_table_name_rejects_leading_digit() -> None:
         validate_table_name("2store")
 
 
-###############################
-#     check_is_open            #
-###############################
+###################################
+#     validate_is_open            #
+###################################
 
 
-def test_check_is_open_does_not_raise_when_open() -> None:
+def test_validate_is_open_does_not_raise_when_open() -> None:
     store = InMemoryStore()
     with store:
-        check_is_open(store)
+        validate_is_open(store)
 
 
-def test_check_is_open_raises_when_closed() -> None:
+def test_validate_is_open_raises_when_closed() -> None:
     store = InMemoryStore()
     with pytest.raises(RuntimeError, match="is not open"):
-        check_is_open(store)
+        validate_is_open(store)
 
 
-def test_check_is_open_raises_after_close() -> None:
+def test_validate_is_open_raises_after_close() -> None:
     store = InMemoryStore()
     store.open()
     store.close()
     with pytest.raises(RuntimeError, match="is not open"):
-        check_is_open(store)
+        validate_is_open(store)
 
 
 #########################################

@@ -12,10 +12,10 @@ __all__ = [
     "SQLStore",
     "build_where",
     "can_push_down",
-    "check_table_layout",
     "decode_sql_uri",
     "encode_sql_uri",
     "select_push_down_fields",
+    "validate_table_layout",
     "value_column_type",
 ]
 
@@ -28,7 +28,7 @@ from coola.utils.batching import batchify
 from persista.store.base import BaseStore
 from persista.store.codec import JsonCodec
 from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
-from persista.store.validation import check_is_open, is_valid_field_name
+from persista.store.validation import is_valid_field_name, validate_is_open
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -85,7 +85,7 @@ def value_column_type(codec: Codec, *, text_type: str = "TEXT") -> str:
     return "BLOB" if codec.binary else text_type
 
 
-def check_table_layout(
+def validate_table_layout(
     columns: Sequence[tuple[str, str, bool]],
     *,
     codec: Codec,
@@ -116,8 +116,8 @@ def check_table_layout(
     Example:
         ```pycon
         >>> from persista.store import JsonCodec
-        >>> from persista.store.sql import check_table_layout
-        >>> check_table_layout(
+        >>> from persista.store.sql import validate_table_layout
+        >>> validate_table_layout(
         ...     [("key", "TEXT", True), ("value", "JSON", False)],
         ...     codec=JsonCodec(),
         ...     key_type="TEXT",
@@ -549,7 +549,7 @@ class SQLStore(BaseStore):
                 )
                 # Read again: another writer may have created the table.
                 columns = self._table_columns()
-        check_table_layout(
+        validate_table_layout(
             columns, codec=self._codec, key_type=self._key_type, database=self._safe_database()
         )
 
@@ -639,7 +639,7 @@ class SQLStore(BaseStore):
         query = f"{_SELECT_ALL} WHERE {where}" if where else _SELECT_ALL
         matches: dict[str, dict[str, Any]] = {}
         with self._guard:
-            check_is_open(self)
+            validate_is_open(self)
             for rows in self._fetch_batches(query, params, _SCAN_BATCH_SIZE):
                 matches.update(select(dict(rows)))
         return matches

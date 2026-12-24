@@ -71,7 +71,7 @@
   example `persista.store.validation`), as public functions (no leading underscore) with their
   own tests, not as private functions imported across modules.
 - Reuse the validation helpers (`persista.store.validation`, for example `validate_key`,
-  `check_is_open` or `normalize_on_conflict`) instead of writing the same check again.
+  `validate_is_open` or `validate_on_conflict`) instead of writing the same check again.
 - Do not add a validator that is one `isinstance` or one comparison. For a new type, range or
   membership check, use `coola.validation` (for example `validate_int`, `validate_gt` or
   `validate_in`) instead of writing the `raise` yourself.

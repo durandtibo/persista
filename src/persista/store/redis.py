@@ -15,7 +15,7 @@ from coola.utils.batching import batchify
 from persista.store.base import BaseStore
 from persista.store.loop_clients import LoopClients
 from persista.store.uri import split_uri
-from persista.store.validation import check_is_open, validate_namespace
+from persista.store.validation import validate_is_open, validate_namespace
 from persista.utils.imports import check_redis, is_redis_available
 
 if TYPE_CHECKING:
@@ -260,7 +260,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
 
     def _open(self) -> None:
         check_redis()
-        _check_url(self._url)
+        _validate_url(self._url)
         self._client = redis.Redis.from_url(self._url, **self._kwargs)
         # Connect now, so that a wrong address or password fails here. A
         # user who may not run PING is connected and authenticated.
@@ -410,7 +410,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
                 values = await client.mget(self._value_names(raw_keys))
             if batch := _present(_decode_keys(raw_keys), values):
                 yield batch
-                check_is_open(self)
+                validate_is_open(self)
 
     async def _afilter(
         self,
@@ -427,7 +427,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
     async def _aiter_key_batches(self, batch_size: int) -> AsyncGenerator[list[str]]:
         for raw_keys in batchify(await self._asnapshot_keys(), size=batch_size):
             yield _decode_keys(raw_keys)
-            check_is_open(self)
+            validate_is_open(self)
 
     async def _aclose(self) -> None:
         await self._aclients.aclose()
@@ -472,7 +472,7 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
         Raises:
             RuntimeError: If the store is closed or being closed.
         """
-        check_is_open(self)
+        validate_is_open(self)
         return await self._aclients.get()
 
     def _create_async_client(self) -> aredis.Redis:
@@ -629,7 +629,7 @@ def _present(keys: list[str], values: list[Any]) -> dict[str, Payload]:
     return {key: value for key, value in zip(keys, values, strict=True) if value is not None}
 
 
-def _check_url(url: str) -> None:
+def _validate_url(url: str) -> None:
     r"""Check that the host and the port of a URL can be read.
 
     The error of redis-py for such a URL can quote a part of the

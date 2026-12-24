@@ -327,6 +327,9 @@ key already exists:
 - `"skip"`: leave the existing value unchanged
 - `"merge"`: shallow-merge the new value into the existing one; new fields win
 
+The value must be exactly one of these four strings: another case or surrounding spaces raise
+`ValueError`.
+
 ```pycon
 >>> from persista.store import InMemoryStore
 >>> with InMemoryStore() as store:

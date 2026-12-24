@@ -81,6 +81,22 @@ driver is imported when it is first used.
 - A `bool`, a float or another type is refused for every integer setting (`batch_size`,
   `max_retries`, `top_k`, `num_hashes`, ...), and a `bool` for `ttl`.
 - `persista.store.validation.validate_batch_size` is removed.
+- `on_conflict` is exactly `"raise"`, `"skip"`, `"overwrite"` or `"merge"`: the case and the
+  surrounding spaces are no longer ignored, and `persista.store.validation.normalize_on_conflict` is
+  removed.
+- A `Record` whose `id` is not a `str` raises `TypeError` when it is built.
+- A closed store, cache or record store raises `RuntimeError` before its arguments are checked.
+- The functions that validate an argument or a state are named `validate_*`, not `check_*`:
+
+| Old                                            | New                                               |
+| ---------------------------------------------- | ------------------------------------------------- |
+| `persista.store.validation.check_is_open`      | `persista.store.validation.validate_is_open`      |
+| `persista.cache.memoize.check_memoize_options` | `persista.cache.memoize.validate_memoize_options` |
+| `persista.store.codec.check_is_dict`           | `persista.store.codec.validate_is_dict`           |
+| `persista.store.codec.check_json_content`      | `persista.store.codec.validate_json_content`      |
+| `persista.store.sql.check_table_layout`        | `persista.store.sql.validate_table_layout`        |
+
+The `check_<library>` functions of `persista.utils.imports` keep their names.
 
 ## Stores
 
@@ -166,7 +182,7 @@ driver is imported when it is first used.
   raises `TypeError` or `ValueError` otherwise. Any such codec now works with every store: see
   [values and codecs](uguide/store.md#values-and-codecs). Tables and files of the built-in codecs
   keep their layout.
-- `persista.store.sql.check_sql_codec` is removed, and `check_table_layout` takes `value_type`
+- `persista.store.sql.check_sql_codec` is removed, and `validate_table_layout` takes `value_type`
   instead of `column_types`. `persista.store.uri.codec_uri_scheme` and `decode_codec_uri` take the
   scheme of the backend instead of a mapping of schemes.
 
@@ -315,17 +331,17 @@ Behaviour changes:
 
 ## Records
 
-| Removed or changed                                                           | Replacement                               |
-| ---------------------------------------------------------------------------- | ----------------------------------------- |
-| `InMemoryRecordStore()`                                                      | `RecordStore(InMemoryStore())`            |
-| `SQLiteRecordStore(database)`, `DuckDBRecordStore(database)`                 | `RecordStore(SQLiteStore(database))`, ... |
-| `TypedSQLiteRecordStore`, `TypedDuckDBRecordStore`                           | `RecordStore` over a JSON store           |
-| `BaseRecordStore`                                                            | `RecordStore`                             |
-| `persista.record.store.check_is_open`                                        | `persista.store.validation`               |
-| `check_is_closed`                                                            | `not store.closed`                        |
-| `resolve_record_store`, `persista.record.store.factory`                      | [`resolve_object`](#factories)            |
-| `compute_value_frequency(..., hll_precision=...)`, `distinct_count_estimate` | `distinct_count`, which is exact          |
-| `MetadataStats`                                                              | `compute_metadata_stats`                  |
+| Removed or changed                                                           | Replacement                                  |
+| ---------------------------------------------------------------------------- | -------------------------------------------- |
+| `InMemoryRecordStore()`                                                      | `RecordStore(InMemoryStore())`               |
+| `SQLiteRecordStore(database)`, `DuckDBRecordStore(database)`                 | `RecordStore(SQLiteStore(database))`, ...    |
+| `TypedSQLiteRecordStore`, `TypedDuckDBRecordStore`                           | `RecordStore` over a JSON store              |
+| `BaseRecordStore`                                                            | `RecordStore`                                |
+| `persista.record.store.check_is_open`                                        | `persista.store.validation.validate_is_open` |
+| `check_is_closed`                                                            | `not store.closed`                           |
+| `resolve_record_store`, `persista.record.store.factory`                      | [`resolve_object`](#factories)               |
+| `compute_value_frequency(..., hll_precision=...)`, `distinct_count_estimate` | `distinct_count`, which is exact             |
+| `MetadataStats`                                                              | `compute_metadata_stats`                     |
 
 ```pycon
 >>> from persista.record import Record
