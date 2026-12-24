@@ -274,7 +274,7 @@ One branch and one pull request per step, each with its guides, docstrings and m
 | 2    | An unreadable entry is a miss and is purged; `purge` refuses a read-only (F1, F4). | yes (behaviour) | #457 |
 | 3    | Add `ignore_headers` to the cache transports (F3).                                 | no              | #458 |
 | 4    | Close the iterators of the async wrappers (F5).                                    | no              | #459 |
-| 5    | Remove the unused validators of `persista.http.retry` (F6).                        | yes             |      |
+| 5    | Remove the unused validators of `persista.http.retry` (F6).                        | yes             | #460 |
 
 ## 7. Tests and gates
 
