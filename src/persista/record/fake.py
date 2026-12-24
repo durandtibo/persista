@@ -22,6 +22,7 @@ else:  # pragma: no cover
 
 def generate_fake_records(
     n: int = 5,
+    *,
     seed: int | None = None,
 ) -> list[Record]:
     """Generate synthetic Records with Faker-generated metadata.

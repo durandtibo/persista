@@ -612,10 +612,10 @@ async def test_base_store_invalid_on_conflict_raises_async(
     [
         pytest.param(lambda s: s.set("1", {}, "skip"), id="set"),
         pytest.param(lambda s: s.set_many({}, "skip"), id="set_many"),
-        pytest.param(lambda s: s.set_batches([], 32, "skip"), id="set_batches"),
+        pytest.param(lambda s: s.set_batches([], "skip"), id="set_batches"),
         pytest.param(lambda s: s.aset("1", {}, "skip"), id="aset"),
         pytest.param(lambda s: s.aset_many({}, "skip"), id="aset_many"),
-        pytest.param(lambda s: s.aset_batches([], 32, "skip"), id="aset_batches"),
+        pytest.param(lambda s: s.aset_batches([], "skip"), id="aset_batches"),
     ],
 )
 def test_base_store_on_conflict_is_keyword_only(
@@ -1438,7 +1438,9 @@ def test_base_store__matching_items_no_field(store: DictStore) -> None:
 )
 def test_set_batches_duplicate_keys(batch_size: int, on_conflict: str, expected: dict) -> None:
     with DictStore() as store:
-        store.set_batches([("a", {"x": 1}), ("a", {"y": 2})], batch_size, on_conflict=on_conflict)
+        store.set_batches(
+            [("a", {"x": 1}), ("a", {"y": 2})], batch_size=batch_size, on_conflict=on_conflict
+        )
         assert store.get("a") == expected
 
 
@@ -1605,3 +1607,20 @@ def test__display_fields_order() -> None:
 @pytest.mark.parametrize("cls", [InMemoryStore, NullStore])
 def test_repr_shows_codec(cls: type[BaseStore]) -> None:
     assert "codec=PickleCodec()" in repr(cls(codec=PickleCodec()))
+
+
+############################################
+#     Tests for keyword-only arguments     #
+############################################
+
+
+@pytest.mark.parametrize("method", ["values", "avalues", "iter_batches", "aiter_batches"])
+def test_batch_size_is_keyword_only(method: str) -> None:
+    with pytest.raises(TypeError, match=r"positional argument"):
+        getattr(DictStore(), method)(2)
+
+
+@pytest.mark.parametrize("method", ["set_batches", "aset_batches"])
+def test_set_batches_batch_size_is_keyword_only(method: str) -> None:
+    with pytest.raises(TypeError, match=r"positional argument"):
+        getattr(DictStore(), method)([], 2)

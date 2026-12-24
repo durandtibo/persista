@@ -68,6 +68,7 @@ def filter_by_metadata(
 def filter_by_metadata_range(
     records: Iterable[Record],
     metadata_key: str,
+    *,
     lower: Any = None,
     upper: Any = None,
 ) -> list[Record]:

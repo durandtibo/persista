@@ -624,7 +624,7 @@ def test_set_batches_on_conflict(
     expected: dict[str, int],
     batch_size: int,
 ) -> None:
-    filled_store.set_batches(duplicates, batch_size, on_conflict=on_conflict)
+    filled_store.set_batches(duplicates, batch_size=batch_size, on_conflict=on_conflict)
     assert filled_store.get("1") == Record(id="1", metadata=expected)
 
 
@@ -649,7 +649,7 @@ def test_set_batches_invalid_on_conflict_raises(store: RecordStore) -> None:
 
 def test_set_batches_on_conflict_is_keyword_only(store: RecordStore) -> None:
     with pytest.raises(TypeError, match=r"positional argument"):
-        store.set_batches([], 32, "skip")
+        store.set_batches([], "skip")
 
 
 def test_set_batches_closed_store_raises() -> None:
@@ -711,7 +711,7 @@ async def test_aset_batches_on_conflict(
     expected: dict[str, int],
     batch_size: int,
 ) -> None:
-    await filled_store.aset_batches(duplicates, batch_size, on_conflict=on_conflict)
+    await filled_store.aset_batches(duplicates, batch_size=batch_size, on_conflict=on_conflict)
     assert await filled_store.aget("1") == Record(id="1", metadata=expected)
 
 
@@ -736,7 +736,7 @@ async def test_aset_batches_invalid_on_conflict_raises(store: RecordStore) -> No
 
 async def test_aset_batches_on_conflict_is_keyword_only(store: RecordStore) -> None:
     with pytest.raises(TypeError, match=r"positional argument"):
-        await store.aset_batches([], 32, "skip")
+        await store.aset_batches([], "skip")
 
 
 async def test_aset_batches_closed_store_raises() -> None:
@@ -1064,3 +1064,22 @@ def test_read_only_store_rejects_write(call: Callable[[RecordStore], object]) ->
         pytest.raises(PermissionError, match=r"is read-only"),
     ):
         call(store)
+
+
+############################################
+#     Tests for keyword-only arguments     #
+############################################
+
+
+@pytest.mark.parametrize("method", ["values", "avalues", "iter_batches", "aiter_batches"])
+def test_batch_size_is_keyword_only(method: str) -> None:
+    store = RecordStore(InMemoryStore())
+    with pytest.raises(TypeError, match=r"positional argument"):
+        getattr(store, method)(2)
+
+
+@pytest.mark.parametrize("method", ["set_batches", "aset_batches"])
+def test_set_batches_batch_size_is_keyword_only(method: str) -> None:
+    store = RecordStore(InMemoryStore())
+    with pytest.raises(TypeError, match=r"positional argument"):
+        getattr(store, method)([], 2)

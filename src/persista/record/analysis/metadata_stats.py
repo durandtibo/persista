@@ -223,7 +223,7 @@ class _MetadataStats:
 
 
 def compute_metadata_stats(
-    records: Iterable[Record], n_sample_values: int | None = 3
+    records: Iterable[Record], *, n_sample_values: int | None = 3
 ) -> dict[str, Any]:
     """Compute metadata health/statistics over a stream of records.
 

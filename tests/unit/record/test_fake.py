@@ -189,3 +189,9 @@ NOT_INTS = [True, 1.5, math.nan, "1"]
 def test_generate_fake_records_n_not_an_int(value: object) -> None:
     with pytest.raises(TypeError, match=r"n must be an int"):
         generate_fake_records(n=value)
+
+
+@faker_available
+def test_generate_fake_records_seed_is_keyword_only() -> None:
+    with pytest.raises(TypeError, match=r"positional argument"):
+        generate_fake_records(1, 0)

@@ -10,7 +10,7 @@ of `persista` itself.
 ## Overview
 
 Several `persista` stores and utilities depend on optional packages (`duckdb`, `faker`,
-`httpx`, `lmdb`, `psycopg`, `redis`, `requests`, `rich`). `persista.testing.fixtures`
+`httpx`, `lmdb`, `psycopg`, `redis`, `rich`). `persista.testing.fixtures`
 exposes, for each of these, a pair of `pytest` markers:
 
 - `<dep>_available`: skip the test unless `<dep>` is installed
@@ -77,7 +77,7 @@ def test_lmdb_store_requires_lmdb():
 
 ## Available Markers
 
-Markers are provided for: `duckdb`, `faker`, `httpx`, `lmdb`, `psycopg`, `redis`, `requests`,
+Markers are provided for: `duckdb`, `faker`, `httpx`, `lmdb`, `psycopg`, `redis`,
 and `rich`. Import them directly from `persista.testing.fixtures`, for example:
 
 ```python

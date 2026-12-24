@@ -632,3 +632,8 @@ NOT_INTS = [True, 1.5, math.nan, "1"]
 def test_compute_metadata_stats_n_sample_values_not_an_int(value: object) -> None:
     with pytest.raises(TypeError, match=r"n_sample_values must be an int"):
         compute_metadata_stats([], n_sample_values=value)
+
+
+def test_compute_metadata_stats_n_sample_values_is_keyword_only() -> None:
+    with pytest.raises(TypeError, match=r"positional argument"):
+        compute_metadata_stats([], 2)

@@ -265,7 +265,7 @@ def test_set_many_on_conflict_is_keyword_only(store: BaseStore) -> None:
 
 def test_set_batches_on_conflict_is_keyword_only(store: BaseStore) -> None:
     with pytest.raises(TypeError, match=r"positional argument"):
-        store.set_batches([("1", {"text": "hello"})], 32, "skip")
+        store.set_batches([("1", {"text": "hello"})], "skip")
 
 
 async def test_aset_on_conflict_is_keyword_only(store: BaseStore) -> None:
@@ -280,7 +280,7 @@ async def test_aset_many_on_conflict_is_keyword_only(store: BaseStore) -> None:
 
 async def test_aset_batches_on_conflict_is_keyword_only(store: BaseStore) -> None:
     with pytest.raises(TypeError, match=r"positional argument"):
-        await store.aset_batches([("1", {"text": "hello"})], 32, "skip")
+        await store.aset_batches([("1", {"text": "hello"})], "skip")
 
 
 def test_set_batches_empty_closed_store_raises(unopened_store: BaseStore) -> None:
