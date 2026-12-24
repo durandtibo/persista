@@ -272,7 +272,7 @@ One branch and one pull request per step, each with its guides, docstrings and m
 | ---- | ---------------------------------------------------------------------------------- | --------------- | ---- |
 | 1    | Add `DecodeError`, and refuse a payload that is not a `dict` (F2).                 | yes             | #456 |
 | 2    | An unreadable entry is a miss and is purged; `purge` refuses a read-only (F1, F4). | yes (behaviour) | #457 |
-| 3    | Add `ignore_headers` to the cache transports (F3).                                 | no              |      |
+| 3    | Add `ignore_headers` to the cache transports (F3).                                 | no              | #458 |
 | 4    | Close the iterators of the async wrappers (F5).                                    | no              |      |
 | 5    | Remove the unused validators of `persista.http.retry` (F6).                        | yes             |      |
 
