@@ -1,21 +1,15 @@
 # HTTP Utilities
 
-:book: This page describes the HTTP helpers in `persista.http.httpx` and
-`persista.http.requests`, which send requests with automatic retries on top of
-[`httpx`](https://www.python-httpx.org/) or [`requests`](https://requests.readthedocs.io/).
+:book: This page describes the HTTP clients of `persista.http.httpx`, which send requests with
+automatic retries on top of [`httpx`](https://www.python-httpx.org/).
 
-**Prerequisites:** You'll need to know a bit of Python. Depending on which helper you use, you
-need the `requests` extra (`persista[requests]`) or the `httpx` extra (`persista[httpx]`)
+**Prerequisites:** You'll need to know a bit of Python, and the `httpx` extra (`persista[httpx]`)
 installed.
 
 ## Overview
 
-`persista` adds retries to the HTTP library that your project already uses:
-
-- `persista.http.httpx`: `HttpClient` and `AsyncHttpClient`, wrappers around `httpx.Client` and
-  `httpx.AsyncClient`, for any HTTP method, with an optional response cache;
-- `persista.http.requests`: `fetch_response`, built on `requests`, which
-  retry `GET` requests only and have no cache.
+`persista.http.httpx` provides `HttpClient` and `AsyncHttpClient`, wrappers around `httpx.Client` and
+`httpx.AsyncClient`, which add retries, for any HTTP method, with an optional response cache.
 
 ## Properties
 
@@ -24,8 +18,8 @@ What the HTTP helpers guarantee, and where each guarantee stops. The
 
 | Property      | Guarantee                                                                                                                                                                   | Limits                                                                                                                                                                                                                                         |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Transparent   | A request behaves as with the wrapped `httpx` client (timeout, headers, authentication) or `requests` session, plus retries and, with `httpx`, an optional cache.           | A 4xx or 5xx response raises `httpx.HTTPStatusError`. On a cache hit, nothing is sent: the response hooks of the client do not run and its cookies are not updated.                                                                            |
-| Safe retries  | Only the idempotent methods are retried unless you say otherwise, with the same rule for every client. The delay is never negative and at most `max_delay`.                 | A method that HTTP defines as idempotent may not be on your server. `fetch_response` only sends `GET`, and the retries of an adapter of your `requests` session add to its own.                                                                |
+| Transparent   | A request behaves as with the wrapped `httpx` client (timeout, headers, authentication) plus retries and an optional cache.                                                 | A 4xx or 5xx response raises `httpx.HTTPStatusError`. On a cache hit, nothing is sent: the response hooks of the client do not run and its cookies are not updated.                                                                            |
+| Safe retries  | Only the idempotent methods are retried unless you say otherwise, with the same rule for every client. The delay is never negative and at most `max_delay`.                 | A method that HTTP defines as idempotent may not be on your server.                                                                                                                                                                            |
 | Sound cache   | A cached response is served only for a request with the same method, final URL, headers, body and redirect setting. A request with `auth` or URL credentials is not cached. | A request authenticated by a header or a cookie is cached, under a key that contains them. The key does not describe the [transport](#requests-that-are-not-cached) of the client, and `Cache-Control`, `ETag` and `Vary` are not interpreted. |
 | Same response | A response from the cache has the same status and content as the original, and its methods (`json`, `raise_for_status`) work.                                               | `history`, `extensions` (so the HTTP version and the reason phrase of the server) and `elapsed` are not kept, repeated headers are joined, and the content is [stored decoded](#responses-from-the-cache).                                     |
 
@@ -190,39 +184,10 @@ and `transfer-encoding` headers of the original are not kept, and `content-lengt
 the decoded content. Transport details are not kept either (for example `history`, `extensions`,
 and `elapsed`), and repeated headers are joined into one.
 
-## Fetching with `requests`
-
-`fetch_response` (in `persista.http.requests`) fetches a URL with a `GET` request and returns a
-`requests.Response`:
-
-```python
-from persista.http.requests import fetch_response
-
-response = fetch_response(
-    "https://jsonplaceholder.typicode.com/todos/1",
-    timeout=10,
-    max_retries=5,
-)
-response.json()
-```
-
-`fetch_response` calls `response.raise_for_status()`, so a 4xx or 5xx response raises a
-`requests.HTTPError`. Pass `headers` to set custom request headers, or `session` to reuse an
-existing `requests.Session` (otherwise a temporary session is created and closed automatically).
-
-It retries like the `httpx` clients, with the same `max_retries`, `retry_status_codes` and
-`max_delay`, also with your own `session`. The default status codes are `429`, `500`, `502`, `503`
-and `504`. The delay is the one of the `Retry-After` header (a number of seconds or an HTTP date),
-or `2 ** (n - 1)` seconds before the retry `n`, and at most `max_delay` (60 seconds by default). A
-connection error, a timeout and a truncated response are retried too. It differs in these points:
-
-- it only sends `GET` requests, and has no cache;
-- the retries of an adapter mounted on your `session` add to these.
-
 ## Credentials in Errors and Logs
 
 The log messages of `persista` show a URL without its username and password; the query string is
-kept. The errors of `httpx` and `requests` are not rewritten: their messages (for example the one of
+kept. The errors of `httpx` are not rewritten: their messages (for example the one of
 the error raised for a 4xx or 5xx response, which quotes the URL with its password) and the
 `request` and `response` objects that they carry can contain the credentials of a URL, and the
 request headers. The loggers of these libraries can show URLs too (`httpx` logs each request at the

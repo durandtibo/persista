@@ -22,7 +22,6 @@ LIBRARIES = [
     ("lmdb", "lmdb"),
     ("psycopg", "psycopg[binary]"),
     ("redis", "redis"),
-    ("requests", "requests"),
     ("rich", "rich"),
 ]
 NAMES = [name for name, _ in LIBRARIES]

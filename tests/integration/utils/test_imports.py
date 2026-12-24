@@ -15,8 +15,6 @@ from persista.testing.fixtures import (
     psycopg_not_available,
     redis_available,
     redis_not_available,
-    requests_available,
-    requests_not_available,
     rich_available,
     rich_not_available,
 )
@@ -29,7 +27,6 @@ AVAILABLE = [
     pytest.param("lmdb", marks=lmdb_available),
     pytest.param("psycopg", marks=psycopg_available),
     pytest.param("redis", marks=redis_available),
-    pytest.param("requests", marks=requests_available),
     pytest.param("rich", marks=rich_available),
 ]
 NOT_AVAILABLE = [
@@ -39,7 +36,6 @@ NOT_AVAILABLE = [
     pytest.param("lmdb", marks=lmdb_not_available),
     pytest.param("psycopg", marks=psycopg_not_available),
     pytest.param("redis", marks=redis_not_available),
-    pytest.param("requests", marks=requests_not_available),
     pytest.param("rich", marks=rich_not_available),
 ]
 
