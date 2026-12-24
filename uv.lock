@@ -1312,9 +1312,6 @@ psycopg = [
 redis = [
     { name = "redis", extra = ["hiredis"] },
 ]
-requests = [
-    { name = "requests" },
-]
 rich = [
     { name = "rich" },
 ]
@@ -1359,10 +1356,9 @@ requires-dist = [
     { name = "lmdb", marker = "extra == 'lmdb'", specifier = ">=2.0,<4.0" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'psycopg'", specifier = ">=3.3.10,<4.0" },
     { name = "redis", extras = ["hiredis"], marker = "extra == 'redis'", specifier = ">=8.2.1,<9.0" },
-    { name = "requests", marker = "extra == 'requests'", specifier = ">=2.32,<3.0" },
     { name = "rich", marker = "extra == 'rich'", specifier = ">=15.0,<16.0" },
 ]
-provides-extras = ["duckdb", "faker", "httpx", "lmdb", "psycopg", "redis", "requests", "rich"]
+provides-extras = ["duckdb", "faker", "httpx", "lmdb", "psycopg", "redis", "rich"]
 
 [package.metadata.requires-dev]
 dev = [

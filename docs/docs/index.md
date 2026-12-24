@@ -126,11 +126,10 @@ Time-to-live caching for functions and values, with sync and async variants:
 
 ### 🌐 **HTTP Utilities**
 
-Automatic retries on top of `httpx` or `requests`:
+Automatic retries on top of `httpx`:
 
 - `HttpClient`/`AsyncHttpClient`: wrappers around `httpx.Client`/`httpx.AsyncClient` that retry
   idempotent requests with a bounded delay, with optional response caching via a `Cache`
-- `fetch_response` (`requests`): the same for a `GET` request, without a cache
 
 [Learn more →](uguide/http.md)
 

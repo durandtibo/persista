@@ -15,7 +15,6 @@ __all__ = [
     "check_lmdb",
     "check_psycopg",
     "check_redis",
-    "check_requests",
     "check_rich",
     "is_duckdb_available",
     "is_faker_available",
@@ -23,7 +22,6 @@ __all__ = [
     "is_lmdb_available",
     "is_psycopg_available",
     "is_redis_available",
-    "is_requests_available",
     "is_rich_available",
 ]
 
@@ -267,42 +265,3 @@ def is_redis_available() -> bool:
         ```
     """
     return module_available("redis")
-
-
-####################
-#     requests     #
-####################
-
-
-def check_requests() -> None:
-    r"""Check if the ``requests`` package is installed.
-
-    Raises:
-        RuntimeError: if the ``requests`` package is not installed.
-
-    Example:
-        ```pycon
-        >>> from persista.utils.imports import check_requests
-        >>> check_requests()
-
-        ```
-    """
-    if not is_requests_available():
-        raise_package_missing_error("requests")
-
-
-@availability_cache
-def is_requests_available() -> bool:
-    r"""Indicate if the ``requests`` package can be imported.
-
-    Returns:
-        ``True`` if ``requests`` is available otherwise ``False``.
-
-    Example:
-        ```pycon
-        >>> from persista.utils.imports import is_requests_available
-        >>> is_requests_available()
-
-        ```
-    """
-    return module_available("requests")

@@ -57,7 +57,6 @@ EXTRA_MODULES = {
     "lmdb": "lmdb",
     "psycopg": "psycopg",
     "redis": "redis",
-    "requests": "requests",
     "rich": "rich",
 }
 

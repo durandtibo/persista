@@ -1,7 +1,7 @@
 r"""Contain the retry policy of the HTTP helpers.
 
-The module does not depend on an HTTP library: the ``httpx`` clients and
-the ``requests`` helpers share its rules.
+The module does not depend on an HTTP library: the ``httpx`` clients use
+its rules.
 """
 
 from __future__ import annotations

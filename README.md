@@ -123,11 +123,10 @@ Time-to-live caching for functions and values, with sync and async variants:
 
 ### 🌐 **HTTP Utilities**
 
-Automatic retries on top of `httpx` or `requests`:
+Automatic retries on top of `httpx`:
 
 - `HttpClient`/`AsyncHttpClient`: wrappers around `httpx.Client`/`httpx.AsyncClient` that retry
   idempotent requests with a bounded delay, with optional response caching via a `Cache`
-- `fetch_response` (`requests`): the same for a `GET` request, without a cache
 
 ### 🧾 **Records**
 
@@ -199,16 +198,15 @@ pip install persista[redis,httpx]  # with Redis and httpx support
 
 **Optional dependencies**, enabled per-backend:
 
-| Extra      | Enables                      |
-| ---------- | ---------------------------- |
-| `duckdb`   | DuckDB store                 |
-| `faker`    | Test data generation helpers |
-| `httpx`    | Sync/async HTTP clients      |
-| `lmdb`     | LMDB store                   |
-| `psycopg`  | PostgreSQL store             |
-| `redis`    | Redis store                  |
-| `requests` | Sync HTTP fetch utilities    |
-| `rich`     | Rich-formatted output        |
+| Extra     | Enables                      |
+| --------- | ---------------------------- |
+| `duckdb`  | DuckDB store                 |
+| `faker`   | Test data generation helpers |
+| `httpx`   | Sync/async HTTP clients      |
+| `lmdb`    | LMDB store                   |
+| `psycopg` | PostgreSQL store             |
+| `redis`   | Redis store                  |
+| `rich`    | Rich-formatted output        |
 
 For detailed installation instructions, see the [documentation](https://durandtibo.github.io/persista/).
 

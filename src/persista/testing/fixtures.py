@@ -27,6 +27,7 @@ __all__ = [
 from typing import TYPE_CHECKING
 
 from coola.testing.marks import requires
+from coola.utils.imports import module_available
 
 from persista.utils.imports import (
     is_duckdb_available,
@@ -35,7 +36,6 @@ from persista.utils.imports import (
     is_lmdb_available,
     is_psycopg_available,
     is_redis_available,
-    is_requests_available,
     is_rich_available,
 )
 
@@ -68,7 +68,7 @@ redis_available, redis_not_available = requires(is_redis_available(), "redis")
 
 requests_available: pytest.MarkDecorator
 requests_not_available: pytest.MarkDecorator
-requests_available, requests_not_available = requires(is_requests_available(), "requests")
+requests_available, requests_not_available = requires(module_available("requests"), "requests")
 
 rich_available: pytest.MarkDecorator
 rich_not_available: pytest.MarkDecorator
