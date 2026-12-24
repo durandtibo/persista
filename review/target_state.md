@@ -7,9 +7,9 @@ It replaces the previous target state, whose changes were merged (#405 to #416).
 
 The previous rounds made the behaviour of the backends consistent. What is left is mostly **the
 same behaviour implemented several times**: two async models, two SQL implementations, two ways to
-build a store from a configuration. The aim is one of each: **one place for the async twins, one SQL
-store, one way to configure**. Breaking changes are accepted, and the future state is more important
-than the past one.
+build a store from a configuration, two HTTP clients. The aim is one of each: **one place for the
+async twins, one SQL store, one way to configure, one HTTP client**. Breaking changes are accepted,
+and the future state is more important than the past one.
 
 Items marked **[verified]** were reproduced by throw-away probes (Python 3.14.10, SQLite, DuckDB,
 LMDB, PostgreSQL 16.16, a local Redis server, `redis` 8.2.1, `psycopg` 3.3.11, macOS, 8 cores;
@@ -82,8 +82,8 @@ execute arbitrary code.
 3. **No slower on the sync paths** (`get`, `get_many`, `set_many`, indexed `filter`). The async
    paths of the server stores change, with a measured cost (section 4.1).
 4. **`CLAUDE.md` applies**: keyword-only options, guarded imports, one pull request per change.
-5. **Used by downstream code, so kept**: `persista.http.requests`, `persista.record.analysis`,
-   `persista.record.fake` and `persista.testing`, with their import paths.
+5. **Used by downstream code, so kept**: `persista.record.analysis`, `persista.record.fake` and
+   `persista.testing`, with their import paths.
 
 ## 3. What differs today
 
@@ -98,7 +98,8 @@ execute arbitrary code.
 | F7  | **URIs duplicate the configuration, and lose it.** `store_from_uri(InMemoryStore(codec=PickleCodec()).to_uri())` has a `JsonCodec`, and so does a `NullStore`. `InMemoryStore`, `RedisStore` and `PostgresStore` accept `from_uri("sqlite:/tmp/x.db")`. The guide lists six limitations. The guide also documents `coola.factory.resolve_object`, which has none of them.  | [verified]                             |
 | F8  | **A cache read writes.** `get` deletes an expired entry, and can remove the value that another writer stored in between.                                                                                                                                                                                                                                                   | [reading]                              |
 | F9  | **Checks are not in the same order.** On a closed store, `RecordStore.get_many([1])` and `Cache.get_many([1])` raise `TypeError`, a store raises `RuntimeError`. `set("a", {}, on_conflict=None)` raises `AttributeError`. `Record(id=1, ...)` is accepted and fails when it is stored.                                                                                    | [verified]                             |
-| F10 | **The guides contradict the code.** `uguide/record.md` says that `==` makes `{"x": 1}` equal to `{"x": True}` (it does not). `uguide/store.md` says that the sync PostgreSQL connection is not reopened (the `connection` property reopens it).                                                                                                                            | [verified] (first), [reading] (second) |
+| F10 | **Two HTTP stacks.** `persista.http.requests` is a second client with its own retry loop, errors and extra, sync only, `GET` only, without a cache.                                                                                                                                                                                                                        | [reading]                              |
+| F11 | **The guides contradict the code.** `uguide/record.md` says that `==` makes `{"x": 1}` equal to `{"x": True}` (it does not). `uguide/store.md` says that the sync PostgreSQL connection is not reopened (the `connection` property reopens it).                                                                                                                            | [verified] (first), [reading] (second) |
 
 What is right and must not regress: one public implementation in `BaseStore`; the codec protocol
 that works with every store; one filter predicate applied to decoded values; atomic conflicts with a
@@ -230,7 +231,13 @@ password. This is decision D2.
   `numbers_by_value`) stay, because one is fast on filters and the other gives a hash. One
   parametrised test must state that they agree on every pair of samples that both accept.
 
-### 4.9 Smaller rules
+### 4.9 HTTP
+
+Remove `persista.http.requests`, `fetch_response`, the `requests` extra, its fallback and its
+`is_requests_available`/`check_requests` functions (decision D3). `HttpClient().get(url)` replaces
+it. `persista.http.httpx` keeps its import path.
+
+### 4.10 Smaller rules
 
 - `on_conflict` is exactly one of the four values of `OnConflict` (`coola.validation.validate_in`).
   `normalize_on_conflict` and its case and space folding are removed.
@@ -257,7 +264,6 @@ from persista.store import (
 )
 from persista.cache import MISSING, Cache, cached, get_cache, set_cache
 from persista.http.httpx import AsyncHttpClient, HttpClient  # unchanged
-from persista.http.requests import fetch_response  # unchanged
 from persista.record import Record, filter_by_metadata, sort_by_metadata  # and the other filters
 from persista.record.store import RecordStore
 ```
@@ -272,17 +278,18 @@ One branch and one pull request per step. Each step updates the guides, the docs
 migration page and, where it names something removed, `CLAUDE.md`. The order keeps every step
 releasable.
 
-| Step | Change                                                                                               | Breaking        |
-| ---- | ---------------------------------------------------------------------------------------------------- | --------------- |
-| 1    | Fix the two contradictions of the guides (F10).                                                      | no              |
-| 2    | Cache reads do not write (F8, 4.7).                                                                  | yes (behaviour) |
-| 3    | Order of the checks, exact `on_conflict`, `str` record ids, `validate_*` names (F9, 4.8, 4.9, #418). | yes             |
-| 4    | `read_only` on `BaseStore` (F6, 4.4).                                                                | yes             |
-| 5    | One async model (F1 to F3, 4.1). Benchmark gate.                                                     | yes (behaviour) |
-| 6    | `_iter_candidates` (4.5).                                                                            | yes (custom)    |
-| 7    | `PostgresStore` on `SQLStore`, `table` on the SQL stores (F4, 4.2). Benchmark gate.                  | no              |
-| 8    | `json` column and one filter expression in PostgreSQL (F5, 4.3).                                     | yes (tables)    |
-| 9    | Remove the URIs (F7, 4.6).                                                                           | yes             |
+| Step | Change                                                                                                | Breaking        |
+| ---- | ----------------------------------------------------------------------------------------------------- | --------------- |
+| 1    | Fix the two contradictions of the guides (F11).                                                       | no              |
+| 2    | Cache reads do not write (F8, 4.7).                                                                   | yes (behaviour) |
+| 3    | Order of the checks, exact `on_conflict`, `str` record ids, `validate_*` names (F9, 4.8, 4.10, #418). | yes             |
+| 4    | `read_only` on `BaseStore` (F6, 4.4).                                                                 | yes             |
+| 5    | One async model (F1 to F3, 4.1). Benchmark gate.                                                      | yes (behaviour) |
+| 6    | `_iter_candidates` (4.5).                                                                             | yes (custom)    |
+| 7    | `PostgresStore` on `SQLStore`, `table` on the SQL stores (F4, 4.2). Benchmark gate.                   | no              |
+| 8    | `json` column and one filter expression in PostgreSQL (F5, 4.3).                                      | yes (tables)    |
+| 9    | Remove the URIs (F7, 4.6).                                                                            | yes             |
+| 10   | Remove `persista.http.requests` (F10, 4.9). Update `EXTRA_MODULES` of `tests/package/checks.py`.      | yes             |
 
 Step 5 comes before step 7, so that the shared SQL store has no async code to port.
 
@@ -319,7 +326,7 @@ price is the Redis concurrency of 4.1. Alternative: keep native async for Redis 
 Alternative: keep them, put the codec in the scheme of every store that can carry it, and make each
 `from_uri` reject a foreign scheme. That fixes F7 in part and keeps about 600 lines.
 
-**D3. Remove the `requests` client?** _Decided: keep_, downstream code uses it.
+**D3. Remove the `requests` client?** _Decided: remove._ `HttpClient` covers it.
 
 **D4. Remove `record.analysis` and `record.fake`?** _Decided: keep_, downstream code uses them.
 
@@ -349,5 +356,6 @@ behaviour (sections 1 and 7), not the size.
 | One async model (4.1)                                                     | about 700                 |
 | `PostgresStore` on `SQLStore` and `json` (4.2, 4.3), after the async code | about 500                 |
 | URIs (4.6)                                                                | about 600                 |
+| `requests` client (4.9)                                                   | about 200                 |
 | `read_only`, `_iter_candidates`, small rules                              | about 0                   |
-| **Total**                                                                 | **about 1,800 of 13,687** |
+| **Total**                                                                 | **about 2,000 of 13,687** |
