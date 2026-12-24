@@ -693,6 +693,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#handling-conflicts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Handling Conflicts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#filtering-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filtering Records
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#building-a-record-store-from-a-configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1183,6 +1205,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#handling-conflicts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Handling Conflicts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#filtering-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filtering Records
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#building-a-record-store-from-a-configuration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1328,8 +1372,7 @@ top of <code>persista.store</code>, and a <code>persista.record.analysis</code> 
 <li><code>sort_by_metadata</code>: sort a list of records by a metadata key</li>
 <li><code>persista.record.fake.generate_fake_records</code>: generate synthetic records for tests and demos
   (requires the <code>faker</code> extra)</li>
-<li><code>persista.record.store</code>: <code>RecordStore</code> and ready-to-use backends (<code>InMemoryRecordStore</code>,
-  <code>SQLiteRecordStore</code>, <code>DuckDBRecordStore</code>, ...) for persisting records</li>
+<li><code>persista.record.store</code>: <code>RecordStore</code>, to persist records in any <code>persista.store</code> backend</li>
 <li><code>persista.record.analysis</code>: functions to check a corpus of records for exact/near duplicates,
   id collisions, orphan references, schema drift, and other data-quality issues</li>
 </ul>
@@ -1396,45 +1439,71 @@ author name and topic, useful for tests, demos, and prototyping:</p>
 </code></pre></div>
 <h2 id="persisting-records-with-recordstore">Persisting Records with <code>RecordStore</code><a class="headerlink" href="#persisting-records-with-recordstore" title="Permanent link">&para;</a></h2>
 <p><code>RecordStore</code> wraps any <code>persista.store.BaseStore</code> to store <code>Record</code> instances, keyed by their
-<code>id</code>, with the same sync/async API as <code>BaseStore</code>:</p>
+<code>id</code>. It is the only record store: choose where the records are persisted by choosing the store,
+for example <code>RecordStore(InMemoryStore())</code> for tests and prototyping, or
+<code>RecordStore(SQLiteStore(path))</code> to persist them in a SQLite database:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">RecordStore</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">RecordStore</span><span class="p">(</span><span class="n">InMemoryStore</span><span class="p">())</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLiteStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">RecordStore</span><span class="p">(</span><span class="n">SQLiteStore</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">))</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_many</span><span class="p">([</span><span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="s2">"Alice"</span><span class="p">})])</span>
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span>
 <span class="go">Record(id='1', metadata={'author': 'Alice'})</span>
 </code></pre></div>
-<p><code>filter</code> retrieves records matching all given metadata keyword arguments, combined with <code>AND</code>:</p>
+<p><code>RecordStore</code> has the method names of <code>BaseStore</code>, with records in place of key-value pairs, and
+each method has an <code>a</code>-prefixed asynchronous twin (<code>aget</code>, <code>aset_many</code>, <code>afilter</code>, ...):</p>
+<ul>
+<li><code>set</code>, <code>set_many</code>, <code>set_batches</code>: write one record, a list of records, or a stream of records</li>
+<li><code>get</code>, <code>get_many</code>, <code>contains</code>, <code>contains_many</code>: read records by id</li>
+<li><code>filter</code>: retrieve the records matching metadata fields</li>
+<li><code>delete</code>, <code>delete_many</code>, <code>clear</code>: remove records</li>
+<li><code>keys</code>, <code>values</code>, <code>iter_batches</code>, <code>count</code>: iterate over the records and count them</li>
+<li><code>open</code>, <code>close</code>, <code>closed</code>: manage the underlying store</li>
+</ul>
+<p>The metadata of a record is stored as a value of the underlying store, so the
+<a href="../store/#values-and-codecs">codec of the store</a> decides which metadata it accepts. For example,
+<code>RecordStore(InMemoryStore())</code> only accepts metadata that JSON can represent, and returns a tuple
+as a list; use <code>RecordStore(InMemoryStore(codec=PickleCodec()))</code> to keep Python types.</p>
+<p>A <a href="../store/#store-uris">store URI</a> belongs to the underlying store: use
+<code>record_store.store.to_uri()</code>, and <code>RecordStore(store_from_uri(uri))</code> to reconnect.</p>
+<h3 id="handling-conflicts">Handling Conflicts<a class="headerlink" href="#handling-conflicts" title="Permanent link">&para;</a></h3>
+<p><code>set</code>, <code>set_many</code> and <code>set_batches</code> accept the keyword-only argument <code>on_conflict</code>, with the
+<a href="../store/#handling-conflicts">strategies of the stores</a>: <code>"overwrite"</code> (default), <code>"raise"</code>,
+<code>"skip"</code> and <code>"merge"</code> (a shallow merge of the metadata):</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryRecordStore</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">InMemoryRecordStore</span><span class="p">()</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">RecordStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">RecordStore</span><span class="p">(</span><span class="n">InMemoryStore</span><span class="p">())</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="s2">"Alice"</span><span class="p">}))</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"year"</span><span class="p">:</span> <span class="mi">2024</span><span class="p">}),</span> <span class="n">on_conflict</span><span class="o">=</span><span class="s2">"merge"</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span>
+<span class="go">Record(id='1', metadata={'author': 'Alice', 'year': 2024})</span>
+</code></pre></div>
+<p>When a list given to <code>set_many</code> contains several records with the same <code>id</code>, they are resolved
+with the same strategy, in the order of the list: <code>"overwrite"</code> keeps the last one, <code>"skip"</code> the
+first one, <code>"merge"</code> merges them, and <code>"raise"</code> raises a <code>KeyError</code> and writes nothing.
+<code>set_batches</code> writes one batch at a time, so with <code>"raise"</code> the batches written before the
+conflict are kept.</p>
+<h3 id="filtering-records">Filtering Records<a class="headerlink" href="#filtering-records" title="Permanent link">&para;</a></h3>
+<p><code>filter</code> retrieves the records matching all the given metadata keyword arguments, combined with
+<code>AND</code>. It calls the <code>filter</code> method of the underlying store, so it has the same
+<a href="../store/#filtering">semantics</a> with every backend: the values are compared with the types of JSON
+(<code>True</code> is not <code>1</code>, <code>"1"</code> is not <code>1</code>), <code>None</code> matches a null or absent field, and any field name
+works. The SQL stores can use an index
+(see <a href="../store/#indexing-a-filtered-field">indexing a filtered field</a>):</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">RecordStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">RecordStore</span><span class="p">(</span><span class="n">InMemoryStore</span><span class="p">())</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_many</span><span class="p">(</span>
 <span class="gp">... </span>        <span class="p">[</span>
 <span class="gp">... </span>            <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="s2">"Alice"</span><span class="p">,</span> <span class="s2">"category"</span><span class="p">:</span> <span class="s2">"Programming"</span><span class="p">}),</span>
 <span class="gp">... </span>            <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"2"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="s2">"Bob"</span><span class="p">,</span> <span class="s2">"category"</span><span class="p">:</span> <span class="s2">"Programming"</span><span class="p">}),</span>
 <span class="gp">... </span>        <span class="p">]</span>
 <span class="gp">... </span>    <span class="p">)</span>
-<span class="gp">... </span>    <span class="nb">len</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">category</span><span class="o">=</span><span class="s2">"Programming"</span><span class="p">))</span>
-<span class="go">2</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">id</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">category</span><span class="o">=</span><span class="s2">"Programming"</span><span class="p">)))</span>
+<span class="go">['1', '2']</span>
 </code></pre></div>
-<p>Ready-to-use backends avoid wiring up the underlying <code>BaseStore</code> yourself:</p>
-<ul>
-<li><code>InMemoryRecordStore</code>: backed by <code>persista.store.InMemoryStore</code>, for tests and prototyping</li>
-<li><code>SQLiteRecordStore</code> / <code>DuckDBRecordStore</code>: backed by <code>TypedSQLiteStore</code> / <code>TypedDuckDBStore</code>
-  with no fixed schema (metadata stored as JSON); <code>TypedSQLiteRecordStore</code> /
-  <code>TypedDuckDBRecordStore</code> instead store each metadata field declared in a <code>metadata_schema</code> as
-  its own SQL column:</li>
-</ul>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">TypedSQLiteRecordStore</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">TypedSQLiteRecordStore</span><span class="p">(</span><span class="n">metadata_schema</span><span class="o">=</span><span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="s2">"TEXT"</span><span class="p">})</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_many</span><span class="p">([</span><span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="s2">"Alice"</span><span class="p">})])</span>
-<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span>
-<span class="go">Record(id='1', metadata={'author': 'Alice'})</span>
-</code></pre></div>
-<p>Every store also exposes <code>a</code>-prefixed asynchronous methods (<code>aget</code>, <code>aset_many</code>, <code>afilter</code>, ...),
-mirroring <code>BaseStore</code>'s async API.</p>
 <h3 id="building-a-record-store-from-a-configuration">Building a Record Store from a Configuration<a class="headerlink" href="#building-a-record-store-from-a-configuration" title="Permanent link">&para;</a></h3>
 <p><code>persista</code> has no factory classes. To describe a record store in a configuration, use
 <code>resolve_object</code> from <a href="https://github.com/durandtibo/coola"><code>coola.factory</code></a>: the <code>_target_</code> key is
@@ -1443,25 +1512,17 @@ the fully qualified name of the class, and the other keys are the arguments of i
 pass it to the <code>RecordStore</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">coola.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_object</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseRecordStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">RecordStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">config</span> <span class="o">=</span> <span class="p">{</span>
 <span class="gp">... </span>    <span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.record.store.RecordStore"</span><span class="p">,</span>
 <span class="gp">... </span>    <span class="s2">"store"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.store.SQLiteStore"</span><span class="p">,</span> <span class="s2">"database"</span><span class="p">:</span> <span class="s2">":memory:"</span><span class="p">},</span>
 <span class="gp">... </span><span class="p">}</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">store</span> <span class="o">=</span> <span class="n">resolve_object</span><span class="p">(</span><span class="n">config</span><span class="p">[</span><span class="s2">"store"</span><span class="p">],</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseStore</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">resolve_object</span><span class="p">({</span><span class="o">**</span><span class="n">config</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">:</span> <span class="n">store</span><span class="p">},</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseRecordStore</span><span class="p">)</span> <span class="k">as</span> <span class="n">record_store</span><span class="p">:</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">resolve_object</span><span class="p">({</span><span class="o">**</span><span class="n">config</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">:</span> <span class="n">store</span><span class="p">},</span> <span class="bp">cls</span><span class="o">=</span><span class="n">RecordStore</span><span class="p">)</span> <span class="k">as</span> <span class="n">record_store</span><span class="p">:</span>
 <span class="gp">... </span>    <span class="n">record_store</span><span class="o">.</span><span class="n">set_many</span><span class="p">([</span><span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"1"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="s2">"Alice"</span><span class="p">})])</span>
 <span class="gp">... </span>    <span class="n">record_store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span>
 <span class="go">Record(id='1', metadata={'author': 'Alice'})</span>
-</code></pre></div>
-<p>A ready-to-use backend has no nested configuration, and needs a single call:</p>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">coola.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_object</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseRecordStore</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">config</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.record.store.SQLiteRecordStore"</span><span class="p">,</span> <span class="s2">"database"</span><span class="p">:</span> <span class="s2">":memory:"</span><span class="p">}</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">record_store</span> <span class="o">=</span> <span class="n">resolve_object</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseRecordStore</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">type</span><span class="p">(</span><span class="n">record_store</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span>
-<span class="go">'SQLiteRecordStore'</span>
 </code></pre></div>
 <p>Only use <code>resolve_object</code> with a configuration from a trusted source, because it imports and calls
 whatever <code>_target_</code> names. See

@@ -1270,13 +1270,33 @@ every item passed to <code>set_many</code>:</p>
 <span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"greeting"</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span>
 <span class="go">True</span>
 </code></pre></div>
-<p>By default, <code>Cache</code> stores entries in an <code>InMemoryStore</code>. Pass any other <code>BaseStore</code> to persist
-cached values, e.g. to share a cache across processes with <code>RedisStore</code>:</p>
+<p>By default, <code>Cache</code> stores entries in an <code>InMemoryStore</code> with the
+<a href="../store/#values-and-codecs"><code>PickleCodec</code></a>: any value that can be pickled is cached, a hit returns
+it with its types, and each hit returns a new copy. A value that cannot be pickled, such as a lambda,
+a generator, a lock, or an instance of a class defined inside a function, raises an error.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">Cache</span><span class="p">()</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"point"</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="p">{</span><span class="mi">2</span><span class="p">}))</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"point"</span><span class="p">)</span>
+<span class="go">(1, {2})</span>
+</code></pre></div>
+<p>The codec of the backing store decides which values can be cached. For example, a cache over
+<code>InMemoryStore()</code>, which uses <code>JsonCodec</code>, returns a tuple as a list and rejects a set.
+<code>NullStore</code>, which disables caching, also uses <code>JsonCodec</code>: it rejects the values that JSON cannot
+represent, although it does not keep them.</p>
+<p>Pass any other <code>BaseStore</code> to persist cached values, e.g. to share a cache across processes with
+<code>RedisStore</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">RedisStore</span>
 
-<span class="n">cache</span> <span class="o">=</span> <span class="n">Cache</span><span class="p">(</span><span class="n">store</span><span class="o">=</span><span class="n">RedisStore</span><span class="p">(</span><span class="s2">"redis://localhost:6379/0"</span><span class="p">),</span> <span class="n">default_ttl</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
+<span class="n">cache</span> <span class="o">=</span> <span class="n">Cache</span><span class="p">(</span><span class="n">store</span><span class="o">=</span><span class="n">RedisStore</span><span class="p">(</span><span class="s2">"redis://localhost:6379/0"</span><span class="p">,</span> <span class="n">namespace</span><span class="o">=</span><span class="s2">"cache"</span><span class="p">),</span> <span class="n">default_ttl</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
 </code></pre></div>
+<p><code>clear</code> clears the whole store, so give a cache a namespace of its own.</p>
+<p>After async calls on a cache over a <code>RedisStore</code>, close it with <code>await cache.aclose()</code> (or
+<code>async with</code>): <code>close</code> raises <code>RuntimeError</code> while the async client of the store is open, that is,
+until the event loop that used it is closed by <code>aclose</code> or shuts down, as it does at the end of
+<code>asyncio.run</code>. The same holds for a cache given to <code>AsyncHttpClient</code>. See
+<a href="../store/#event-loops-and-closing">event loops and closing</a>.</p>
 <h2 id="distinguishing-a-cache-miss-from-a-cached-none">Distinguishing a Cache Miss from a Cached <code>None</code><a class="headerlink" href="#distinguishing-a-cache-miss-from-a-cached-none" title="Permanent link">&para;</a></h2>
 <p><code>get</code>/<code>aget</code> return <code>None</code> both when a key is missing and when the cached value is itself <code>None</code>,
 so <code>cache.get("key") is None</code> alone can't tell the two apart. Pass a <code>default</code> (like
@@ -1588,7 +1608,7 @@ pass it to the cache:</p>
 <span class="go">hello</span>
 <span class="go">60</span>
 </code></pre></div>
-<p>A configuration without a <code>store</code> key builds a cache with a new <code>InMemoryStore</code>, and needs a single
+<p>A configuration without a <code>store</code> key builds a cache with the default store, and needs a single
 call: <code>resolve_object({"_target_": "persista.cache.Cache"}, cls=Cache)</code>. Only use <code>resolve_object</code>
 with a configuration from a trusted source, because it imports and calls whatever <code>_target_</code> names.
 See <a href="../store/#building-a-store-from-a-configuration">building a store from a configuration</a>.</p>

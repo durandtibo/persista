@@ -2059,9 +2059,18 @@ backing store supports the interface being used.</p>
 <p>Each entry is wrapped as <code>{"value": value, "expires_at":
 expires_at}</code> before being written to the store, since
 :class:<code>~persista.store.BaseStore</code> only accepts <code>dict</code>
-values. If the backing store is one that serializes values (e.g.
-a SQLite- or Redis-backed store), cached values must be
-JSON-serializable.</p>
+values. The codec of the backing store decides which values can be
+cached, and a hit returns what the codec reads back:</p>
+<ul>
+<li>the default store uses :class:<code>~persista.store.PickleCodec</code>: any
+  value that can be pickled is cached, with its type;</li>
+<li>a store with the :class:<code>~persista.store.JsonCodec</code> (for example
+  <code>InMemoryStore()</code>) only accepts values that JSON can represent,
+  and returns a tuple as a list;</li>
+<li>the other stores serialize values as described in their
+  documentation (for example, a SQLite-backed store needs
+  JSON-serializable values).</li>
+</ul>
 <p><code>expires_at</code> is a Unix timestamp (<code>time.time()</code>), not a
 monotonic clock reading, because entries may be read back by a
 different process or after a restart of this one. Expiry is
@@ -2100,7 +2109,8 @@ on exit).</p>
             <td>
               <div class="doc-md-description">
                 <p>The backing store. Defaults to a new
-:class:<code>~persista.store.in_memory.InMemoryStore</code>.</p>
+:class:<code>~persista.store.in_memory.InMemoryStore</code> with the
+:class:<code>~persista.store.PickleCodec</code>.</p>
               </div>
             </td>
             <td>
@@ -3199,8 +3209,8 @@ call arguments, via
 equal arguments share a cached result. Call arguments must be
 serializable with <code>strategy</code> (see
 <code>ignore_non_serializable</code> for the only exception); the
-return value must additionally be JSON-serializable if the
-backing store serializes values (see the class docstring).
+codec of the backing store must additionally accept the return
+value (see the class docstring).
 Because the key is based on names rather than object
 identity, two distinct functions defined with the same module
 and qualified name (e.g. two calls to the same factory
@@ -3444,9 +3454,8 @@ async backing store.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The value to cache. Must be JSON-serializable if
-the backing store serializes values (see the class
-docstring).</p>
+                <p>The value to cache. The codec of the backing
+store must accept it (see the class docstring).</p>
               </div>
             </td>
             <td>
@@ -3564,9 +3573,8 @@ with an async backing store.</p>
             <td>
               <div class="doc-md-description">
                 <p>A dict mapping each key to the value to cache
-under it. Values must be JSON-serializable if the
-backing store serializes values (see the class
-docstring).</p>
+under it. The codec of the backing store must accept
+the values (see the class docstring).</p>
               </div>
             </td>
             <td>
@@ -3904,6 +3912,31 @@ use with an async backing store.</p>
 resources.</p>
 <p>Repeated calls are safe (idempotent), since the underlying
 :meth:<code>BaseStore.close</code> is idempotent.</p>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="RuntimeError">RuntimeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the store cannot be closed from sync code,
+such as a :class:<code>~persista.store.RedisStore</code> whose async
+client is open: use :meth:<code>aclose</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
     </div>
@@ -4745,8 +4778,8 @@ call arguments, via
 equal arguments share a cached result. Call arguments must be
 serializable with <code>strategy</code> (see
 <code>ignore_non_serializable</code> for the only exception); the
-return value must additionally be JSON-serializable if the
-backing store serializes values (see the class docstring).
+codec of the backing store must additionally accept the return
+value (see the class docstring).
 Because the key is based on names rather than object
 identity, two distinct functions defined with the same module
 and qualified name (e.g. two calls to the same factory
@@ -4971,9 +5004,8 @@ previous value and resets its expiry.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The value to cache. Must be JSON-serializable if
-the backing store serializes values (see the class
-docstring).</p>
+                <p>The value to cache. The codec of the backing
+store must accept it (see the class docstring).</p>
               </div>
             </td>
             <td>
@@ -5091,9 +5123,8 @@ item in the batch.</p>
             <td>
               <div class="doc-md-description">
                 <p>A dict mapping each key to the value to cache
-under it. Values must be JSON-serializable if the
-backing store serializes values (see the class
-docstring).</p>
+under it. The codec of the backing store must accept
+the values (see the class docstring).</p>
               </div>
             </td>
             <td>
@@ -5779,6 +5810,9 @@ Positional arguments are never left out. See
     <div class="doc doc-contents ">
 
         <p>Return the shared default cache.</p>
+<p>Unless it was replaced with :func:<code>set_cache</code>, it keeps its entries
+in memory with the :class:<code>~persista.store.PickleCodec</code>, so it
+caches any value that can be pickled.</p>
 
 
     <p><span class="doc-section-title">Returns:</span></p>
