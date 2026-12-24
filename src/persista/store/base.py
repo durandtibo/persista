@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from coola.utils.batching import batchify
 
-from persista.store.codec import JsonCodec
+from persista.store.codec import JsonCodec, payload_decoder, validate_codec
 from persista.store.plan import build_plan, collect_items
 from persista.store.predicate import matches_filter
 from persista.store.validation import (
@@ -176,6 +176,9 @@ class BaseStore(ABC):
 
     def __init__(self, *, codec: Codec | None = None) -> None:
         self._codec: Codec = codec if codec is not None else JsonCodec()
+        validate_codec(self._codec)
+        # Decodes what a backend reads, which can be bytes for a text codec.
+        self._decode = payload_decoder(self._codec)
         self._closed = True
         # Always guards open() and close(), and also the primitives of a
         # backend that is not thread-safe.
@@ -211,14 +214,14 @@ class BaseStore(ABC):
             check_is_open(self)
             key = validate_key(key)
             payload = self._get_many([key]).get(key)
-        return None if payload is None else self._codec.decode(payload)
+        return None if payload is None else self._decode(payload)
 
     async def aget(self, key: str) -> dict[str, Any] | None:
         """Async equivalent of :meth:`get`."""
         check_is_open(self)
         key = validate_key(key)
         payload = (await self._aget_many([key])).get(key)
-        return None if payload is None else self._codec.decode(payload)
+        return None if payload is None else self._decode(payload)
 
     def get_many(self, keys: list[str]) -> list[dict[str, Any] | None]:
         """Retrieve multiple values by their keys.
@@ -649,7 +652,7 @@ class BaseStore(ABC):
         check_is_open(self)
         validate_batch_size(batch_size)
         for batch in self._batches(self._iter_batches, batch_size):
-            yield {key: self._codec.decode(payload) for key, payload in batch.items()}
+            yield {key: self._decode(payload) for key, payload in batch.items()}
 
     async def aiter_batches(self, batch_size: int = 32) -> AsyncIterator[dict[str, dict[str, Any]]]:
         """Async equivalent of :meth:`iter_batches`."""
@@ -657,7 +660,7 @@ class BaseStore(ABC):
         validate_batch_size(batch_size)
         async with contextlib.aclosing(self._aiter_batches(batch_size)) as batches:
             async for batch in batches:
-                yield {key: self._codec.decode(payload) for key, payload in batch.items()}
+                yield {key: self._decode(payload) for key, payload in batch.items()}
 
     def count(self) -> int:
         """Return the total number of key-value pairs in the store.
@@ -1319,7 +1322,7 @@ class BaseStore(ABC):
             One new value per key (also for a repeated key), or ``None``
             for a missing key.
         """
-        decode = self._codec.decode
+        decode = self._decode
         return [None if (payload := payloads.get(key)) is None else decode(payload) for key in keys]
 
     def _matching_items(
@@ -1336,7 +1339,7 @@ class BaseStore(ABC):
             :func:`~persista.store.predicate.matches_filter`), keyed by
             their keys, in the order of the batch.
         """
-        decode = self._codec.decode
+        decode = self._decode
         if not fields:
             return {key: decode(payload) for key, payload in batch.items()}
         return {

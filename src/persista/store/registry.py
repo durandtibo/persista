@@ -39,6 +39,15 @@ _SCHEMES: dict[str, type[BaseStore]] = {
 }
 
 
+# The backends whose scheme carries the name of the codec after "+".
+_CODEC_SCHEMES: dict[str, type[BaseStore]] = {
+    "file": FileStore,
+    "sqlite": SQLiteStore,
+    "duckdb": DuckDBStore,
+    "lmdb": LmdbStore,
+}
+
+
 def register_scheme(scheme: str, store_cls: type[BaseStore]) -> None:
     """Register a store class for a URI scheme used by
     :func:`store_from_uri`.
@@ -80,7 +89,8 @@ def store_from_uri(uri: str, **kwargs: Any) -> BaseStore:
     ``file+pickle``, ``sqlite``, ``sqlite+pickle``, ``duckdb``,
     ``duckdb+pickle``, ``lmdb``, ``lmdb+pickle``, ``postgresql``,
     ``postgres``, ``redis``, ``rediss`` and ``unix`` (a Redis server on
-    a Unix socket).
+    a Unix socket). The local stores also accept ``<backend>+<name>`` for
+    any other codec name: pass the codec as ``codec=``.
 
     Args:
         uri: A URI produced by some ``BaseStore`` subclass's
@@ -118,6 +128,10 @@ def store_from_uri(uri: str, **kwargs: Any) -> BaseStore:
     """
     scheme = split_uri(uri).scheme
     store_cls = _SCHEMES.get(scheme)
+    if store_cls is None:
+        # The local stores carry the name of their codec after "+".
+        backend, separator, _ = scheme.partition("+")
+        store_cls = _CODEC_SCHEMES.get(backend) if separator else None
     if store_cls is None:
         # The URI is not quoted: it can contain a password.
         msg = f"No store registered for scheme {scheme!r}"

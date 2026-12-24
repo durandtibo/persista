@@ -19,15 +19,13 @@ if TYPE_CHECKING:
 
     from persista.store import Codec
 
-SCHEMES = {"json": "file+json", "pickle": "file+pickle"}
-
 
 class CustomJsonCodec(JsonCodec):
     r"""A codec of the same name as ``JsonCodec``."""
 
 
 class OtherCodec(JsonCodec):
-    r"""A codec with a name that no URI scheme has."""
+    r"""A codec with a name that is not built in."""
 
     name = "other"
 
@@ -71,15 +69,15 @@ def test_encode_decode_round_trip_path_with_special_chars() -> None:
 
 
 @pytest.mark.parametrize(
-    ("codec", "scheme"), [(JsonCodec(), "file+json"), (PickleCodec(), "file+pickle")]
+    ("codec", "scheme"),
+    [(JsonCodec(), "lmdb"), (PickleCodec(), "lmdb+pickle"), (OtherCodec(), "lmdb+other")],
 )
 def test_codec_uri_scheme(codec: Codec, scheme: str) -> None:
-    assert codec_uri_scheme(codec, SCHEMES) == scheme
+    assert codec_uri_scheme(codec, "lmdb") == scheme
 
 
-def test_codec_uri_scheme_unsupported_codec() -> None:
-    with pytest.raises(ValueError, match=r"needs a codec named \['json', 'pickle'\], not 'other'"):
-        codec_uri_scheme(OtherCodec(), SCHEMES)
+def test_codec_uri_scheme_json_suffix() -> None:
+    assert codec_uri_scheme(JsonCodec(), "file", json_suffix=True) == "file+json"
 
 
 ######################################
@@ -89,31 +87,48 @@ def test_codec_uri_scheme_unsupported_codec() -> None:
 
 @pytest.mark.parametrize(
     ("uri", "codec_type"),
-    [("file+json:/data/a%20b", JsonCodec), ("file+pickle:/data/a%20b", PickleCodec)],
+    [("lmdb:/data/a%20b", JsonCodec), ("lmdb+pickle:/data/a%20b", PickleCodec)],
 )
 def test_decode_codec_uri(uri: str, codec_type: type) -> None:
-    location, codec = decode_codec_uri(uri, schemes=SCHEMES)
+    location, codec = decode_codec_uri(uri, prefix="lmdb")
     assert (location, type(codec)) == ("/data/a b", codec_type)
 
 
-def test_decode_codec_uri_keeps_given_codec() -> None:
-    codec = CustomJsonCodec()
-    assert decode_codec_uri("file+json:data", schemes=SCHEMES, codec=codec)[1] is codec
-
-
-@pytest.mark.parametrize("uri", ["file:data", "lmdb:data", "data", ""])
-def test_decode_codec_uri_other_scheme(uri: str) -> None:
-    with pytest.raises(ValueError, match=r"Invalid scheme of the URI: expected one of"):
-        decode_codec_uri(uri, schemes=SCHEMES)
+def test_decode_codec_uri_json_suffix() -> None:
+    assert decode_codec_uri("file+json:data", prefix="file", json_suffix=True)[0] == "data"
 
 
 @pytest.mark.parametrize(
     ("uri", "codec"),
-    [("file+json:data", PickleCodec()), ("file+pickle:data", JsonCodec())],
+    [("lmdb:data", CustomJsonCodec()), ("lmdb+other:data", OtherCodec())],
+)
+def test_decode_codec_uri_keeps_given_codec(uri: str, codec: Codec) -> None:
+    assert decode_codec_uri(uri, prefix="lmdb", codec=codec)[1] is codec
+
+
+def test_decode_codec_uri_codec_needed() -> None:
+    with pytest.raises(ValueError, match=r"is for the codec 'other': pass codec="):
+        decode_codec_uri("lmdb+other:data", prefix="lmdb")
+
+
+@pytest.mark.parametrize("uri", ["file:data", "lmdb+json:data", "lmdb+:data", "data", ""])
+def test_decode_codec_uri_other_scheme(uri: str) -> None:
+    with pytest.raises(ValueError, match=r"Invalid scheme of the URI: expected 'lmdb' or"):
+        decode_codec_uri(uri, prefix="lmdb")
+
+
+def test_decode_codec_uri_without_json_suffix() -> None:
+    with pytest.raises(ValueError, match=r"Invalid scheme of the URI: expected 'file\+json' or"):
+        decode_codec_uri("file:data", prefix="file", json_suffix=True)
+
+
+@pytest.mark.parametrize(
+    ("uri", "codec"),
+    [("lmdb:data", PickleCodec()), ("lmdb+pickle:data", JsonCodec())],
 )
 def test_decode_codec_uri_codec_mismatch(uri: str, codec: Codec) -> None:
     with pytest.raises(ValueError, match=r"does not match the scheme"):
-        decode_codec_uri(uri, schemes=SCHEMES, codec=codec)
+        decode_codec_uri(uri, prefix="lmdb", codec=codec)
 
 
 ###############################
@@ -144,7 +159,7 @@ def test_split_uri_invalid_uri_is_not_quoted(uri: str) -> None:
     "decode",
     [
         pytest.param(lambda uri: decode_path_uri(uri, expected_scheme="sqlite"), id="path"),
-        pytest.param(lambda uri: decode_codec_uri(uri, schemes=SCHEMES), id="codec"),
+        pytest.param(lambda uri: decode_codec_uri(uri, prefix="file"), id="codec"),
     ],
 )
 @pytest.mark.parametrize(
@@ -166,5 +181,5 @@ def test_decode_codec_uri_mismatch_does_not_quote_the_uri() -> None:
     with pytest.raises(
         ValueError, match=r"does not match the scheme 'file\+json' of the URI"
     ) as info:
-        decode_codec_uri("file+json:/s3cret", schemes=SCHEMES, codec=PickleCodec())
+        decode_codec_uri("file+json:/s3cret", prefix="file", json_suffix=True, codec=PickleCodec())
     assert "s3cret" not in str(info.value)

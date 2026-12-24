@@ -23,12 +23,14 @@ from persista.store.postgres import (
     _AsyncConnection,
     _check_conninfo,
     _check_keys,
+    _check_text,
     _conninfo_to_uri,
     _expand_number,
     _parse_location,
     _redact_conninfo,
     _retry_delay,
     _to_jsonb,
+    _value_column_type,
 )
 from persista.testing.fixtures import psycopg_available, psycopg_not_available
 from persista.utils.imports import is_psycopg_available
@@ -217,9 +219,9 @@ def test_init_too_long_table_name() -> None:
 
 @psycopg_available
 def test_init_unsupported_codec() -> None:
-    codec = MagicMock()
-    codec.name = "yaml"
-    with pytest.raises(ValueError, match=r"A SQL store needs a codec named"):
+    codec = MagicMock(binary=False)
+    codec.name = "Yaml"
+    with pytest.raises(ValueError, match=r"Invalid codec name"):
         PostgresStore(URL, codec=codec)
 
 
@@ -287,6 +289,15 @@ def test__open_connects(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(f"{MODULE}.psycopg.connect", connect)
     PostgresStore(URL, connect_timeout=3).open()
     connect.assert_called_once_with(URL, autocommit=True, connect_timeout=3)
+
+
+@psycopg_available
+def test__rows_of_a_text_codec_with_nul() -> None:
+    codec = MagicMock(binary=False)
+    codec.name = "text"
+    store = built_store(codec=codec)
+    with pytest.raises(ValueError, match=r"cannot keep a NUL character"):
+        store._rows({"a": f"x{chr(0)}"})
 
 
 @psycopg_available
@@ -1570,3 +1581,33 @@ def test__build_queries_pickle_codec() -> None:
     store = PostgresStore(URL, codec=PickleCodec())
     store._build_queries()
     assert text(store._select) == 'SELECT key, value FROM "store"'
+
+
+########################################
+#     Tests for _value_column_type     #
+########################################
+
+
+@pytest.mark.parametrize(
+    ("name", "binary", "expected"),
+    [("json", False, "JSONB"), ("pickle", True, "BYTEA"), ("yaml", False, "TEXT")],
+)
+def test__value_column_type(name: str, binary: bool, expected: str) -> None:
+    codec = MagicMock(binary=binary)
+    codec.name = name
+    assert _value_column_type(codec) == expected
+
+
+#################################
+#     Tests for _check_text     #
+#################################
+
+
+@pytest.mark.parametrize("payload", ["", "abc", "é"])
+def test__check_text(payload: str) -> None:
+    assert _check_text(payload) == payload
+
+
+def test__check_text_nul() -> None:
+    with pytest.raises(ValueError, match=r"cannot keep a NUL character"):
+        _check_text(f"a{chr(0)}")

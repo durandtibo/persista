@@ -3,7 +3,7 @@ families (file, SQLite, DuckDB, LMDB) to implement
 ``to_uri``/``from_uri``.
 
 The URI of a store that takes a codec carries the name of the codec in
-its scheme.
+its scheme: ``<prefix>`` for ``json``, else ``<prefix>+<name>``.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 from persista.store.codec import JsonCodec, PickleCodec
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
     from urllib.parse import SplitResult
 
     from persista.store.codec import Codec
@@ -115,82 +114,87 @@ def decode_path_uri(uri: str, *, expected_scheme: str) -> str:
     return unquote(parsed.netloc + parsed.path)
 
 
-def codec_uri_scheme(codec: Codec, schemes: Mapping[str, str]) -> str:
+def codec_uri_scheme(codec: Codec, prefix: str, *, json_suffix: bool = False) -> str:
     """Return the URI scheme of a store for its codec.
-
-    A store whose URI carries its codec calls this function to reject, in
-    its constructor, a codec that no URI can describe.
 
     Args:
         codec: The codec of the store.
-        schemes: The URI scheme of the store for each codec name that it
-            supports.
+        prefix: The scheme of the backend, without the codec.
+        json_suffix: Whether the scheme of the ``json`` codec also ends
+            with ``+json``.
 
     Returns:
-        The scheme of the name of ``codec``.
-
-    Raises:
-        ValueError: If the name of ``codec`` is not in ``schemes``.
+        ``prefix`` for a codec named ``"json"`` (unless ``json_suffix``),
+        else ``prefix+name``.
 
     Example:
         ```pycon
         >>> from persista.store import PickleCodec
         >>> from persista.store.uri import codec_uri_scheme
-        >>> codec_uri_scheme(PickleCodec(), {"json": "lmdb", "pickle": "lmdb+pickle"})
+        >>> codec_uri_scheme(PickleCodec(), "lmdb")
         'lmdb+pickle'
 
         ```
     """
-    if codec.name not in schemes:
-        msg = f"The store needs a codec named {sorted(schemes)}, not {codec.name!r}"
-        raise ValueError(msg)
-    return schemes[codec.name]
+    if codec.name == "json" and not json_suffix:
+        return prefix
+    return f"{prefix}+{codec.name}"
 
 
 def decode_codec_uri(
-    uri: str, *, schemes: Mapping[str, str], codec: Codec | None = None
+    uri: str, *, prefix: str, codec: Codec | None = None, json_suffix: bool = False
 ) -> tuple[str, Codec]:
     """Decode the URI of a store whose scheme carries its codec.
 
     Args:
         uri: A URI produced by :func:`encode_path_uri`.
-        schemes: The URI scheme of the store for each codec name that it
-            supports. The names are ``"json"`` and ``"pickle"``.
-        codec: The codec to use instead of the default codec of the
-            scheme of ``uri``. It must have the same name.
+        prefix: The scheme of the backend, without the codec.
+        codec: The codec of the store. It must have the name of the
+            scheme of ``uri``. It is required if that name is neither
+            ``"json"`` nor ``"pickle"``.
+        json_suffix: Whether the scheme of the ``json`` codec also ends
+            with ``+json``.
 
     Returns:
         The path/identifier and the codec.
 
     Raises:
-        ValueError: If ``uri`` cannot be parsed, if its scheme is not in
-            ``schemes``, or if the name of ``codec`` does not match the
-            scheme. The message does not quote ``uri``, which can contain
-            a password.
+        ValueError: If ``uri`` cannot be parsed, if its scheme is not one
+            of ``prefix``, if the name of ``codec`` does not match the
+            scheme, or if ``codec`` is needed and not given. The message
+            does not quote ``uri``, which can contain a password.
 
     Example:
         ```pycon
         >>> from persista.store.uri import decode_codec_uri
-        >>> decode_codec_uri(
-        ...     "lmdb+pickle:/tmp/data", schemes={"json": "lmdb", "pickle": "lmdb+pickle"}
-        ... )
+        >>> decode_codec_uri("lmdb+pickle:/tmp/data", prefix="lmdb")
         ('/tmp/data', PickleCodec())
 
         ```
     """
     scheme = split_uri(uri).scheme
-    names = {value: name for name, value in schemes.items()}
-    if scheme not in names:
-        msg = f"Invalid scheme of the URI: expected one of {sorted(names)}, got {scheme!r}"
-        raise ValueError(msg)
+    if scheme == prefix and not json_suffix:
+        name = "json"
+    else:
+        backend, _, name = scheme.partition("+")
+        if backend != prefix or not name or (name == "json" and not json_suffix):
+            expected = f"{prefix!r}" if not json_suffix else f"'{prefix}+json'"
+            msg = (
+                f"Invalid scheme of the URI: expected {expected} or "
+                f"'{prefix}+<codec name>', got {scheme!r}"
+            )
+            raise ValueError(msg)
     location = decode_path_uri(uri, expected_scheme=scheme)
-    default: Codec = PickleCodec() if names[scheme] == "pickle" else JsonCodec()
     if codec is None:
-        return location, default
-    if codec.name != default.name:
+        defaults: dict[str, type[Codec]] = {"json": JsonCodec, "pickle": PickleCodec}
+        if name not in defaults:
+            msg = f"The scheme {scheme!r} of the URI is for the codec {name!r}: pass codec="
+            raise ValueError(msg)
+        return location, defaults[name]()
+    if codec.name != name:
         msg = (
             f"The codec {codec.name!r} does not match the scheme {scheme!r} of the URI, "
-            f"which is for the codec {default.name!r}"
+            f"which is for the codec {name!r}"
         )
         raise ValueError(msg)
     return location, codec

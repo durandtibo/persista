@@ -14,8 +14,11 @@ from persista.store.codec import (
     PickleCodec,
     _check_json_keys,
     _check_no_surrogate,
+    _decode_text,
     check_is_dict,
     check_json_content,
+    payload_decoder,
+    validate_codec,
 )
 
 HIGH_SURROGATE = chr(0xD800)
@@ -194,6 +197,74 @@ def test__check_no_surrogate_raises(text: str) -> None:
         _check_no_surrogate(text)
 
 
+####################################
+#     Tests for validate_codec     #
+####################################
+
+
+class NamedCodec(JsonCodec):
+    r"""A JSON codec with the given name and ``binary``."""
+
+    def __init__(self, name: object, binary: object = False) -> None:
+        self.name = name  # type: ignore[assignment]
+        self.binary = binary  # type: ignore[assignment]
+
+
+@pytest.mark.parametrize("name", ["json", "json+gzip", "msgpack-v1.0"])
+def test_validate_codec(name: str) -> None:
+    validate_codec(NamedCodec(name))
+
+
+@pytest.mark.parametrize("name", ["", "JSON", "a b", "a/b", "a:b", "a_b"])
+def test_validate_codec_invalid_name(name: str) -> None:
+    with pytest.raises(ValueError, match=r"Invalid codec name"):
+        validate_codec(NamedCodec(name))
+
+
+@pytest.mark.parametrize("name", [None, 1, b"json"])
+def test_validate_codec_name_not_a_str(name: object) -> None:
+    with pytest.raises(TypeError, match=r"name of a codec must be a str"):
+        validate_codec(NamedCodec(name))
+
+
+@pytest.mark.parametrize("binary", [None, 0, "no"])
+def test_validate_codec_binary_not_a_bool(binary: object) -> None:
+    with pytest.raises(TypeError, match=r"must have a bool attribute 'binary'"):
+        validate_codec(NamedCodec("json", binary))
+
+
+#####################################
+#     Tests for payload_decoder     #
+#####################################
+
+
+@pytest.mark.parametrize("codec", [JsonCodec(), PickleCodec()])
+def test_payload_decoder_uses_decode(codec: Codec) -> None:
+    assert payload_decoder(codec) == codec.decode
+
+
+@pytest.mark.parametrize("payload", ['{"a": "é"}', '{"a": "é"}'.encode()])
+def test_payload_decoder_text_codec_reads_str(payload: str | bytes) -> None:
+    codec = NamedCodec("text")
+    codec.decode = lambda data: {"type": type(data).__name__, **json.loads(data)}
+    assert payload_decoder(codec)(payload) == {"type": "str", "a": "é"}
+
+
+##################################
+#     Tests for _decode_text     #
+##################################
+
+
+@pytest.mark.parametrize("payload", ["é", "é".encode()])
+def test__decode_text(payload: str | bytes) -> None:
+    assert _decode_text(lambda data: {"data": data}, payload) == {"data": "é"}
+
+
+def test__decode_text_invalid_utf8() -> None:
+    with pytest.raises(UnicodeDecodeError, match=r"invalid start byte"):
+        _decode_text(json.loads, b"\xff")
+
+
 ###########################
 #     Tests for Codec     #
 ###########################
@@ -216,6 +287,10 @@ def test_codec_decode_is_not_implemented() -> None:
 ###############################
 #     Tests for JsonCodec     #
 ###############################
+
+
+def test_json_codec_is_not_binary() -> None:
+    assert JsonCodec().binary is False
 
 
 def test_json_codec_name() -> None:
@@ -382,6 +457,10 @@ def test_json_codec_display_fields() -> None:
 #################################
 #     Tests for PickleCodec     #
 #################################
+
+
+def test_pickle_codec_is_binary() -> None:
+    assert PickleCodec().binary is True
 
 
 def test_pickle_codec_name() -> None:

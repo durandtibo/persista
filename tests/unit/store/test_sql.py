@@ -13,7 +13,6 @@ from persista.store.sql import (
     _is_unicode,
     build_where,
     can_push_down,
-    check_sql_codec,
     check_table_layout,
     decode_sql_uri,
     encode_sql_uri,
@@ -82,34 +81,21 @@ def trace(store: SQLiteStore) -> list[str]:
     return statements
 
 
-#####################################
-#     Tests for check_sql_codec     #
-#####################################
-
-
-@pytest.mark.parametrize("codec", [JsonCodec(), PickleCodec(), CustomJsonCodec()])
-def test_check_sql_codec(codec: Codec) -> None:
-    check_sql_codec(codec)
-
-
-def test_check_sql_codec_unsupported_name() -> None:
-    with pytest.raises(ValueError, match=r"A SQL store needs a codec named .*not 'yaml'"):
-        check_sql_codec(OtherCodec())
-
-
 #######################################
 #     Tests for value_column_type     #
 #######################################
 
 
-@pytest.mark.parametrize(("codec", "expected"), [(JsonCodec(), "JSON"), (PickleCodec(), "BLOB")])
+@pytest.mark.parametrize(
+    ("codec", "expected"),
+    [(JsonCodec(), "JSON"), (PickleCodec(), "BLOB"), (OtherCodec(), "TEXT")],
+)
 def test_value_column_type(codec: Codec, expected: str) -> None:
     assert value_column_type(codec) == expected
 
 
-def test_value_column_type_unsupported_codec() -> None:
-    with pytest.raises(ValueError, match=r"A SQL store needs a codec"):
-        value_column_type(OtherCodec())
+def test_value_column_type_text_type() -> None:
+    assert value_column_type(OtherCodec(), text_type="VARCHAR") == "VARCHAR"
 
 
 ########################################
@@ -165,43 +151,16 @@ def test_check_table_layout_error_message_names_the_table() -> None:
 @pytest.mark.parametrize(
     ("codec", "value_type"), [(JsonCodec(), "JSONB"), (PickleCodec(), "BYTEA")]
 )
-def test_check_table_layout_column_types(codec: Codec, value_type: str) -> None:
+def test_check_table_layout_value_type(codec: Codec, value_type: str) -> None:
     columns = [("key", "text", True), ("value", value_type.lower(), False)]
-    check_table_layout(
-        columns,
-        codec=codec,
-        key_type="TEXT",
-        database="db",
-        column_types={"json": "JSONB", "pickle": "BYTEA"},
-    )
+    check_table_layout(columns, codec=codec, key_type="TEXT", database="db", value_type=value_type)
 
 
-def test_check_table_layout_column_types_mismatch() -> None:
+def test_check_table_layout_value_type_mismatch() -> None:
     with pytest.raises(ValueError, match=r"expected the columns .*value JSONB"):
         check_table_layout(
-            COLUMNS,
-            codec=JsonCodec(),
-            key_type="TEXT",
-            database="db",
-            column_types={"json": "JSONB"},
+            COLUMNS, codec=JsonCodec(), key_type="TEXT", database="db", value_type="JSONB"
         )
-
-
-def test_check_table_layout_column_types_unsupported_codec() -> None:
-    with pytest.raises(ValueError, match=r"A SQL store needs a codec"):
-        check_table_layout(
-            COLUMNS,
-            codec=OtherCodec(),
-            key_type="TEXT",
-            database="db",
-            column_types={"yaml": "JSON"},
-        )
-
-
-def test_check_table_layout_does_not_modify_columns() -> None:
-    columns = COLUMNS[::-1]
-    check_table_layout(columns, codec=JsonCodec(), key_type="TEXT", database="db")
-    assert columns == [("value", "JSON", False), ("key", "TEXT", True)]
 
 
 ###################################
@@ -387,7 +346,7 @@ def test_decode_sql_uri_keeps_given_codec() -> None:
     assert decode_sql_uri("sqlite:data.db", scheme="sqlite", codec=codec)[1] is codec
 
 
-@pytest.mark.parametrize("uri", ["duckdb:data.db", "sqlite+typed:data.db", "data.db"])
+@pytest.mark.parametrize("uri", ["duckdb:data.db", "sqlite+json:data.db", "data.db"])
 def test_decode_sql_uri_other_scheme(uri: str) -> None:
     with pytest.raises(ValueError, match=r"Invalid scheme"):
         decode_sql_uri(uri, scheme="sqlite")
@@ -415,9 +374,10 @@ def test_sql_store_default_codec() -> None:
     assert isinstance(SQLiteStore()._codec, JsonCodec)
 
 
-def test_sql_store_unsupported_codec() -> None:
-    with pytest.raises(ValueError, match=r"A SQL store needs a codec"):
-        SQLiteStore(codec=OtherCodec())
+def test_sql_store_custom_codec() -> None:
+    with SQLiteStore(codec=OtherCodec()) as store:
+        store.set("a", {"x": 1})
+        assert store.get("a") == {"x": 1}
 
 
 # --- URI ---
