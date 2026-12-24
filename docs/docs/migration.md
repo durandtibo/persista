@@ -368,6 +368,8 @@ Behaviour changes:
   so a value that cannot be pickled raises. It is created by the first call of `get_cache()`.
 - The default cache of `get_cache()` purges its expired entries from time to time: a write sometimes
   reads the whole cache. `Cache(auto_purge=True)` does the same, and is off by default.
+- An error of an automatic purge no longer makes the write that triggered it raise: it is logged as
+  a warning. `purge` and `apurge` still raise.
 - `get_or_compute` and `aget_or_compute` on a read-only store return the computed value without
   writing it. They raised `PermissionError` after calling the function.
 - A `NaN` TTL raises `ValueError`, an infinite one means that the entry never expires, and the bulk
