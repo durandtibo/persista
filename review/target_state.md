@@ -250,7 +250,7 @@ order puts the data loss first, and keeps every step releasable.
 | ---- | ------------------------------------------------------------------------- | --------------- | ---- |
 | 1    | `FileStore` refuses a codec name with a dot (F1).                         | yes             | #447 |
 | 2    | Fix the guides and docstrings, delete the stale review (F8, F9).          | no              | #448 |
-| 3    | The automatic purge logs its errors; `purge` reads 256 entries (F3).      | yes (behaviour) |      |
+| 3    | The automatic purge logs its errors; `purge` reads 256 entries (F3).      | yes (behaviour) | #449 |
 | 4    | `retry_delay` in `persista.store.retry`, used by Redis and Postgres (F2). | no              |      |
 | 5    | `RecordStore.read_only` and delegation; one-pass orphan check (F5, F6).   | no              |      |
 | 6    | Refuse a `str` in `filter_by_metadata_values` (F4).                       | yes             |      |
