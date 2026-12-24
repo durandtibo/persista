@@ -178,3 +178,40 @@ def test_get_large_value_benchmark(benchmark: BenchmarkFixture, name: str, tmp_p
 def test_set_large_value_benchmark(benchmark: BenchmarkFixture, name: str, tmp_path: Path) -> None:
     with create_store(name, tmp_path) as store:
         benchmark(store.set, "key", LARGE_VALUE)
+
+
+@pytest.fixture(scope="module")
+def indexed_sqlite_store(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Generator[BaseStore, None, None]:
+    with SQLiteStore(tmp_path_factory.mktemp("indexed") / "data.sqlite") as store:
+        store.set_batches(
+            (
+                (
+                    str(i),
+                    {"title": f"Document {i}", "author": f"author-{i % 1000}", "parity": i % 2},
+                )
+                for i in range(NUM_ROWS)
+            ),
+            batch_size=10_000,
+        )
+        for field in ("author", "parity"):
+            store.connection.execute(
+                f"CREATE INDEX idx_{field} ON store (json_extract(value, '$.{field}'))"
+            )
+        yield store
+
+
+@pytest.mark.timeout(600)
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [({"author": "author-42"}, 100), ({"parity": 1}, NUM_ROWS // 2)],
+    ids=["few_matches", "half_match"],
+)
+def test_filter_indexed_benchmark(
+    benchmark: BenchmarkFixture,
+    indexed_sqlite_store: BaseStore,
+    fields: dict[str, Any],
+    expected: int,
+) -> None:
+    assert len(benchmark(lambda: indexed_sqlite_store.filter(**fields))) == expected

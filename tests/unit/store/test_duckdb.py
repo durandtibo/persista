@@ -596,3 +596,23 @@ def test_repr_runs_no_query(store: DuckDBStore, monkeypatch: pytest.MonkeyPatch)
 def test_repr_hides_the_arguments_of_the_driver() -> None:
     store = DuckDBStore(config={"s3_secret_access_key": "s3cret"})
     assert "s3cret" not in repr(store)
+
+
+####################################
+#     Tests for _fetch_batches     #
+####################################
+
+
+def test__fetch_batches() -> None:
+    with DuckDBStore() as store:
+        store.set_many({"1": {}, "2": {}, "3": {}})
+        batches = store._fetch_batches("SELECT key FROM store ORDER BY key", [], 2)
+        assert list(batches) == [[("1",), ("2",)], [("3",)]]
+
+
+def test__fetch_batches_lone_surrogate() -> None:
+    with (
+        DuckDBStore() as store,
+        pytest.raises(ValueError, match=r"it has a lone surrogate"),
+    ):
+        list(store._fetch_batches("SELECT key FROM store WHERE key = ?", [chr(0xD800)], 2))

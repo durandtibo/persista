@@ -445,19 +445,14 @@ class BaseStore(ABC):
             ```
         """
         check_is_open(self)
-        matches: dict[str, dict[str, Any]] = {}
-        for batch in self._batches(self._filter_candidates, field_filters):
-            matches.update(self._matching_items(batch, field_filters))
-        return matches
+        return self._filter(field_filters, partial(self._matching_items, fields=field_filters))
 
     async def afilter(self, /, **field_filters: Any) -> dict[str, dict[str, Any]]:
         r"""Async equivalent of :meth:`filter`."""
         check_is_open(self)
-        matches: dict[str, dict[str, Any]] = {}
-        async with contextlib.aclosing(self._afilter_candidates(field_filters)) as batches:
-            async for batch in batches:
-                matches.update(self._matching_items(batch, field_filters))
-        return matches
+        return await self._afilter(
+            field_filters, partial(self._matching_items, fields=field_filters)
+        )
 
     def delete(self, key: str) -> None:
         """Delete a value by its key.
@@ -946,25 +941,41 @@ class BaseStore(ABC):
         """
         return set(self._get_many(keys))
 
-    def _filter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
-        r"""Yield, in batches, a superset of the pairs that match a
-        filter.
+    def _filter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
+        r"""Return the values that match a filter.
 
-        :meth:`filter` applies the filter to the decoded values, so this
-        method can only make ``filter`` faster: it must not change its
-        result, i.e. it must yield every pair that matches (as defined by
-        :func:`~persista.store.predicate.matches_filter`). The default
-        yields every pair.
+        ``select`` decides which pairs match: it takes a batch of
+        payloads and returns the decoded values that match, keyed by
+        their keys. This method must give it batches that together hold
+        every pair that matches (as defined by
+        :func:`~persista.store.predicate.matches_filter`), and can leave
+        out pairs that do not, to be faster. The default gives it every
+        pair, reading the batches of :meth:`_iter_batches`.
+
+        Unlike the other primitives, this method takes the lock of the
+        instance itself, and checks that the store is open: it can hold
+        the lock for one batch at a time, or for the whole query.
 
         Args:
             fields: The value that each field must be equal to. Empty if
                 every value matches. It must not be modified.
+            select: The function that returns the matches of a batch.
 
         Returns:
-            An iterator of dicts mapping key to payload.
+            The matching values, keyed by their keys.
+
+        Raises:
+            RuntimeError: If the store is closed.
         """
         del fields
-        return self._iter_batches(_SCAN_BATCH_SIZE)
+        matches: dict[str, dict[str, Any]] = {}
+        for batch in self._batches(self._iter_batches, _SCAN_BATCH_SIZE):
+            matches.update(select(batch))
+        return matches
 
     def _iter_key_batches(self, batch_size: int) -> Iterator[list[str]]:
         r"""Yield every key in batches.
@@ -1067,16 +1078,26 @@ class BaseStore(ABC):
         """
         return self._abatches(self._iter_batches, batch_size)
 
-    def _afilter_candidates(self, fields: Mapping[str, Any]) -> AsyncGenerator[dict[str, Payload]]:
-        r"""Async equivalent of :meth:`_filter_candidates`.
+    async def _afilter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
+        r"""Async equivalent of :meth:`_filter`.
+
+        The default runs :meth:`_filter` in one thread call.
 
         Args:
             fields: The value that each field must be equal to.
+            select: The function that returns the matches of a batch.
 
         Returns:
-            An async generator of dicts mapping key to payload.
+            The matching values, keyed by their keys.
+
+        Raises:
+            RuntimeError: If the store is closed.
         """
-        return self._abatches(self._filter_candidates, fields)
+        return await self._run_in_thread(self._filter, fields, select)
 
     def _aiter_key_batches(self, batch_size: int) -> AsyncGenerator[list[str]]:
         r"""Async equivalent of :meth:`_iter_key_batches`.

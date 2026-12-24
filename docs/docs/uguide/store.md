@@ -256,11 +256,12 @@ The same predicate is available as `persista.store.predicate.matches_filter(valu
 
 #### Performance
 
-`filter` returns all the matches in one `dict`, so they must fit in memory. It reads and decodes
-every value, in batches, except for the SQL stores (`SQLiteStore`, `DuckDBStore`,
-`PostgresStore`) with the `JsonCodec`. Their database first selects the rows that may match, with one
-query whose rows are all loaded, and the predicate is then applied to these rows, so this never
-changes the result. A condition is applied by the database if:
+`filter` returns all the matches in one `dict`, so they must fit in memory, but it holds only the
+matches and one batch of the other values. It reads and decodes every value, except for the SQL
+stores (`SQLiteStore`, `DuckDBStore`, `PostgresStore`) with the `JsonCodec`. Their database first
+selects the rows that may match, and the predicate is then applied to these rows, so this never
+changes the result. A SQL store reads the rows of one query in batches, and keeps its lock until the
+last one: another call on the same instance waits. A condition is applied by the database if:
 
 - the field name is an identifier (ASCII letters, digits and underscores, not starting with a
   digit); and
@@ -991,11 +992,16 @@ are:
 | `_clear()`, `_count()`      | delete everything, count the keys                                |
 | `_iter_batches(batch_size)` | yield the payloads in batches                                    |
 
-`_contains_many`, `_filter_candidates` and `_iter_key_batches` have a default that you can replace by
-a faster one. `_iter_key_batches(batch_size)` yields lists of keys, for `keys`: by default it reads
-the values with `_iter_batches`. `_filter_candidates` may yield more pairs than the ones that match,
-never fewer: the base applies the filter to the decoded values (see [filtering](#filtering)). Its
-argument is the mapping of the expected values given to `filter`.
+`_contains_many`, `_filter` and `_iter_key_batches` have a default that you can replace by a
+faster one. `_iter_key_batches(batch_size)` yields lists of keys, for `keys`: by default it reads
+the values with `_iter_batches`.
+
+`_filter(fields, select)` returns the matches of [`filter`](#filtering). `select` takes a dict of
+payloads and returns the decoded values that match, so a backend cannot change what `filter`
+matches: give `select` batches that hold at least every match, and merge its results. `fields` is
+the mapping of the expected values, to select fewer pairs. By default, `_filter` gives every pair
+to `select`, one batch at a time. A backend that replaces it takes its own lock and checks that the
+store is open.
 
 `from_uri` is a class method with the signature `from_uri(uri, **kwargs)`: pass
 `kwargs` to the constructor, so that a caller can give the options that the URI does not describe.

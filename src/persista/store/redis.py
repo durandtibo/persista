@@ -20,7 +20,7 @@ from persista.utils.imports import check_redis
 from persista.utils.lazy import lazy_import
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Iterable, Iterator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Iterable, Iterator, Mapping
     from typing import Self
 
     from persista.store.codec import Codec
@@ -416,9 +416,17 @@ class RedisStore(BaseStore, MultilineDisplayMixin):
                 yield batch
                 check_is_open(self)
 
-    def _afilter_candidates(self, fields: Mapping[str, Any]) -> AsyncGenerator[dict[str, Payload]]:
+    async def _afilter(
+        self,
+        fields: Mapping[str, Any],
+        select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+    ) -> dict[str, dict[str, Any]]:
         del fields
-        return self._aiter_batches(_SCAN_BATCH_SIZE)
+        matches: dict[str, dict[str, Any]] = {}
+        async with contextlib.aclosing(self._aiter_batches(_SCAN_BATCH_SIZE)) as batches:
+            async for batch in batches:
+                matches.update(select(batch))
+        return matches
 
     async def _aiter_key_batches(self, batch_size: int) -> AsyncGenerator[list[str]]:
         for raw_keys in batchify(await self._asnapshot_keys(), size=batch_size):

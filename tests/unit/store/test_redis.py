@@ -725,8 +725,8 @@ async def test_async_iteration_closed_store(
 
 
 @redis_available
-async def test__afilter_candidates(filled_store: RedisStore) -> None:
-    assert [batch async for batch in filled_store._afilter_candidates({"a": 1})] == [PAYLOADS]
+async def test__afilter(filled_store: RedisStore) -> None:
+    assert await filled_store._afilter({"a": 1}, dict) == PAYLOADS
     await filled_store.aclose()
 
 
