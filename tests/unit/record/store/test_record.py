@@ -55,6 +55,17 @@ def test_store_property_returns_underlying_store(store: RecordStore) -> None:
     assert isinstance(store.store, BaseStore)
 
 
+# --- read_only property ---
+
+
+def test_read_only_of_a_writable_store(store: RecordStore) -> None:
+    assert not store.read_only
+
+
+def test_read_only_of_a_read_only_store() -> None:
+    assert RecordStore(InMemoryStore(read_only=True)).read_only
+
+
 # --- repr/str ---
 
 
@@ -672,6 +683,44 @@ def test_set_batches_closed_store_does_not_consume_records(records: list[Record]
 def test_set_batches_empty_invalid_on_conflict_raises(store: RecordStore) -> None:
     with pytest.raises(ValueError, match=r"on_conflict must be one of"):
         store.set_batches([], on_conflict="bogus")
+
+
+@pytest.mark.parametrize("records", [[], [Record(id="1")]], ids=["empty", "one"])
+def test_set_batches_read_only_store_raises(records: list[Record]) -> None:
+    with (
+        RecordStore(InMemoryStore(read_only=True)) as store,
+        pytest.raises(PermissionError, match=r"read.only"),
+    ):
+        store.set_batches(records)
+
+
+@pytest.mark.parametrize("records", [[], [Record(id="1")]], ids=["empty", "one"])
+async def test_aset_batches_read_only_store_raises(records: list[Record]) -> None:
+    async with RecordStore(InMemoryStore(read_only=True)) as store:
+        with pytest.raises(PermissionError, match=r"read.only"):
+            await store.aset_batches(records)
+
+
+def test_set_batches_delegates_to_the_store(store: RecordStore) -> None:
+    with patch.object(store.store, "set_batches") as set_batches:
+        store.set_batches([Record(id="1", metadata={"a": 1})], batch_size=3, on_conflict="skip")
+    items = list(set_batches.call_args.args[0])
+    assert (items, set_batches.call_args.kwargs) == (
+        [("1", {"a": 1})],
+        {"batch_size": 3, "on_conflict": "skip"},
+    )
+
+
+async def test_aset_batches_delegates_to_the_store(store: RecordStore) -> None:
+    with patch.object(store.store, "aset_batches") as aset_batches:
+        await store.aset_batches(
+            [Record(id="1", metadata={"a": 1})], batch_size=3, on_conflict="skip"
+        )
+    items = list(aset_batches.call_args.args[0])
+    assert (items, aset_batches.call_args.kwargs) == (
+        [("1", {"a": 1})],
+        {"batch_size": 3, "on_conflict": "skip"},
+    )
 
 
 async def test_aset_batches_writes_all_records(store: RecordStore, records: list[Record]) -> None:

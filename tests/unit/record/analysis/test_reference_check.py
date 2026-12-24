@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import weakref
 from typing import TYPE_CHECKING
 
 import pytest
@@ -14,6 +15,10 @@ if TYPE_CHECKING:
 ############################################
 #     Tests for find_orphan_references     #
 ############################################
+
+
+class WeakRecord(Record):
+    r"""A record that can be weakly referenced."""
 
 
 def test_find_orphan_references_no_orphans() -> None:
@@ -63,8 +68,7 @@ def test_find_orphan_references_self_reference_not_orphan() -> None:
 
 
 def test_find_orphan_references_accepts_single_use_generator() -> None:
-    """A single-use generator must work, not just a re-iterable list -
-    the two-pass implementation materializes it internally."""
+    """A single-use generator must work, not just a re-iterable list."""
 
     def gen() -> Iterator[Record]:
         yield Record(id="doc1", metadata={})
@@ -83,6 +87,22 @@ def test_find_orphan_references_unhashable_reference() -> None:
     records = [Record(id="a", metadata={"parent_id": ["a"]})]
     with pytest.raises(TypeError, match=r"unhashable type|as a set element"):
         find_orphan_references(records, reference_key="parent_id")
+
+
+def test_find_orphan_references_does_not_keep_the_records() -> None:
+    alive: list[bool] = []
+
+    def gen() -> Iterator[Record]:
+        first = WeakRecord(id="a", metadata={"parent_id": "b"})
+        reference = weakref.ref(first)
+        yield first
+        del first
+        yield WeakRecord(id="b")
+        yield WeakRecord(id="c")
+        alive.append(reference() is not None)
+
+    find_orphan_references(gen(), reference_key="parent_id")
+    assert alive == [False]
 
 
 def test_find_orphan_references_does_not_modify_input() -> None:

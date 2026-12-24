@@ -22,11 +22,9 @@ def find_orphan_references(records: Iterable[Record], reference_key: str) -> lis
     detects dangling references: values of ``reference_key`` that do
     not match any ``id`` present in ``records``.
 
-    This requires two passes over ``records`` (once to collect all
-    ids, once to check references). ``records`` is materialized into a
-    list up front if it is not already one, so a single-use generator
-    or iterator works too, at the cost of holding all records in
-    memory at once.
+    ``records`` is read once, so a single-use generator or iterator
+    works too. The records are not kept: only their ids and references
+    are, since every id is needed before a reference is checked.
 
     Args:
         records: A list, tuple, generator, or other iterable of
@@ -60,15 +58,10 @@ def find_orphan_references(records: Iterable[Record], reference_key: str) -> lis
 
         ```
     """
-    records = list(records)
-    ids = {record.id for record in records}
-    orphans = []
+    ids: set[str] = set()
+    references: list[tuple[str, Any]] = []
     for record in records:
-        if reference_key not in record.metadata:
-            continue
-        referenced_id = record.metadata[reference_key]
-        if referenced_id is None:
-            continue
-        if referenced_id not in ids:
-            orphans.append(record.id)
-    return orphans
+        ids.add(record.id)
+        if (reference := record.metadata.get(reference_key)) is not None:
+            references.append((record.id, reference))
+    return [record_id for record_id, reference in references if reference not in ids]

@@ -8,8 +8,6 @@ __all__ = ["RecordStore"]
 from typing import TYPE_CHECKING, Any
 
 from coola.display import MultilineDisplayMixin
-from coola.utils.batching import batchify
-from coola.validation import validate_gt, validate_int
 
 from persista.record.record import Record
 from persista.store.plan import collect_items
@@ -75,6 +73,12 @@ class RecordStore(MultilineDisplayMixin):
     def store(self) -> BaseStore:
         r"""Return the underlying key-value store."""
         return self._store
+
+    @property
+    def read_only(self) -> bool:
+        r"""Indicate whether the underlying store rejects every
+        write."""
+        return self._store.read_only
 
     def set(self, record: Record, *, on_conflict: OnConflict = "overwrite") -> None:
         r"""Add a single record to the store.
@@ -164,14 +168,15 @@ class RecordStore(MultilineDisplayMixin):
 
         This is the streaming equivalent of :meth:`set_many`: it
         consumes ``records`` lazily and writes at most ``batch_size``
-        records at a time. Records of one batch that share an ``id`` are
-        resolved as by :meth:`set_many`.
+        records at a time, with
+        :meth:`persista.store.BaseStore.set_batches`. Records that share
+        an ``id``, in one batch or in two, are resolved with
+        ``on_conflict``.
 
         Args:
             records: The records to add.
-            batch_size: The maximum number of records to write per
-                underlying :meth:`set_many` call. Must be a positive
-                integer.
+            batch_size: The maximum number of records to write at a
+                time. Must be a positive integer.
             on_conflict: The strategy to use for the ``id``s that
                 already exist in the store. See :meth:`set` for the
                 meaning of each option. Applied independently per batch,
@@ -200,12 +205,11 @@ class RecordStore(MultilineDisplayMixin):
 
             ```
         """
-        validate_is_writable(self._store)
-        validate_int(batch_size, name="batch_size")
-        validate_gt(batch_size, 0, name="batch_size")
-        validate_on_conflict(on_conflict)
-        for batch in batchify(records, size=batch_size):
-            self.set_many(list(batch), on_conflict=on_conflict)
+        self._store.set_batches(
+            ((record.id, self._to_value(record)) for record in records),
+            batch_size=batch_size,
+            on_conflict=on_conflict,
+        )
 
     async def aset_batches(
         self,
@@ -215,12 +219,11 @@ class RecordStore(MultilineDisplayMixin):
         on_conflict: OnConflict = "overwrite",
     ) -> None:
         r"""Async equivalent of :meth:`set_batches`."""
-        validate_is_writable(self._store)
-        validate_int(batch_size, name="batch_size")
-        validate_gt(batch_size, 0, name="batch_size")
-        validate_on_conflict(on_conflict)
-        for batch in batchify(records, size=batch_size):
-            await self.aset_many(list(batch), on_conflict=on_conflict)
+        await self._store.aset_batches(
+            ((record.id, self._to_value(record)) for record in records),
+            batch_size=batch_size,
+            on_conflict=on_conflict,
+        )
 
     def get(self, record_id: str) -> Record | None:
         r"""Retrieve a single record by its ID.

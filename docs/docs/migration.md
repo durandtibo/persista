@@ -415,6 +415,7 @@ Behaviour changes:
   longer matches `1`. A `str` given as the accepted values of `filter_by_metadata_values` is read as
   its characters.
 - A `Record` can be hashed, pickled and copied.
+- `RecordStore` has a `read_only` property, as a store does.
 - `RecordStore.set_many` resolves the records of one list that share an `id` with `on_conflict`.
   `filter` has the [semantics of the stores](#filtering).
 - These arguments are keyword-only: `lower` and `upper` of `filter_by_metadata_range`, `seed` of

@@ -218,7 +218,7 @@ each method has an `a`-prefixed asynchronous twin (`aget`, `aset_many`, `afilter
 - `filter`: retrieve the records matching metadata fields
 - `delete`, `delete_many`, `clear`: remove records
 - `keys`, `values`, `iter_batches`, `count`: iterate over the records and count them
-- `open`, `close`, `closed`: manage the underlying store
+- `open`, `close`, `closed`, `read_only`: manage the underlying store and tell its state
 
 The metadata of a record is stored as a value of the underlying store, so the
 [codec of the store](store.md#values-and-codecs) decides which metadata it accepts. For example,
@@ -246,7 +246,8 @@ Record(id='1', metadata={'author': 'Alice', 'year': 2024})
 When a list given to `set_many` contains several records with the same `id`, they are resolved
 with the same strategy, in the order of the list: `"overwrite"` keeps the last one, `"skip"` the
 first one, `"merge"` merges them, and `"raise"` raises a `KeyError` and writes nothing.
-`set_batches` writes one batch at a time, so with `"raise"` the batches written before the
+`set_batches` also resolves the records with the same `id` with `on_conflict`, in one batch or in
+two. It writes one batch at a time, so with `"raise"` the batches written before the
 conflict are kept.
 
 ### Filtering Records
@@ -406,8 +407,8 @@ or whose metadata changed — useful for auditing what an ingestion or transform
 
 `find_orphan_references` finds records whose metadata references another record's id (e.g. a
 `"parent_id"` for a chunk pointing back at the document it came from) that does not exist in the
-corpus. It keeps all the records in memory, since it needs every id before it checks the
-references:
+corpus. It reads the records once and keeps only their ids and references, since it needs every id
+before it checks the references:
 
 ```pycon
 >>> from persista.record import Record
