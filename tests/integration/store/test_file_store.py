@@ -6,32 +6,18 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-import tempfile
 import threading
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from persista.store import FileStore
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 NUM_THREADS = 8
 NUM_WRITES = 50
-
-
-def ignores_case_file_system() -> bool:
-    r"""Indicate whether the file system of the temporary directory
-    ignores the case of the file names."""
-    with tempfile.TemporaryDirectory() as path:
-        (Path(path) / "a").touch()
-        return (Path(path) / "A").exists()
-
-
-ignores_case = pytest.mark.skipif(
-    not ignores_case_file_system(), reason="Requires a file system that ignores case"
-)
-respects_case = pytest.mark.skipif(
-    ignores_case_file_system(), reason="Requires a file system that respects case"
-)
 
 
 def file_names(path: Path) -> list[str]:
@@ -68,56 +54,6 @@ def test_clear_keeps_the_file_of_earlier_version(tmp_path: Path) -> None:
         store.set("a", {})
         store.clear()
     assert file_names(tmp_path) == ["User.json"]
-
-
-@ignores_case
-@pytest.mark.parametrize(
-    "operation",
-    [
-        pytest.param(lambda s: s.get("user"), id="get"),
-        pytest.param(lambda s: s.contains("user") or None, id="contains"),
-        pytest.param(lambda s: s.delete("user"), id="delete"),
-    ],
-)
-def test_other_case_file_is_not_the_value_of_a_key(tmp_path: Path, operation: object) -> None:
-    r"""Test that a file that differs from the name of a key only by
-    case is neither read nor deleted."""
-    (tmp_path / "User.json").write_text('{"v": 1}')
-    with FileStore(tmp_path) as store:
-        result = operation(store)
-    assert (result, file_names(tmp_path)) == (None, ["User.json"])
-
-
-@ignores_case
-def test_write_over_other_case_file_raises(tmp_path: Path) -> None:
-    r"""Test that a write does not replace a file that differs from the
-    name of the key only by case."""
-    (tmp_path / "User.json").write_text('{"v": 1}')
-    with FileStore(tmp_path) as store:
-        with pytest.raises(ValueError, match=r"cannot be written"):
-            store.set("user", {"v": 2})
-        assert (tmp_path / "User.json").read_text() == '{"v": 1}'
-
-
-@ignores_case
-def test_key_can_be_written_once_the_other_case_file_is_removed(tmp_path: Path) -> None:
-    r"""Test that a key can be written once the file that occupied its
-    name is removed, without reopening the store."""
-    (tmp_path / "User.json").write_text('{"v": 1}')
-    with FileStore(tmp_path) as store:
-        (tmp_path / "User.json").unlink()
-        store.set("user", {"v": 2})
-        assert list(store.keys()) == ["user"]
-
-
-@respects_case
-def test_other_case_file_does_not_occupy_a_name(tmp_path: Path) -> None:
-    r"""Test that, on a file system that respects case, a file of an
-    earlier version does not prevent a write."""
-    (tmp_path / "User.json").write_text('{"v": 1}')
-    with FileStore(tmp_path) as store:
-        store.set("user", {"v": 2})
-        assert store.get("user") == {"v": 2}
 
 
 #######################

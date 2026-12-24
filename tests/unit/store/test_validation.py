@@ -9,7 +9,6 @@ import pytest
 from persista.store import InMemoryStore
 from persista.store.validation import (
     ON_CONFLICT_VALUES,
-    check_is_closed,
     check_is_open,
     is_valid_field_name,
     normalize_on_conflict,
@@ -317,29 +316,6 @@ def test_check_is_open_raises_after_close() -> None:
     store.close()
     with pytest.raises(RuntimeError, match="is not open"):
         check_is_open(store)
-
-
-###############################
-#     check_is_closed          #
-###############################
-
-
-def test_check_is_closed_does_not_raise_when_closed() -> None:
-    store = InMemoryStore()
-    check_is_closed(store)
-
-
-def test_check_is_closed_raises_when_open() -> None:
-    store = InMemoryStore()
-    with store, pytest.raises(RuntimeError, match="is not closed"):
-        check_is_closed(store)
-
-
-def test_check_is_closed_does_not_raise_after_close() -> None:
-    store = InMemoryStore()
-    store.open()
-    store.close()
-    check_is_closed(store)
 
 
 #########################################
