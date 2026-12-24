@@ -1,9 +1,7 @@
-r"""Contain utilities for optional dependencies.
+r"""Contain the availability checks of the optional libraries.
 
-Each optional library has two functions: ``is_<name>_available``, which
-indicates if the library can be imported, and ``check_<name>``, which
-raises an error if it cannot. ``is_<name>_available`` imports the
-library, so a broken installation counts as missing.
+``is_<name>_available`` indicates if a library can be imported and
+``check_<name>`` raises an error if it cannot.
 """
 
 from __future__ import annotations
@@ -33,9 +31,22 @@ from coola.utils.imports import (
     raise_package_missing_error,
 )
 
-##################
-#     duckdb     #
-##################
+
+@availability_cache
+def is_duckdb_available() -> bool:
+    r"""Indicate if the ``duckdb`` package can be imported.
+
+    Returns:
+        ``True`` if ``duckdb`` is available otherwise ``False``.
+
+    Example:
+        ```pycon
+        >>> from persista.utils.imports import is_duckdb_available
+        >>> is_duckdb_available()
+
+        ```
+    """
+    return module_available("duckdb")
 
 
 def check_duckdb() -> None:
@@ -56,25 +67,20 @@ def check_duckdb() -> None:
 
 
 @availability_cache
-def is_duckdb_available() -> bool:
-    r"""Indicate if the ``duckdb`` package can be imported.
+def is_faker_available() -> bool:
+    r"""Indicate if the ``faker`` package can be imported.
 
     Returns:
-        ``True`` if ``duckdb`` is available otherwise ``False``.
+        ``True`` if ``faker`` is available otherwise ``False``.
 
     Example:
         ```pycon
-        >>> from persista.utils.imports import is_duckdb_available
-        >>> is_duckdb_available()
+        >>> from persista.utils.imports import is_faker_available
+        >>> is_faker_available()
 
         ```
     """
-    return module_available("duckdb")
-
-
-#################
-#     faker     #
-#################
+    return module_available("faker")
 
 
 def check_faker() -> None:
@@ -95,25 +101,20 @@ def check_faker() -> None:
 
 
 @availability_cache
-def is_faker_available() -> bool:
-    r"""Indicate if the ``faker`` package can be imported.
+def is_httpx_available() -> bool:
+    r"""Indicate if the ``httpx`` package can be imported.
 
     Returns:
-        ``True`` if ``faker`` is available otherwise ``False``.
+        ``True`` if ``httpx`` is available otherwise ``False``.
 
     Example:
         ```pycon
-        >>> from persista.utils.imports import is_faker_available
-        >>> is_faker_available()
+        >>> from persista.utils.imports import is_httpx_available
+        >>> is_httpx_available()
 
         ```
     """
-    return module_available("faker")
-
-
-#################
-#     httpx     #
-#################
+    return module_available("httpx")
 
 
 def check_httpx() -> None:
@@ -134,25 +135,20 @@ def check_httpx() -> None:
 
 
 @availability_cache
-def is_httpx_available() -> bool:
-    r"""Indicate if the ``httpx`` package can be imported.
+def is_lmdb_available() -> bool:
+    r"""Indicate if the ``lmdb`` package can be imported.
 
     Returns:
-        ``True`` if ``httpx`` is available otherwise ``False``.
+        ``True`` if ``lmdb`` is available otherwise ``False``.
 
     Example:
         ```pycon
-        >>> from persista.utils.imports import is_httpx_available
-        >>> is_httpx_available()
+        >>> from persista.utils.imports import is_lmdb_available
+        >>> is_lmdb_available()
 
         ```
     """
-    return module_available("httpx")
-
-
-################
-#     lmdb     #
-################
+    return module_available("lmdb")
 
 
 def check_lmdb() -> None:
@@ -173,25 +169,20 @@ def check_lmdb() -> None:
 
 
 @availability_cache
-def is_lmdb_available() -> bool:
-    r"""Indicate if the ``lmdb`` package can be imported.
+def is_psycopg_available() -> bool:
+    r"""Indicate if the ``psycopg`` package can be imported.
 
     Returns:
-        ``True`` if ``lmdb`` is available otherwise ``False``.
+        ``True`` if ``psycopg`` is available otherwise ``False``.
 
     Example:
         ```pycon
-        >>> from persista.utils.imports import is_lmdb_available
-        >>> is_lmdb_available()
+        >>> from persista.utils.imports import is_psycopg_available
+        >>> is_psycopg_available()
 
         ```
     """
-    return module_available("lmdb")
-
-
-###################
-#     psycopg     #
-###################
+    return module_available("psycopg")
 
 
 def check_psycopg() -> None:
@@ -212,25 +203,20 @@ def check_psycopg() -> None:
 
 
 @availability_cache
-def is_psycopg_available() -> bool:
-    r"""Indicate if the ``psycopg`` package can be imported.
+def is_redis_available() -> bool:
+    r"""Indicate if the ``redis`` package can be imported.
 
     Returns:
-        ``True`` if ``psycopg`` is available otherwise ``False``.
+        ``True`` if ``redis`` is available otherwise ``False``.
 
     Example:
         ```pycon
-        >>> from persista.utils.imports import is_psycopg_available
-        >>> is_psycopg_available()
+        >>> from persista.utils.imports import is_redis_available
+        >>> is_redis_available()
 
         ```
     """
-    return module_available("psycopg")
-
-
-#################
-#     redis     #
-#################
+    return module_available("redis")
 
 
 def check_redis() -> None:
@@ -248,20 +234,3 @@ def check_redis() -> None:
     """
     if not is_redis_available():
         raise_package_missing_error("redis")
-
-
-@availability_cache
-def is_redis_available() -> bool:
-    r"""Indicate if the ``redis`` package can be imported.
-
-    Returns:
-        ``True`` if ``redis`` is available otherwise ``False``.
-
-    Example:
-        ```pycon
-        >>> from persista.utils.imports import is_redis_available
-        >>> is_redis_available()
-
-        ```
-    """
-    return module_available("redis")
