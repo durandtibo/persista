@@ -263,8 +263,26 @@ def test_retry_policy_get_max_retries_replaced_methods() -> None:
 @pytest.mark.parametrize(
     ("attempt", "delay"), [(1, 1.0), (2, 2.0), (3, 4.0), (6, 32.0), (7, 60.0), (100000, 60.0)]
 )
-def test_retry_policy_get_delay_backoff(attempt: int, delay: float) -> None:
+def test_retry_policy_get_delay_backoff(
+    attempt: int, delay: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("persista.http.retry._JITTER.uniform", lambda _low, high: high)
     assert RetryPolicy().get_delay(attempt) == delay
+
+
+@pytest.mark.parametrize(
+    ("attempt", "low", "high"), [(1, 0.5, 1.0), (4, 4.0, 8.0), (9, 30.0, 60.0)]
+)
+def test_retry_policy_get_delay_jitter_range(
+    attempt: int, low: float, high: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("persista.http.retry._JITTER.uniform", lambda *bounds: bounds)
+    assert RetryPolicy().get_delay(attempt) == (low, high)
+
+
+def test_retry_policy_get_delay_is_random() -> None:
+    delays = {RetryPolicy().get_delay(6) for _ in range(20)}
+    assert len(delays) > 1
 
 
 @pytest.mark.parametrize(
@@ -272,25 +290,40 @@ def test_retry_policy_get_delay_backoff(attempt: int, delay: float) -> None:
     [
         pytest.param("0", 0.0, id="zero"),
         pytest.param("5", 5.0, id="seconds"),
+        pytest.param("60", 60.0, id="max-delay"),
         pytest.param("-1", 0.0, id="negative"),
-        pytest.param("61", 60.0, id="above-maximum"),
-        pytest.param("9" * 5000, 60.0, id="huge"),
-        pytest.param("Fri, 31 Dec 9999 23:59:59 GMT", 60.0, id="future-date"),
         pytest.param("Sun, 06 Nov 1994 08:49:37 GMT", 0.0, id="past-date"),
-        pytest.param("nan", 2.0, id="nan"),
-        pytest.param("soon", 2.0, id="garbage"),
     ],
 )
 def test_retry_policy_get_delay_retry_after(retry_after: str, delay: float) -> None:
     assert RetryPolicy().get_delay(2, retry_after=retry_after) == delay
 
 
-@pytest.mark.parametrize("retry_after", [None, "100"])
-def test_retry_policy_get_delay_zero_max_delay(retry_after: str | None) -> None:
-    assert RetryPolicy(max_delay=0).get_delay(3, retry_after=retry_after) == 0.0
+@pytest.mark.parametrize(
+    "retry_after",
+    [
+        pytest.param("60.5", id="above-max-delay"),
+        pytest.param("9" * 1000, id="huge"),
+        pytest.param("Fri, 31 Dec 9999 23:59:59 GMT", id="future-date"),
+    ],
+)
+def test_retry_policy_get_delay_retry_after_too_long(retry_after: str) -> None:
+    assert RetryPolicy().get_delay(1, retry_after=retry_after) is None
 
 
-def test_retry_policy_get_delay_huge_attempt_large_maximum() -> None:
+def test_retry_policy_get_delay_retry_after_garbage(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("persista.http.retry._JITTER.uniform", lambda _low, high: high)
+    assert RetryPolicy().get_delay(2, retry_after="soon") == 2.0
+
+
+def test_retry_policy_get_delay_zero_max_delay() -> None:
+    assert RetryPolicy(max_delay=0).get_delay(3) == 0.0
+
+
+def test_retry_policy_get_delay_huge_attempt_large_maximum(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("persista.http.retry._JITTER.uniform", lambda _low, high: high)
     # 2 ** 1023, the largest power of 2 that is a float.
     assert RetryPolicy(max_delay=1e308).get_delay(10**6) == 8.98846567431158e307
 

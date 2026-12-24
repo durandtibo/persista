@@ -1439,3 +1439,8 @@ def test_get_or_compute_read_only_writes_nothing(tmp_path: Path) -> None:
 def test_set_read_only(read_only_cache: Cache) -> None:
     with pytest.raises(PermissionError, match=r"InMemoryStore is read-only"):
         read_only_cache.set("a", 1)
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_cache_read_only_property(read_only: bool) -> None:
+    assert Cache(InMemoryStore(read_only=read_only)).read_only is read_only

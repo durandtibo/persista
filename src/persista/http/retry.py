@@ -1,7 +1,7 @@
 r"""Contain the retry policy of the HTTP helpers.
 
-The module does not depend on an HTTP library: the ``httpx`` clients use
-its rules.
+The module does not depend on an HTTP library: the ``httpx`` transports
+use its rules.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ __all__ = [
 ]
 
 import math
+import random
 import re
 import time
 from collections.abc import Iterable
@@ -41,6 +42,9 @@ _STATUS_CODES = range(100, 600)
 
 # The largest exponent of 2 that is a finite float.
 _MAX_EXPONENT = 1023
+
+# The source of the jitter of the delays.
+_JITTER = random.SystemRandom()
 
 
 def parse_retry_after(value: str | None, *, now: float | None = None) -> float | None:
@@ -100,9 +104,12 @@ class RetryPolicy:
     default these are the idempotent methods, so a ``POST`` or a
     ``PATCH`` request, which the server could apply twice, is not
     retried. The delay before the retry ``n`` (starting at 1) is the one
-    of the ``Retry-After`` header of the response, or
-    ``2 ** (n - 1)`` seconds, and is always between ``0`` and
-    ``max_delay``.
+    of the ``Retry-After`` header of the response. A request is not
+    retried if the header asks to wait more than ``max_delay``, so that it
+    is never sent again sooner than the server asks. Without the header,
+    the delay is ``2 ** (n - 1)`` seconds, at most ``max_delay``, of which
+    a random part of up to one half is removed, so that the clients that
+    failed together do not all try again at the same time.
 
     Args:
         max_retries: The maximum number of retries of a request, so a
@@ -114,8 +121,8 @@ class RetryPolicy:
             retried. The collection replaces the default one: to retry
             ``POST`` too, pass ``IDEMPOTENT_METHODS | {"POST"}``.
         max_delay: The maximum delay between two attempts, in seconds.
-            It also limits the delay requested by a ``Retry-After``
-            header.
+            A response whose ``Retry-After`` header asks for more is not
+            retried.
 
     Raises:
         TypeError: If ``max_retries`` is not an ``int``,
@@ -134,10 +141,12 @@ class RetryPolicy:
         5
         >>> policy.get_max_retries("POST")
         0
-        >>> [policy.get_delay(attempt) for attempt in range(1, 6)]
-        [1.0, 2.0, 4.0, 8.0, 10.0]
-        >>> policy.get_delay(1, retry_after="3600")
-        10.0
+        >>> 4.0 <= policy.get_delay(4) <= 8.0
+        True
+        >>> policy.get_delay(1, retry_after="3")
+        3.0
+        >>> policy.get_delay(1, retry_after="3600") is None
+        True
 
         ```
     """
@@ -208,7 +217,7 @@ class RetryPolicy:
         """
         return self.max_retries if method.upper() in self.retry_methods else 0
 
-    def get_delay(self, attempt: int, *, retry_after: str | None = None) -> float:
+    def get_delay(self, attempt: int, *, retry_after: str | None = None) -> float | None:
         r"""Return the delay to wait before a retry.
 
         Args:
@@ -219,8 +228,10 @@ class RetryPolicy:
 
         Returns:
             The delay of the header (see :func:`parse_retry_after`), or
-            ``2 ** (attempt - 1)`` if there is no valid header, limited to
-            ``max_delay``. In seconds, never negative.
+            ``None`` if it is more than ``max_delay``: the request must not
+            be retried. Without a valid header, a random delay between one
+            half and the whole of ``2 ** (attempt - 1)`` (limited to
+            ``max_delay``). In seconds, never negative.
 
         Raises:
             TypeError: If ``attempt`` is not an ``int``.
@@ -229,9 +240,10 @@ class RetryPolicy:
         validate_int(attempt, name="attempt")
         validate_gt(attempt, 0, name="attempt")
         delay = parse_retry_after(retry_after)
-        if delay is None:
-            delay = 2.0 ** min(attempt - 1, _MAX_EXPONENT)
-        return min(delay, self.max_delay)
+        if delay is not None:
+            return delay if delay <= self.max_delay else None
+        backoff = min(2.0 ** min(attempt - 1, _MAX_EXPONENT), self.max_delay)
+        return _JITTER.uniform(backoff / 2, backoff)
 
 
 def validate_max_retries(max_retries: int) -> None:

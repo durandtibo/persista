@@ -34,7 +34,7 @@ from tests.integration.store.redis_helpers import (
 if is_httpx_available():
     import httpx
 
-    from persista.http.httpx import AsyncHttpClient
+    from persista.http.httpx import AsyncCacheTransport
 
 if is_redis_available():
     import redis
@@ -390,8 +390,9 @@ def test_http_cache_in_two_event_loops(namespace: str) -> None:
         return httpx.Response(200, json={"ok": True})
 
     async def get(cache: Cache) -> dict:
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            response = await AsyncHttpClient(client, cache=cache).get("https://example.com")
+        transport = AsyncCacheTransport(httpx.MockTransport(handler), cache=cache)
+        async with httpx.AsyncClient(transport=transport) as client:
+            response = await client.get("https://example.com")
             return response.json()
 
     with Cache(RedisStore(REDIS_URL, namespace=namespace)) as cache:
