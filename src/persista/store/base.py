@@ -946,6 +946,35 @@ class BaseStore(ABC):
         finally:
             self._close_iterator(iterator)
 
+    def _location(self) -> dict[str, Any]:
+        r"""Return where the data of the store is, for its
+        representation.
+
+        A backend with a path, a URL or a table replaces it. It must not
+        show a password.
+
+        Returns:
+            The fields to show, in their order. The default has none.
+        """
+        return {}
+
+    def _display_fields(self) -> dict[str, Any]:
+        r"""Return the fields of the representation of the store.
+
+        The arguments of a driver are left out: they could hold secrets.
+
+        Returns:
+            The fields of :meth:`_location`, then ``closed``, then
+            ``codec`` if it is not the JSON codec, and ``read_only`` if the
+            store is read-only.
+        """
+        fields = {**self._location(), "closed": self.closed}
+        if self._codec.name != "json":
+            fields["codec"] = self._codec
+        if self._read_only:
+            fields["read_only"] = True
+        return fields
+
     ###########################
     #     Template helpers    #
     ###########################

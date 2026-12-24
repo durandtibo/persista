@@ -29,6 +29,7 @@ from coola.utils.batching import batchify
 from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
+from persista.store.encoding import payload_to_bytes
 
 if sys.platform != "win32":
     import fcntl
@@ -309,13 +310,8 @@ class FileStore(BaseStore, MultilineDisplayMixin):
                 and entry.is_file()
             ]
 
-    def _display_fields(self) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {"path": str(self._path), "closed": self.closed}
-        if self._codec.name != "json":
-            kwargs["codec"] = self._codec
-        if self._read_only:
-            kwargs["read_only"] = True
-        return kwargs
+    def _location(self) -> dict[str, Any]:
+        return {"path": str(self._path)}
 
 
 def _file_extension(name: str) -> str:
@@ -452,7 +448,7 @@ def _write_file(path: Path, payload: Payload) -> None:
     Raises:
         OSError: If the file cannot be written. The old content is kept.
     """
-    data = payload.encode() if isinstance(payload, str) else payload
+    data = payload_to_bytes(payload)
     # Not derived from the name of the file, whose length can be at the
     # limit, and without the extension of a store, so it is never listed.
     temporary = path.with_name(f".{uuid4().hex}.tmp")

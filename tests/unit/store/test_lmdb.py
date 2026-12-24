@@ -10,7 +10,6 @@ from persista.store import JsonCodec, LmdbStore, PickleCodec
 from persista.store.lmdb import (
     _encode_key,
     _encode_keys,
-    _encode_payload,
     _validate_environment_files,
 )
 from persista.store.plan import build_plan
@@ -532,16 +531,6 @@ def test__encode_keys_invalid_size(key: str) -> None:
 def test__encode_keys_lone_surrogate() -> None:
     with pytest.raises(ValueError, match=r"lone surrogate"):
         _encode_keys(["a", chr(0xD800)])
-
-
-#####################################
-#     Tests for _encode_payload     #
-#####################################
-
-
-@pytest.mark.parametrize("payload", ["é", "é".encode()])
-def test__encode_payload(payload: str | bytes) -> None:
-    assert _encode_payload(payload) == "é".encode()
 
 
 #################################################

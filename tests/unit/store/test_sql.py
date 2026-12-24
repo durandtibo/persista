@@ -101,6 +101,10 @@ def test_value_column_type_text_type() -> None:
     assert value_column_type(OtherCodec(), text_type="VARCHAR") == "VARCHAR"
 
 
+def test_value_column_type_binary_type() -> None:
+    assert value_column_type(PickleCodec(), binary_type="BYTEA") == "BYTEA"
+
+
 ###########################################
 #     Tests for validate_table_layout     #
 ###########################################

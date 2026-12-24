@@ -4,7 +4,7 @@ from __future__ import annotations
 
 __all__ = ["InMemoryStore"]
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from coola.display import InlineDisplayMixin
 from coola.utils.batching import batchify
@@ -104,9 +104,3 @@ class InMemoryStore(BaseStore, InlineDisplayMixin):
 
     def _contains_many(self, keys: list[str]) -> set[str]:
         return {key for key in keys if key in self._data}
-
-    def _display_fields(self) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {"closed": self._closed}
-        if self._read_only:
-            kwargs["read_only"] = True
-        return kwargs

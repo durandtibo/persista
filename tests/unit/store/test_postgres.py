@@ -24,7 +24,6 @@ from persista.store.postgres import (
     _validate_json,
     _validate_keys,
     _validate_text,
-    _value_column_type,
 )
 from persista.testing.fixtures import psycopg_available, psycopg_not_available
 from persista.utils.imports import is_psycopg_available
@@ -1051,21 +1050,6 @@ def test__build_queries() -> None:
 def test__build_queries_pickle_codec() -> None:
     store = PostgresStore(URL, codec=PickleCodec())
     assert store._select == 'SELECT key, value FROM "store"'
-
-
-########################################
-#     Tests for _value_column_type     #
-########################################
-
-
-@pytest.mark.parametrize(
-    ("name", "binary", "expected"),
-    [("json", False, "JSON"), ("pickle", True, "BYTEA"), ("yaml", False, "TEXT")],
-)
-def test__value_column_type(name: str, binary: bool, expected: str) -> None:
-    codec = MagicMock(binary=binary)
-    codec.name = name
-    assert _value_column_type(codec) == expected
 
 
 ####################################
