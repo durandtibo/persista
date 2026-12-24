@@ -156,13 +156,13 @@ def test_cache_ttl_json_store(
 
 
 def test_cache_expiry(store_factory: Callable[[Codec], BaseStore]) -> None:
-    """Test that an entry expires with the real clock, and is deleted
-    when it is read."""
+    """Test that an entry expires with the real clock, and stays in the
+    store when it is read."""
     store = store_factory(None)
     with Cache(store) as cache:
         cache.set("a", 1, ttl=0.05)
         time.sleep(0.1)
-        assert (store.count(), cache.get("a", MISSING), store.count()) == (1, MISSING, 0)
+        assert (cache.get("a", MISSING), store.count()) == (MISSING, 1)
 
 
 async def test_cache_expiry_async(store_factory: Callable[[Codec], BaseStore]) -> None:
