@@ -46,15 +46,16 @@ _MAX_PUSH_DOWN_CONDITIONS = 100
 _SCAN_BATCH_SIZE = 256
 
 
-def value_column_type(codec: Codec, *, text_type: str = "TEXT") -> str:
+def value_column_type(codec: Codec, *, text_type: str = "TEXT", binary_type: str = "BLOB") -> str:
     r"""Return the type of the value column for a codec.
 
     Args:
         codec: The codec of the store.
         text_type: The name of the type of text of the database.
+        binary_type: The name of the binary type of the database.
 
     Returns:
-        ``"JSON"`` for a codec named ``"json"``, else ``"BLOB"`` for a
+        ``"JSON"`` for a codec named ``"json"``, else ``binary_type`` for a
         binary codec and ``text_type`` for a text codec.
 
     Example:
@@ -68,7 +69,7 @@ def value_column_type(codec: Codec, *, text_type: str = "TEXT") -> str:
     """
     if codec.name == "json":
         return "JSON"
-    return "BLOB" if codec.binary else text_type
+    return binary_type if codec.binary else text_type
 
 
 def validate_table_layout(
@@ -310,6 +311,9 @@ class SQLStore(BaseStore):
     #: Type of the key column.
     _key_type: ClassVar[str]
 
+    #: Type of the value column of a binary codec.
+    _binary_type: ClassVar[str] = "BLOB"
+
     #: Maximum number of keys in one statement, or ``None`` if unlimited.
     _max_variables: ClassVar[int | None] = None
 
@@ -459,7 +463,9 @@ class SQLStore(BaseStore):
         Returns:
             The type given by :func:`value_column_type`.
         """
-        return value_column_type(self._codec, text_type=self._key_type)
+        return value_column_type(
+            self._codec, text_type=self._key_type, binary_type=self._binary_type
+        )
 
     def _value_expression(self) -> str:
         r"""Return the SQL that reads the payload of the value column.
@@ -684,13 +690,8 @@ class SQLStore(BaseStore):
         """
         return self._database
 
-    def _display_fields(self) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {"database": self._safe_database(), "closed": self.closed}
+    def _location(self) -> dict[str, Any]:
+        fields: dict[str, Any] = {"database": self._safe_database()}
         if self._table != "store":
-            kwargs["table"] = self._table
-        if self._codec.name != "json":
-            kwargs["codec"] = self._codec
-        if self._read_only:
-            kwargs["read_only"] = True
-        # The arguments of the driver are left out: they could hold secrets.
-        return kwargs
+            fields["table"] = self._table
+        return fields

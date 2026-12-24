@@ -4,7 +4,6 @@ from __future__ import annotations
 
 __all__ = ["LmdbStore"]
 
-import contextlib
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -13,6 +12,7 @@ from coola.utils.batching import batchify
 from coola.utils.path import sanitize_path
 
 from persista.store.base import BaseStore
+from persista.store.encoding import encode_key, encode_keys, payload_to_bytes
 from persista.utils.imports import check_lmdb, is_lmdb_available
 
 if TYPE_CHECKING:
@@ -220,7 +220,7 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
 
     def _put_many(self, items: dict[str, Payload]) -> None:
         # Encoded before the transaction, which blocks the other writers.
-        rows = [(_encode_key(key), _encode_payload(payload)) for key, payload in items.items()]
+        rows = [(_encode_key(key), payload_to_bytes(payload)) for key, payload in items.items()]
         with self.environment.begin(write=True) as txn:
             for raw_key, raw in rows:
                 txn.put(raw_key, raw)
@@ -236,7 +236,7 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
                 if (payload := txn.get(raw_key)) is not None:
                     existing[key] = payload
             for key, payload in plan(existing).items():
-                txn.put(encoded[key], _encode_payload(payload))
+                txn.put(encoded[key], payload_to_bytes(payload))
 
     def _delete_many(self, keys: list[str]) -> None:
         raw_keys = _encode_keys(keys)
@@ -296,14 +296,8 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
         with self.environment.begin() as txn, txn.cursor() as cursor:
             return list(cursor.iternext(values=False))
 
-    def _display_fields(self) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {"path": str(self._path), "closed": self.closed}
-        if self._codec.name != "json":
-            kwargs["codec"] = self._codec
-        if self._read_only:
-            kwargs["read_only"] = True
-        # The arguments of the driver are left out: they could hold secrets.
-        return kwargs
+    def _location(self) -> dict[str, Any]:
+        return {"path": str(self._path)}
 
 
 def _encode_key(key: str) -> bytes:
@@ -319,11 +313,7 @@ def _encode_key(key: str) -> bytes:
         ValueError: If the key contains a lone surrogate, or if it does not
             have 1 to 511 bytes.
     """
-    try:
-        encoded = key.encode()
-    except UnicodeEncodeError as exc:
-        msg = f"A key of LmdbStore must be valid Unicode, but it has a lone surrogate: {key!r}"
-        raise ValueError(msg) from exc
+    encoded = encode_key(key, store="LmdbStore")
     if not 0 < len(encoded) <= _MAX_KEY_SIZE:
         msg = (
             f"A key of LmdbStore must have 1 to {_MAX_KEY_SIZE} UTF-8 bytes, "
@@ -346,25 +336,12 @@ def _encode_keys(keys: list[str]) -> list[bytes]:
         ValueError: If a key contains a lone surrogate, or if it does not
             have 1 to 511 bytes.
     """
-    # Fast path: encode and check all the keys at once.
-    with contextlib.suppress(UnicodeEncodeError):
-        encoded = list(map(str.encode, keys))
-        if all(encoded) and max(map(len, encoded), default=0) <= _MAX_KEY_SIZE:
-            return encoded
-    # A key is invalid: encode them one by one to report it.
+    encoded = encode_keys(keys, store="LmdbStore")
+    # Fast path: check all the keys at once.
+    if all(encoded) and max(map(len, encoded), default=0) <= _MAX_KEY_SIZE:
+        return encoded
+    # A key is invalid: check them one by one to report it.
     return [_encode_key(key) for key in keys]
-
-
-def _encode_payload(payload: Payload) -> bytes:
-    r"""Return the bytes of a payload.
-
-    Args:
-        payload: A payload of a codec.
-
-    Returns:
-        The payload. A ``str`` is encoded in UTF-8.
-    """
-    return payload.encode() if isinstance(payload, str) else payload
 
 
 def _validate_environment_files(path: Path, *, subdir: bool, lock: bool) -> None:

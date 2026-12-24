@@ -12,8 +12,6 @@ from persista.store import JsonCodec, PickleCodec, RedisStore
 from persista.store.plan import build_plan
 from persista.store.redis import (
     _decode_keys,
-    _encode_key,
-    _encode_keys,
     _encode_members,
     _present,
     _redact_url,
@@ -693,38 +691,6 @@ def test__queue_delete() -> None:
         ("delete", (b"persista:v:1", b"persista:v:2"), {}),
         ("srem", (b"persista:keys", b"1", b"2"), {}),
     ]
-
-
-#################################
-#     Tests for _encode_key     #
-#################################
-
-
-@pytest.mark.parametrize(("key", "encoded"), [("", b""), ("a", b"a"), ("é", "é".encode())])
-def test__encode_key(key: str, encoded: bytes) -> None:
-    assert _encode_key(key) == encoded
-
-
-def test__encode_key_surrogate() -> None:
-    with pytest.raises(ValueError, match=r"valid Unicode, but it has a lone surrogate"):
-        _encode_key(SURROGATE)
-
-
-##################################
-#     Tests for _encode_keys     #
-##################################
-
-
-@pytest.mark.parametrize(
-    ("keys", "encoded"), [([], []), (["a", "é", "a"], [b"a", "é".encode(), b"a"])]
-)
-def test__encode_keys(keys: list[str], encoded: list[bytes]) -> None:
-    assert _encode_keys(keys) == encoded
-
-
-def test__encode_keys_surrogate() -> None:
-    with pytest.raises(ValueError, match=r"valid Unicode, but it has a lone surrogate"):
-        _encode_keys(["a", SURROGATE])
 
 
 #####################################

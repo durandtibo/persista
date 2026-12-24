@@ -204,6 +204,9 @@ The `check_<library>` functions of `persista.utils.imports` keep their names.
 - `set_batches` applies `on_conflict` to two pairs with the same key in one batch, where the last one
   won before: they merge, the first one is kept (`skip`) or `KeyError` is raised (`raise`).
 
+- The representations of the stores are built in one place: `InMemoryStore` and `NullStore` now
+  show a `codec` that is not the JSON codec, as the other stores did.
+
 ### Filtering
 
 `filter` now gives the same result on every backend, with the types of JSON: `True` no longer

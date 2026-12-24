@@ -1569,3 +1569,39 @@ def test_base_store__write_skip() -> None:
 def test_base_store__write_closed_store() -> None:
     with pytest.raises(RuntimeError, match=r"not open"):
         DictStore()._write({"1": "{}"}, "overwrite")
+
+
+class LocatedStore(DictStore):
+    r"""A store with a location."""
+
+    def _location(self) -> dict[str, Any]:
+        return {"path": "data"}
+
+
+#####################################################
+#     Tests for _location and _display_fields       #
+#####################################################
+
+
+def test__location_default() -> None:
+    assert DictStore()._location() == {}
+
+
+def test__display_fields_default() -> None:
+    assert DictStore()._display_fields() == {"closed": True}
+
+
+def test__display_fields_location_codec_and_read_only() -> None:
+    codec = PickleCodec()
+    fields = LocatedStore(codec=codec, read_only=True)._display_fields()
+    assert fields == {"path": "data", "closed": True, "codec": codec, "read_only": True}
+
+
+def test__display_fields_order() -> None:
+    store = LocatedStore(codec=PickleCodec(), read_only=True)
+    assert list(store._display_fields()) == ["path", "closed", "codec", "read_only"]
+
+
+@pytest.mark.parametrize("cls", [InMemoryStore, NullStore])
+def test_repr_shows_codec(cls: type[BaseStore]) -> None:
+    assert "codec=PickleCodec()" in repr(cls(codec=PickleCodec()))

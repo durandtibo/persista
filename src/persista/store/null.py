@@ -5,7 +5,7 @@ from __future__ import annotations
 __all__ = ["NullStore"]
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from coola.display import InlineDisplayMixin
 
@@ -100,9 +100,3 @@ class NullStore(BaseStore, InlineDisplayMixin):
     def _iter_batches(self, batch_size: int) -> Iterator[dict[str, Payload]]:
         del batch_size
         yield from ()
-
-    def _display_fields(self) -> dict[str, Any]:
-        kwargs: dict[str, Any] = {"closed": self._closed}
-        if self._read_only:
-            kwargs["read_only"] = True
-        return kwargs
