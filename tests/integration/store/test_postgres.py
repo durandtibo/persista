@@ -31,6 +31,8 @@ from persista.store import (
     SQLiteStore,
     store_from_uri,
 )
+from persista.store.plan import build_plan
+from persista.store.sql import build_where
 from persista.testing.fixtures import psycopg_available
 from persista.utils.imports import is_psycopg_available
 from tests.integration.store.postgres_helpers import (
@@ -487,9 +489,53 @@ def test_filter_uses_expression_index(
     name = sql.Identifier(f"{store._table[-20:]}_index")
     store.connection.execute(sql.SQL("CREATE INDEX {} ON {} " + index).format(name, table))
     store.connection.execute(sql.SQL("ANALYZE {}").format(table))
-    query, params = store._filter_statement(fields)
-    plan = store.connection.execute(sql.SQL("EXPLAIN ") + query, params).fetchall()
+    where, params = build_where(fields, store._filter_condition)
+    query = f"EXPLAIN {store._select} WHERE {where}"
+    plan = store.connection.execute(query, params).fetchall()
     assert any(name.as_string(None).strip('"') in row[0] for row in plan)
+
+
+# --- concurrent changes between the read and the write of a merge ---
+
+
+@pytest.mark.parametrize(
+    ("before", "change", "expected"),
+    [
+        pytest.param(
+            {"a": 1}, "UPDATE {table} SET value = '{{\"c\": 3}}'", {"c": 3, "b": 2}, id="update"
+        ),
+        pytest.param({"a": 1}, "DELETE FROM {table}", {"b": 2}, id="delete"),
+        pytest.param(
+            None,
+            "INSERT INTO {table} (key, value) VALUES ('1', '{{\"c\": 3}}')",
+            {"c": 3, "b": 2},
+            id="insert",
+        ),
+    ],
+)
+def test_merge_reads_again_after_a_concurrent_change(
+    *,
+    store: PostgresStore,
+    server: Any,
+    table: str,
+    before: dict[str, Any] | None,
+    change: str,
+    expected: dict[str, Any],
+) -> None:
+    r"""Test that a merge sees a change committed between its read and its
+    write."""
+    if before is not None:
+        store.set("1", before)
+    merge = build_plan({"1": '{"b": 2}'}, "merge", JsonCodec())
+    changes = [change]
+
+    def plan(existing: dict[str, Any]) -> dict[str, Any]:
+        while changes:
+            execute(server, changes.pop(), table)
+        return merge(existing)
+
+    store._update(["1"], plan)
+    assert store.get("1") == expected
 
 
 # --- connections ---

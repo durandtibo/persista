@@ -358,7 +358,7 @@ async def test_async_methods_use_the_connection_of_the_store() -> None:
     async with SQLiteStore() as store:
         store.connection.set_trace_callback(statements.append)
         await store.aget("1")
-        assert statements == ["SELECT key, value FROM store WHERE key = '1'"]
+        assert statements == ["SELECT key, value FROM \"store\" WHERE key = '1'"]
 
 
 def test_contended_async_writes_in_two_event_loops() -> None:

@@ -1,7 +1,7 @@
 r"""Provide the code shared by the stores that keep their values in a SQL
 table.
 
-The table is named ``store`` and has two columns: ``key``, its primary
+The table (``store`` by default) has two columns: ``key``, its primary
 key, and ``value``, whose type depends on the codec of the store.
 """
 
@@ -28,7 +28,7 @@ from coola.utils.batching import batchify
 from persista.store.base import BaseStore
 from persista.store.codec import JsonCodec
 from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
-from persista.store.validation import is_valid_field_name
+from persista.store.validation import is_valid_field_name, validate_table_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -46,18 +46,8 @@ MAX_PUSH_DOWN_INT = 2**53 - 1
 # databases limit the size of a query, and the others are applied in Python.
 _MAX_PUSH_DOWN_CONDITIONS = 100
 
-_DELETE_ALL = "DELETE FROM store"
 # Number of rows that filter() reads from the database at a time.
 _SCAN_BATCH_SIZE = 256
-
-_SELECT_KEYS = "SELECT key FROM store"
-_SELECT_FIRST_KEYS = "SELECT key FROM store ORDER BY key LIMIT ?"
-_SELECT_NEXT_KEYS = "SELECT key FROM store WHERE key > ? ORDER BY key LIMIT ?"
-_SELECT_ALL = "SELECT key, value FROM store"
-_SELECT_ONE = "SELECT key, value FROM store WHERE key = ?"
-_SELECT_FIRST_BATCH = "SELECT key, value FROM store ORDER BY key LIMIT ?"
-_SELECT_NEXT_BATCH = "SELECT key, value FROM store WHERE key > ? ORDER BY key LIMIT ?"
-_UPSERT = "INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)"
 
 
 def value_column_type(codec: Codec, *, text_type: str = "TEXT") -> str:
@@ -328,13 +318,15 @@ def decode_sql_uri(uri: str, *, scheme: str, codec: Codec | None = None) -> tupl
 
 class SQLStore(BaseStore):
     r"""Define a base class for the stores that keep their values in a
-    SQL table, through a connection with a ``qmark`` parameter style.
+    SQL table.
 
     It implements the primitives of :class:`~persista.store.BaseStore`
     with SQL statements. A subclass implements ``_open`` and ``_close``,
     the methods that run a statement (``_fetch``, ``_execute``,
-    ``_executemany`` and ``_transaction``), ``_table_columns`` and
-    ``_filter_condition``, and sets ``_scheme`` and ``_key_type``.
+    ``_executemany``, ``_fetch_batches`` and ``_transaction``),
+    ``_table_columns`` and ``_filter_condition``, and sets ``_scheme``
+    and ``_key_type``. It also sets ``_marker`` if the parameter marker of
+    its driver is not ``?``.
 
     With a :class:`~persista.store.JsonCodec`, the candidates of
     :meth:`filter` are selected with one query, whose ``WHERE`` clause
@@ -355,10 +347,12 @@ class SQLStore(BaseStore):
             :class:`~persista.store.JsonCodec`.
         read_only: If ``True``, every write raises ``PermissionError``, and
             the store only reads an existing database.
+        table: The name of the table of the store: letters, digits and
+            underscores, not starting with a digit.
         **kwargs: The keyword arguments of the driver.
 
     Raises:
-        ValueError: If the codec is not supported.
+        ValueError: If the codec or the table name is not supported.
 
     Example:
         ```pycon
@@ -379,20 +373,27 @@ class SQLStore(BaseStore):
     #: Maximum number of keys in one statement, or ``None`` if unlimited.
     _max_variables: ClassVar[int | None] = None
 
+    #: The parameter marker of the driver.
+    _marker: ClassVar[str] = "?"
+
     def __init__(
         self,
         database: Path | str,
         *,
         codec: Codec | None = None,
         read_only: bool = False,
+        table: str = "store",
         **kwargs: Any,
     ) -> None:
+        validate_table_name(table)
         super().__init__(codec=codec, read_only=read_only)
         self._database = database
+        self._table = table
         self._kwargs = kwargs
         # Held by every write, for a backend whose transactions alone do
         # not isolate the writers of one database.
         self._write_lock: contextlib.AbstractContextManager[Any] = contextlib.nullcontext()
+        self._build_queries()
 
     def to_uri(self) -> str:
         return encode_sql_uri(self._scheme, self._database, self._codec)
@@ -540,17 +541,90 @@ class SQLStore(BaseStore):
             columns = self._table_columns()
             if not columns:
                 if self._read_only:
-                    msg = f"The database {str(self._safe_database())!r} has no table 'store'"
+                    msg = (
+                        f"The database {str(self._safe_database())!r} has no table {self._table!r}"
+                    )
                     raise ValueError(msg)
-                self._execute(
-                    "CREATE TABLE IF NOT EXISTS store ("
-                    f"key {self._key_type} PRIMARY KEY, "
-                    f"value {value_column_type(self._codec, text_type=self._key_type)} NOT NULL)"
-                )
+                self._create_table()
                 # Read again: another writer may have created the table.
                 columns = self._table_columns()
         validate_table_layout(
-            columns, codec=self._codec, key_type=self._key_type, database=self._safe_database()
+            columns,
+            codec=self._codec,
+            key_type=self._key_type,
+            database=self._safe_database(),
+            table=self._table,
+            value_type=self._value_type(),
+        )
+
+    def _value_type(self) -> str:
+        r"""Return the type of the value column of the table.
+
+        Returns:
+            The type given by :func:`value_column_type`.
+        """
+        return value_column_type(self._codec, text_type=self._key_type)
+
+    def _value_expression(self) -> str:
+        r"""Return the SQL that reads the payload of the value column.
+
+        Returns:
+            The expression. The default is the column itself.
+        """
+        return "value"
+
+    def _query(self, template: str) -> str:
+        r"""Build a statement on the table of the store.
+
+        Args:
+            template: The statement, with the placeholders ``{table}``,
+                ``{mark}`` (a parameter marker), ``{value}`` (the
+                expression that reads the payload), ``{key_type}`` and
+                ``{value_type}``. It must not contain data given by a user.
+
+        Returns:
+            The statement. The name of the table is quoted: it was
+            validated, so it can be interpolated.
+        """
+        return template.format(
+            table=f'"{self._table}"',
+            mark=self._marker,
+            value=self._value_expression(),
+            key_type=self._key_type,
+            value_type=self._value_type(),
+        )
+
+    def _create_table(self) -> None:
+        r"""Create the table of the store, if it does not exist."""
+        self._execute(
+            self._query(
+                "CREATE TABLE IF NOT EXISTS {table} "
+                "(key {key_type} PRIMARY KEY, value {value_type} NOT NULL)"
+            )
+        )
+
+    def _build_queries(self) -> None:
+        r"""Build the statements of the table of the store."""
+        query = self._query
+        self._select = query("SELECT key, {value} FROM {table}")
+        self._select_one = query("SELECT key, {value} FROM {table} WHERE key = {mark}")
+        self._select_first_batch = query(
+            "SELECT key, {value} FROM {table} ORDER BY key LIMIT {mark}"
+        )
+        self._select_next_batch = query(
+            "SELECT key, {value} FROM {table} WHERE key > {mark} ORDER BY key LIMIT {mark}"
+        )
+        self._select_keys = query("SELECT key FROM {table}")
+        self._select_first_keys = query("SELECT key FROM {table} ORDER BY key LIMIT {mark}")
+        self._select_next_keys = query(
+            "SELECT key FROM {table} WHERE key > {mark} ORDER BY key LIMIT {mark}"
+        )
+        self._select_count = query("SELECT COUNT(*) FROM {table}")
+        self._delete_all = query("DELETE FROM {table}")
+        self._update_one = query("UPDATE {table} SET value = {mark} WHERE key = {mark}")
+        self._upsert_one = query(
+            "INSERT INTO {table} (key, value) VALUES ({mark}, {mark}) "
+            "ON CONFLICT (key) DO UPDATE SET value = excluded.value"
         )
 
     ######################
@@ -560,35 +634,41 @@ class SQLStore(BaseStore):
     def _get_many(self, keys: list[str]) -> dict[str, Payload]:
         # The shortest statement for the most frequent read.
         if len(keys) == 1:
-            return dict(self._fetch(_SELECT_ONE, keys))
+            return dict(self._fetch(self._select_one, keys))
         payloads: dict[str, Payload] = {}
         for chunk in self._chunks(keys):
-            placeholders = ", ".join("?" * len(chunk))
-            payloads.update(self._fetch(f"{_SELECT_ALL} WHERE key IN ({placeholders})", chunk))
+            condition, params = self._key_condition(chunk)
+            payloads.update(self._fetch(f"{self._select} WHERE {condition}", params))
         return payloads
 
     def _contains_many(self, keys: list[str]) -> set[str]:
         found: set[str] = set()
         for chunk in self._chunks(keys):
-            placeholders = ", ".join("?" * len(chunk))
-            rows = self._fetch(f"{_SELECT_KEYS} WHERE key IN ({placeholders})", chunk)
+            condition, params = self._key_condition(chunk)
+            rows = self._fetch(f"{self._select_keys} WHERE {condition}", params)
             found.update(row[0] for row in rows)
         return found
 
     def _put_many(self, items: dict[str, Payload]) -> None:
-        rows = list(items.items())
         with self._write_lock:
             # One statement is atomic without an explicit transaction.
-            if len(rows) == 1:
-                self._execute(_UPSERT, rows[0])
+            if len(items) == 1:
+                self._upsert_rows(items)
                 return
             with self._transaction():
-                self._executemany(_UPSERT, rows)
+                self._upsert_rows(items)
 
     def _update(self, keys: list[str], plan: Plan) -> None:
         with self._write_lock, self._transaction():
-            if items := plan(self._get_many(keys)):
-                self._executemany(_UPSERT, list(items.items()))
+            existing = self._get_many(keys)
+            items = plan(existing)
+            # The keys that were read are updated, not upserted: a
+            # database that lets another transaction delete one of them in
+            # between must fail, not insert it again.
+            if updated := {key: value for key, value in items.items() if key in existing}:
+                self._update_rows(updated)
+            if added := {key: value for key, value in items.items() if key not in existing}:
+                self._upsert_rows(added)
 
     def _delete_many(self, keys: list[str]) -> None:
         chunks = list(self._chunks(keys))
@@ -602,29 +682,29 @@ class SQLStore(BaseStore):
 
     def _clear(self) -> None:
         with self._write_lock:
-            self._execute(_DELETE_ALL)
+            self._execute(self._delete_all)
 
     def _count(self) -> int:
-        return self._fetch("SELECT COUNT(*) FROM store")[0][0]
+        return self._fetch(self._select_count)[0][0]
 
     def _iter_batches(self, batch_size: int) -> Iterator[dict[str, Payload]]:
         # Keyset pagination: a row deleted or written between two batches
         # does not move the other rows, unlike with OFFSET.
-        rows = self._fetch(_SELECT_FIRST_BATCH, [batch_size])
+        rows = self._fetch(self._select_first_batch, [batch_size])
         while rows:
             yield dict(rows)
             if len(rows) < batch_size:
                 return
-            rows = self._fetch(_SELECT_NEXT_BATCH, [rows[-1][0], batch_size])
+            rows = self._fetch(self._select_next_batch, [rows[-1][0], batch_size])
 
     def _iter_key_batches(self, batch_size: int) -> Iterator[list[str]]:
         # As _iter_batches, without reading the values.
-        rows = self._fetch(_SELECT_FIRST_KEYS, [batch_size])
+        rows = self._fetch(self._select_first_keys, [batch_size])
         while rows:
             yield [row[0] for row in rows]
             if len(rows) < batch_size:
                 return
-            rows = self._fetch(_SELECT_NEXT_KEYS, [rows[-1][0], batch_size])
+            rows = self._fetch(self._select_next_keys, [rows[-1][0], batch_size])
 
     def _iter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
         # One query, read in batches: with keyset batches, a database
@@ -632,7 +712,7 @@ class SQLStore(BaseStore):
         where, params = build_where(
             fields if can_push_down(self._codec) else {}, self._filter_condition
         )
-        query = f"{_SELECT_ALL} WHERE {where}" if where else _SELECT_ALL
+        query = f"{self._select} WHERE {where}" if where else self._select
         for rows in self._fetch_batches(query, params, _SCAN_BATCH_SIZE):
             yield dict(rows)
 
@@ -655,14 +735,49 @@ class SQLStore(BaseStore):
         for chunk in batchify(keys, size=self._max_variables):
             yield list(chunk)
 
+    def _key_condition(self, keys: list[str]) -> tuple[str, list[Any]]:
+        r"""Build the SQL condition that selects the rows of some keys.
+
+        Args:
+            keys: The keys, at most ``_max_variables``.
+
+        Returns:
+            The condition and the values of its parameters.
+        """
+        return f"key IN ({', '.join([self._marker] * len(keys))})", keys
+
+    def _upsert_rows(self, items: Mapping[str, Payload]) -> None:
+        r"""Add or replace rows.
+
+        Args:
+            items: The payloads to write, keyed by their unique key. It
+                must not be empty. Several rows need a transaction.
+        """
+        rows = list(items.items())
+        if len(rows) == 1:
+            self._execute(self._upsert_one, rows[0])
+            return
+        self._executemany(self._upsert_one, rows)
+
+    def _update_rows(self, items: Mapping[str, Payload]) -> None:
+        r"""Replace the values of existing rows.
+
+        It must be called inside a transaction.
+
+        Args:
+            items: The payloads to write, keyed by their unique key. It
+                must not be empty.
+        """
+        self._executemany(self._update_one, [(value, key) for key, value in items.items()])
+
     def _delete_chunk(self, keys: list[str]) -> None:
         r"""Delete some keys with one statement.
 
         Args:
             keys: The keys to delete, at most ``_max_variables``.
         """
-        placeholders = ", ".join("?" * len(keys))
-        self._execute(f"{_DELETE_ALL} WHERE key IN ({placeholders})", keys)
+        condition, params = self._key_condition(keys)
+        self._execute(f"{self._delete_all} WHERE {condition}", params)
 
     def _safe_database(self) -> Path | str:
         r"""Return the location of the database as a repr, a log message
@@ -675,6 +790,8 @@ class SQLStore(BaseStore):
 
     def _display_fields(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"database": self._safe_database(), "closed": self.closed}
+        if self._table != "store":
+            kwargs["table"] = self._table
         if self._codec.name != "json":
             kwargs["codec"] = self._codec
         if self._read_only:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 __all__ = ["MAX_KEY_BYTES", "PostgresStore"]
 
-import functools
+import contextlib
 import logging
 import re
 import secrets
@@ -15,33 +15,23 @@ from urllib.parse import quote, urlencode
 
 from coola.display import MultilineDisplayMixin
 
-from persista.store.base import BaseStore
-from persista.store.sql import build_where, can_push_down, validate_table_layout
-from persista.store.validation import validate_field_name, validate_table_name
+from persista.store.sql import SQLStore
+from persista.store.validation import validate_field_name
 from persista.utils.imports import check_psycopg, is_psycopg_available
 
 if TYPE_CHECKING:
-    from collections.abc import (
-        Callable,
-        Iterable,
-        Iterator,
-        Mapping,
-        Sequence,
-    )
+    from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
     from typing import LiteralString, Self
 
     from persista.store.codec import Codec
     from persista.store.types import Payload, Plan
 
-    # The positional parameters of a query.
-    _Params = tuple[Any, ...]
 
 if TYPE_CHECKING or is_psycopg_available():
     import psycopg
     import psycopg.conninfo
-    from psycopg import sql
 else:  # pragma: no cover
-    from persista.utils.fallback.psycopg import psycopg, sql
+    from persista.utils.fallback.psycopg import psycopg
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -69,9 +59,6 @@ _SET_REPEATABLE_READ = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"
 # The longest pause, in milliseconds, before a transaction runs again.
 _MAX_RETRY_DELAY_MS = 100
 
-# Number of keys that filter() and keys() read at a time.
-_SCAN_BATCH_SIZE = 256
-
 # The name of the server-side cursor of filter().
 _FILTER_CURSOR = "persista_filter"
 
@@ -89,7 +76,7 @@ _JSON_NUL = re.compile(r"(?<!\\)(?:\\\\)*" + re.escape(_NUL_ESCAPE))
 _JSON_STRING_OR_LARGE_NUMBER = re.compile(r'("[^"\\]*(?:\\.[^"\\]*)*")|(-?\d+(?:\.\d+)?e\+\d+)')
 
 
-class PostgresStore(BaseStore, MultilineDisplayMixin):
+class PostgresStore(SQLStore, MultilineDisplayMixin):
     r"""A PostgreSQL-backed key-value store.
 
     The values are kept in a table with two columns: ``key``, a ``TEXT``
@@ -192,6 +179,9 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         ```
     """
 
+    _key_type = "TEXT"
+    _marker = "%s"
+
     def __init__(
         self,
         conninfo: str,
@@ -202,24 +192,17 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         **kwargs: Any,
     ) -> None:
         check_psycopg()
-        validate_table_name(table)
         if len(table) > _MAX_TABLE_NAME_LENGTH:
             msg = (
                 f"Invalid table name: {table!r}. PostgreSQL keeps at most "
                 f"{_MAX_TABLE_NAME_LENGTH} characters"
             )
             raise ValueError(msg)
-        super().__init__(codec=codec, read_only=read_only)
+        super().__init__(conninfo, codec=codec, read_only=read_only, table=table, **kwargs)
         self._conninfo = conninfo
-        self._table = table
-        self._kwargs = kwargs
-        self._value_type = _value_column_type(self._codec)
         # The name of the table, as a SQL identifier.
         self._regclass = f'"{table}"'
         self._conn: psycopg.Connection | None = None
-        # The name of the unique index of the primary key, known once the
-        # store is open.
-        self._primary_key = ""
 
     @property
     def connection(self) -> psycopg.Connection:
@@ -290,7 +273,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
     def _open(self) -> None:
         check_psycopg()
         _validate_conninfo(self._conninfo)
-        self._build_queries()
         self._conn = self._connect()
         self._init_schema()
 
@@ -303,186 +285,92 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
 
     def _get_many(self, keys: list[str]) -> dict[str, Payload]:
         _validate_keys(keys)
-        return dict(self._fetch(*self._read_statement(keys)))
+        return super()._get_many(keys)
+
+    def _contains_many(self, keys: list[str]) -> set[str]:
+        _validate_keys(keys)
+        return super()._contains_many(keys)
 
     def _put_many(self, items: dict[str, Payload]) -> None:
         _validate_keys(list(items))
-        statement = self._upsert_statement(items)
-        self._run_until_no_conflict(lambda: self.connection.execute(*statement))
+        # One statement, which is atomic.
+        self._run_until_no_conflict(lambda: self._upsert_rows(items))
         logger.debug("Added/replaced %d key-value pair(s)", len(items))
 
     def _update(self, keys: list[str], plan: Plan) -> None:
         _validate_keys(keys)
-
-        def transaction() -> None:
-            connection = self.connection
-            with connection.transaction():
-                connection.execute(_SET_REPEATABLE_READ)
-                existing = dict(connection.execute(*self._read_statement(keys)).fetchall())
-                for statement in self._plan_statements(plan(existing), existing):
-                    connection.execute(*statement)
-
-        self._run_until_no_conflict(transaction)
+        update = super()._update
+        self._run_until_no_conflict(lambda: update(keys, plan))
 
     def _delete_many(self, keys: list[str]) -> None:
         _validate_keys(keys)
-        self._run_until_no_conflict(lambda: self.connection.execute(self._delete, (sorted(keys),)))
+        delete = super()._delete_many
+        # Sorted, so that two writers lock the rows in the same order.
+        self._run_until_no_conflict(lambda: delete(sorted(keys)))
 
     def _clear(self) -> None:
-        self._run_until_no_conflict(lambda: self.connection.execute(self._delete_all))
+        self._run_until_no_conflict(super()._clear)
 
-    def _count(self) -> int:
-        return self._fetch(self._select_count)[0][0]
+    ##########################
+    #     Backend access     #
+    ##########################
 
-    def _contains_many(self, keys: list[str]) -> set[str]:
-        _validate_keys(keys)
-        return {row[0] for row in self._fetch(self._select_keys, (keys,))}
+    def _fetch(self, sql: str, params: Sequence[Any] = ()) -> list[tuple[Any, ...]]:
+        return self.connection.execute(cast("LiteralString", sql), params or None).fetchall()
 
-    def _iter_batches(self, batch_size: int) -> Iterator[dict[str, Payload]]:
-        # Keyset pagination: a row deleted or written between two batches
-        # does not move the other rows, unlike with OFFSET.
-        rows = self._fetch(self._select_first_batch, (batch_size,))
-        while rows:
-            yield dict(rows)
-            if len(rows) < batch_size:
-                return
-            rows = self._fetch(self._select_next_batch, (rows[-1][0], batch_size))
+    def _execute(self, sql: str, params: Sequence[Any] = ()) -> None:
+        self.connection.execute(cast("LiteralString", sql), params or None)
 
-    def _iter_key_batches(self, batch_size: int) -> Iterator[list[str]]:
-        # As _iter_batches, without reading the values.
-        rows = self._fetch(self._select_first_keys, (batch_size,))
-        while rows:
-            yield [row[0] for row in rows]
-            if len(rows) < batch_size:
-                return
-            rows = self._fetch(self._select_next_keys, (rows[-1][0], batch_size))
+    def _executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> None:
+        with self.connection.cursor() as cursor:
+            cursor.executemany(cast("LiteralString", sql), rows)
 
-    def _iter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]:
-        query, params = self._filter_statement(fields)
+    def _fetch_batches(
+        self, sql: str, params: Sequence[Any], batch_size: int
+    ) -> Iterator[list[tuple[Any, ...]]]:
         connection = self.connection
         # A server-side cursor only exists in a transaction.
         with connection.transaction(), connection.cursor(name=_FILTER_CURSOR) as cursor:
-            cursor.execute(query, params)
-            while rows := cursor.fetchmany(_SCAN_BATCH_SIZE):
-                yield dict(rows)
+            cursor.execute(cast("LiteralString", sql), params or None)
+            while rows := cursor.fetchmany(batch_size):
+                yield rows
+
+    @contextlib.contextmanager
+    def _transaction(self) -> Generator[None, None, None]:
+        connection = self.connection
+        with connection.transaction():
+            connection.execute(_SET_REPEATABLE_READ)
+            yield
 
     ###########################
     #     Template helpers    #
     ###########################
 
-    def _query(self, template: LiteralString, **parts: sql.Composable) -> sql.Composed:
-        r"""Build a query on the table of the store.
+    def _value_type(self) -> str:
+        return _value_column_type(self._codec)
 
-        Args:
-            template: The query, with a ``{table}`` placeholder and one
-                placeholder per part.
-            **parts: The SQL fragments of the other placeholders. They must
-                not contain data given by a user.
-
-        Returns:
-            The query, with the quoted name of the table.
-        """
-        return sql.SQL(template).format(table=sql.Identifier(self._table), **parts)
-
-    def _build_queries(self) -> None:
-        r"""Build the queries of the table of the store, with the
-        ``sql`` module of psycopg."""
+    def _value_expression(self) -> str:
         # JSONB is read as text, which the codec decodes.
-        value: LiteralString = "value::text" if self._value_type == "JSONB" else "value"
-        # The type of the array of the values of a write.
-        array: LiteralString = "bytea[]" if self._value_type == "BYTEA" else "text[]"
-        types: dict[str, LiteralString] = {"JSONB": "jsonb", "BYTEA": "bytea", "TEXT": "text"}
-        value_type = types[self._value_type]
-        parts: dict[str, sql.Composable] = {
-            "value": sql.SQL(value),
-            "value_type": sql.SQL(value_type),
-        }
-        query = functools.partial(self._query, **parts)
-        select: LiteralString = "SELECT key, {value} FROM {table}"
-        self._create_table = query(
-            "CREATE TABLE IF NOT EXISTS {table} (key TEXT PRIMARY KEY, value {value_type} NOT NULL)"
-        )
-        self._select = query(select)
-        self._select_one = query(select + " WHERE key = %s")
-        self._select_many = query(select + " WHERE key = ANY(%s)")
-        self._select_first_batch = query(select + " ORDER BY key LIMIT %s")
-        self._select_next_batch = query(select + " WHERE key > %s ORDER BY key LIMIT %s")
-        self._select_keys = query("SELECT key FROM {table} WHERE key = ANY(%s)")
-        self._select_first_keys = query("SELECT key FROM {table} ORDER BY key LIMIT %s")
-        self._select_next_keys = query(
-            "SELECT key FROM {table} WHERE key > %s ORDER BY key LIMIT %s"
-        )
-        self._delete = query("DELETE FROM {table} WHERE key = ANY(%s)")
-        self._delete_all = query("DELETE FROM {table}")
-        self._select_count = query("SELECT COUNT(*) FROM {table}")
+        return "value::text" if self._value_type() == "JSONB" else "value"
 
-        # The writes of one pair, and of several pairs, whose keys and
-        # values are two arrays.
-        rows: LiteralString = "unnest(%b::text[], %b::{array}) AS rows (key, value)"
-        rows_part = sql.SQL(rows).format(array=sql.SQL(array))
-        query = functools.partial(self._query, rows=rows_part, **parts)
-        insert_one: LiteralString = "INSERT INTO {table} (key, value) VALUES (%s, %s::{value_type})"
-        insert_many: LiteralString = (
-            "INSERT INTO {table} (key, value) SELECT rows.key, rows.value::{value_type} FROM {rows}"
-        )
-        on_conflict: LiteralString = " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
-        self._upsert_one = query(insert_one + on_conflict)
-        self._upsert_many = query(insert_many + on_conflict)
-        self._insert_many = query(insert_many)
-        self._update_many = query(
-            "UPDATE {table} AS target SET value = rows.value::{value_type} "
-            "FROM {rows} WHERE target.key = rows.key"
-        )
+    def _key_condition(self, keys: list[str]) -> tuple[str, list[Any]]:
+        # One array parameter, whatever the number of keys.
+        return "key = ANY(%s)", [keys]
 
-    def _init_schema(self) -> None:
-        r"""Create the table of the store if needed, and check that it
-        matches the codec.
-
-        Raises:
-            ValueError: If the existing table does not match the codec,
-                or if a read-only store has no table.
-        """
-        columns = self._table_columns()
-        if not columns:
-            if self._read_only:
-                msg = f"The database has no table {self._table!r}"
-                raise ValueError(msg)
-            # Two sessions that create the same table at the same time can
-            # fail, even with IF NOT EXISTS: make them wait for each other.
-            with self.connection.transaction():
-                self.connection.execute(
-                    "SELECT pg_advisory_xact_lock(%s, hashtext(%s))",
-                    (_CREATE_LOCK_SPACE, self._table),
-                )
-                self.connection.execute(self._create_table)
-            columns = self._table_columns()
-        validate_table_layout(
-            columns,
-            codec=self._codec,
-            key_type="TEXT",
-            database=_redact_conninfo(self._conninfo, self._kwargs),
-            table=self._table,
-            value_type=self._value_type,
-        )
-        rows = self._fetch(
-            "SELECT c.relname::text FROM pg_index AS i "
-            "JOIN pg_class AS c ON c.oid = i.indexrelid "
-            "WHERE i.indrelid = to_regclass(%s) AND i.indisprimary",
-            (self._regclass,),
-        )
-        self._primary_key = rows[0][0]
+    def _create_table(self) -> None:
+        # Two sessions that create the same table at the same time can
+        # fail, even with IF NOT EXISTS: make them wait for each other.
+        with self.connection.transaction():
+            self.connection.execute(
+                "SELECT pg_advisory_xact_lock(%s, hashtext(%s))",
+                (_CREATE_LOCK_SPACE, self._table),
+            )
+            super()._create_table()
 
     def _table_columns(self) -> list[tuple[str, str, bool]]:
-        r"""Describe the columns of the table of the store.
-
-        The table is the one that the queries of the store use, which
-        depends on the search path.
-
-        Returns:
-            The ``(name, type, is_primary_key)`` of each column, or an
-            empty list if the table does not exist.
-        """
-        return self._fetch(
+        # The table is the one that the queries of the store use, which
+        # depends on the search path.
+        columns = self._fetch(
             "SELECT a.attname::text, format_type(a.atttypid, a.atttypmod), "
             "COALESCE(a.attnum = ANY(i.indkey), FALSE) "
             "FROM pg_attribute AS a "
@@ -491,33 +379,48 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             "ORDER BY a.attnum",
             (self._regclass,),
         )
+        return [(name, dtype, primary) for name, dtype, primary in columns]
 
-    def _fetch(
-        self, query: LiteralString | sql.Composed, params: Sequence[Any] | None = None
-    ) -> list[Any]:
-        r"""Run a query and read all its rows.
-
-        Args:
-            query: The query.
-            params: The values of its parameters.
-
-        Returns:
-            The rows.
-        """
-        return self.connection.execute(query, params).fetchall()
-
-    def _read_statement(self, keys: list[str]) -> tuple[sql.Composed, tuple[Any, ...]]:
-        r"""Build the statement that reads some keys.
-
-        Args:
-            keys: The keys to read. It must not be empty.
-
-        Returns:
-            The query and its parameters.
-        """
+    def _upsert_rows(self, items: Mapping[str, Payload]) -> None:
+        keys, values = self._rows(items)
         if len(keys) == 1:
-            return self._select_one, (keys[0],)
-        return self._select_many, (keys,)
+            self._execute(self._upsert_one, (keys[0], values[0]))
+            return
+        # One statement for every row, much faster than executemany.
+        self._execute(
+            self._unnest_query(
+                "INSERT INTO {table} (key, value) "
+                "SELECT rows.key, rows.value::{value_type} FROM {rows} "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+            ),
+            (keys, values),
+        )
+
+    def _update_rows(self, items: Mapping[str, Payload]) -> None:
+        keys, values = self._rows(items)
+        self._execute(
+            self._unnest_query(
+                "UPDATE {table} AS target SET value = rows.value::{value_type} "
+                "FROM {rows} WHERE target.key = rows.key"
+            ),
+            (keys, values),
+        )
+
+    def _unnest_query(self, template: str) -> str:
+        r"""Build a statement that writes the rows of two arrays.
+
+        Args:
+            template: The statement, with the placeholders of ``_query``
+                and ``{rows}``: a ``FROM`` item named ``rows``, with the
+                columns ``key`` and ``value``, which takes two parameters.
+
+        Returns:
+            The statement.
+        """
+        array = "bytea[]" if self._value_type() == "BYTEA" else "text[]"
+        rows = f"unnest(%b::text[], %b::{array}) AS rows (key, value)"
+        # {rows} is replaced first: it has no placeholder of its own.
+        return self._query(template.replace("{rows}", rows))
 
     def _rows(self, items: Mapping[str, Payload]) -> tuple[list[str], list[Payload]]:
         r"""Return the keys and the values of pairs, as the table keeps
@@ -535,57 +438,15 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         """
         keys = sorted(items)
         values: Iterable[Payload] = (items[key] for key in keys)
-        if self._value_type == "JSONB":
+        value_type = self._value_type()
+        if value_type == "JSONB":
             values = map(_to_jsonb, values)
-        elif self._value_type == "TEXT":
+        elif value_type == "TEXT":
             values = map(_validate_text, values)
         return keys, list(values)
 
-    def _upsert_statement(self, items: Mapping[str, Payload]) -> tuple[sql.Composed, _Params]:
-        r"""Build the statement that adds or replaces pairs.
-
-        Args:
-            items: The payloads to write, keyed by their unique key. It
-                must not be empty.
-
-        Returns:
-            The query and its parameters.
-
-        Raises:
-            ValueError: If the table cannot keep a payload.
-        """
-        keys, values = self._rows(items)
-        if len(keys) == 1:
-            return self._upsert_one, (keys[0], values[0])
-        return self._upsert_many, (keys, values)
-
-    def _plan_statements(
-        self, items: Mapping[str, Payload], existing: Mapping[str, Payload]
-    ) -> list[tuple[sql.Composed, _Params]]:
-        r"""Build the statements that write the result of a plan.
-
-        The existing keys are updated and the others are inserted, without
-        ``ON CONFLICT``: a key that another transaction added or removed
-        since the read makes a statement fail.
-
-        Args:
-            items: The payloads to write, keyed by their unique key.
-            existing: The payloads of the keys that were read.
-
-        Returns:
-            The statements, none for no item.
-
-        Raises:
-            ValueError: If the table cannot keep a payload.
-        """
-        statements: list[tuple[sql.Composed, _Params]] = []
-        updated = {key: payload for key, payload in items.items() if key in existing}
-        inserted = {key: payload for key, payload in items.items() if key not in existing}
-        if updated:
-            statements.append((self._update_many, self._rows(updated)))
-        if inserted:
-            statements.append((self._insert_many, self._rows(inserted)))
-        return statements
+    def _safe_database(self) -> str:
+        return _redact_conninfo(self._conninfo, self._kwargs)
 
     def _is_conflict(self, error: BaseException) -> bool:
         r"""Indicate whether an error is a conflict with another
@@ -595,12 +456,8 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
             error: The error of a statement.
 
         Returns:
-            ``True`` for a serialization failure, a deadlock, or a key that
-            another transaction added. ``False`` for the violation of
-            another unique index of the table, which would happen again.
+            ``True`` for a serialization failure or a deadlock.
         """
-        if isinstance(error, psycopg.errors.UniqueViolation):
-            return error.diag.constraint_name == self._primary_key
         return isinstance(
             error, (psycopg.errors.SerializationFailure, psycopg.errors.DeadlockDetected)
         )
@@ -671,25 +528,6 @@ class PostgresStore(BaseStore, MultilineDisplayMixin):
         if isinstance(value, int):
             return "value @> %s::jsonb", [f'{{"{field}": {value}}}']
         return f"value->>'{field}' = %s::text", [value]
-
-    def _filter_statement(self, fields: Mapping[str, Any]) -> tuple[sql.Composed, list[Any] | None]:
-        r"""Build the query that selects the pairs that may match a
-        filter.
-
-        Args:
-            fields: The value that each field must be equal to.
-
-        Returns:
-            The query and its parameters.
-        """
-        if not can_push_down(self._codec):
-            return self._select, None
-        where, params = build_where(fields, self._filter_condition)
-        if not where:
-            return self._select, None
-        # The field names are validated, and the values are parameters.
-        condition = sql.SQL(cast("LiteralString", where))
-        return sql.SQL(" WHERE ").join([self._select, condition]), params
 
     def _display_fields(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {

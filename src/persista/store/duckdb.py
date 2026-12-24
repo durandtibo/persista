@@ -83,6 +83,8 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
             trusted database.
         read_only: If ``True``, open an existing database read-only. No
             file or directory is created.
+        table: The name of the table of the store: letters, digits and
+            underscores, not starting with a digit.
         **kwargs: Additional keyword arguments to pass to
             ``duckdb.connect``.
 
@@ -130,6 +132,7 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
         *,
         codec: Codec | None = None,
         read_only: bool = False,
+        table: str = "store",
         **kwargs: Any,
     ) -> None:
         check_duckdb()
@@ -138,7 +141,7 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
         elif read_only:
             msg = f"read_only needs a database file, not an in-memory database: {database!r}"
             raise ValueError(msg)
-        super().__init__(database, codec=codec, read_only=read_only, **kwargs)
+        super().__init__(database, codec=codec, read_only=read_only, table=table, **kwargs)
         self._conn: duckdb.DuckDBPyConnection | None = None
 
     @property
@@ -225,13 +228,17 @@ class DuckDBStore(SQLStore, MultilineDisplayMixin):
     def _table_columns(self) -> list[tuple[str, str, bool]]:
         found = self._fetch(
             "SELECT 1 FROM information_schema.tables WHERE table_catalog = current_database() "
-            "AND table_schema = current_schema() AND lower(table_name) = 'store'"
+            "AND table_schema = current_schema() AND lower(table_name) = lower(?)",
+            [self._table],
         )
         if not found:
             return []
         # The columns of table_info are: cid, name, type, notnull,
         # dflt_value, pk.
-        return [(row[1], row[2], bool(row[5])) for row in self._fetch("PRAGMA table_info('store')")]
+        return [
+            (row[1], row[2], bool(row[5]))
+            for row in self._fetch(f"PRAGMA table_info('{self._table}')")
+        ]
 
     def _filter_condition(self, field: str, value: str | int) -> tuple[str, list[Any]]:
         validate_field_name(field)

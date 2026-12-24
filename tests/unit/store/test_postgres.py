@@ -108,13 +108,6 @@ def sync_connection(columns: list[Any] | None = None) -> MagicMock:
     return connection
 
 
-def built_store(**kwargs: Any) -> PostgresStore:
-    r"""Return a store that is not open, with its queries."""
-    store = PostgresStore(URL, **kwargs)
-    store._build_queries()
-    return store
-
-
 def statements(connection: MagicMock) -> list[str]:
     r"""Return the SQL of the statements run on a mock connection."""
     return [text(call.args[0]) for call in connection.execute.call_args_list]
@@ -256,7 +249,7 @@ def test__open_connects(monkeypatch: pytest.MonkeyPatch) -> None:
 def test__rows_of_a_text_codec_with_nul() -> None:
     codec = MagicMock(binary=False)
     codec.name = "text"
-    store = built_store(codec=codec)
+    store = PostgresStore(URL, codec=codec)
     with pytest.raises(ValueError, match=r"cannot keep a NUL character"):
         store._rows({"a": f"x{chr(0)}"})
 
@@ -322,7 +315,7 @@ def test__get_many_one_key(store: PostgresStore, connection: MagicMock) -> None:
     query, params = connection.execute.call_args.args
     assert (text(query), params) == (
         'SELECT key, value::text FROM "store" WHERE key = %s',
-        ("a",),
+        ["a"],
     )
 
 
@@ -333,7 +326,7 @@ def test__get_many_several_keys(store: PostgresStore, connection: MagicMock) -> 
     query, params = connection.execute.call_args.args
     assert (text(query), params) == (
         'SELECT key, value::text FROM "store" WHERE key = ANY(%s)',
-        (["a", "b"],),
+        [["a", "b"]],
     )
 
 
@@ -376,7 +369,7 @@ def test__put_many_runs_one_statement(store: PostgresStore, connection: MagicMoc
 def test__put_many_upserts_the_pair(store: PostgresStore, connection: MagicMock) -> None:
     store._put_many({"a": "{}"})
     query, params = connection.execute.call_args.args
-    assert ("ON CONFLICT" in text(query), params) == (True, ("a", "{}"))
+    assert ("ON CONFLICT" in text(query), list(params)) == (True, ["a", "{}"])
 
 
 @psycopg_available
@@ -457,7 +450,7 @@ def test__update_plan_error_writes_nothing(store: PostgresStore, connection: Mag
 def test__delete_many(store: PostgresStore, connection: MagicMock) -> None:
     store._delete_many(["b", "a"])
     query, params = connection.execute.call_args.args
-    assert (text(query), params) == ('DELETE FROM "store" WHERE key = ANY(%s)', (["a", "b"],))
+    assert (text(query), params) == ('DELETE FROM "store" WHERE key = ANY(%s)', [["a", "b"]])
 
 
 @psycopg_available
@@ -473,7 +466,7 @@ def test__clear(store: PostgresStore, connection: MagicMock) -> None:
 def test__iter_batches_uses_the_last_key(store: PostgresStore, connection: MagicMock) -> None:
     connection.execute.side_effect = [cursor([("a", "1"), ("b", "2")]), cursor([("c", "3")])]
     assert list(store._iter_batches(2)) == [{"a": "1", "b": "2"}, {"c": "3"}]
-    assert [call.args[1] for call in connection.execute.call_args_list] == [(2,), ("b", 2)]
+    assert [call.args[1] for call in connection.execute.call_args_list] == [[2], ["b", 2]]
 
 
 @psycopg_available
@@ -492,7 +485,7 @@ def test__iter_batches_empty(store: PostgresStore, connection: MagicMock) -> Non
 def test__iter_key_batches(store: PostgresStore, connection: MagicMock) -> None:
     connection.execute.side_effect = [cursor([("a",), ("b",)]), cursor([("c",)])]
     assert list(store._iter_key_batches(2)) == [["a", "b"], ["c"]]
-    assert [call.args[1] for call in connection.execute.call_args_list] == [(2,), ("b", 2)]
+    assert [call.args[1] for call in connection.execute.call_args_list] == [[2], ["b", 2]]
 
 
 @psycopg_available
@@ -566,18 +559,22 @@ def test__filter_condition_invalid_field(field: str) -> None:
 @pytest.mark.parametrize(
     "fields", [{}, {"a": None, "b": True, "c": 1.5, "d": [1], "e-f": "x", "g": 2**53}]
 )
-def test__filter_statement_without_condition(fields: dict[str, Any]) -> None:
-    query, params = built_store()._filter_statement(fields)
-    assert (text(query), params) == ('SELECT key, value::text FROM "store"', None)
+def test__iter_candidates_without_condition(
+    store: PostgresStore, connection: MagicMock, fields: dict[str, Any]
+) -> None:
+    server = server_cursor(connection, [])
+    list(store._iter_candidates(fields))
+    assert server.execute.call_args.args == ('SELECT key, value::text FROM "store"', None)
 
 
 @psycopg_available
-def test__filter_statement() -> None:
-    query, params = built_store()._filter_statement({"a": "x", "b": None, "c": 1})
+def test__iter_candidates_several_conditions(store: PostgresStore, connection: MagicMock) -> None:
+    server = server_cursor(connection, [])
+    list(store._iter_candidates({"a": "x", "b": None, "c": 1}))
     expected = (
         "SELECT key, value::text FROM \"store\" WHERE value->>'a' = %s::text AND value @> %s::jsonb"
     )
-    assert (text(query), params) == (expected, ["x", '{"c": 1}'])
+    assert server.execute.call_args.args == (expected, ["x", '{"c": 1}'])
 
 
 # --- async primitives ---
@@ -592,11 +589,37 @@ def test__filter_statement() -> None:
 
 
 @psycopg_available
-def test__query() -> None:
-    query = PostgresStore(URL, table="Docs")._query(
-        "SELECT {column} FROM {table}", column=psycopg.sql.SQL("key")
+def test__value_type() -> None:
+    assert PostgresStore(URL, codec=PickleCodec())._value_type() == "BYTEA"
+
+
+@psycopg_available
+@pytest.mark.parametrize(
+    ("codec", "expected"), [(JsonCodec(), "value::text"), (PickleCodec(), "value")]
+)
+def test__value_expression(codec: Any, expected: str) -> None:
+    assert PostgresStore(URL, codec=codec)._value_expression() == expected
+
+
+@psycopg_available
+def test__key_condition() -> None:
+    assert PostgresStore(URL)._key_condition(["a", "b"]) == ("key = ANY(%s)", [["a", "b"]])
+
+
+@psycopg_available
+def test__safe_database() -> None:
+    assert PostgresStore("postgresql://u:s3cret@localhost/db")._safe_database() == (
+        "postgresql://localhost/db"
     )
-    assert text(query) == 'SELECT key FROM "Docs"'
+
+
+@psycopg_available
+@pytest.mark.parametrize(("codec", "array"), [(JsonCodec(), "text[]"), (PickleCodec(), "bytea[]")])
+def test__unnest_query(codec: Any, array: str) -> None:
+    store = PostgresStore(URL, codec=codec, table="Docs")
+    assert store._unnest_query("{table} {rows} {value_type}").startswith(
+        f'"Docs" unnest(%b::text[], %b::{array}) AS rows (key, value) '
+    )
 
 
 # --- schema ---
@@ -605,15 +628,15 @@ def test__query() -> None:
 @psycopg_available
 def test__init_schema_existing_table(store: PostgresStore, connection: MagicMock) -> None:
     store._init_schema()
-    assert (len(statements(connection)), connection.transaction.call_count) == (2, 0)
+    assert (len(statements(connection)), connection.transaction.call_count) == (1, 0)
 
 
 @psycopg_available
 @pytest.mark.parametrize(
     ("codec", "columns", "value_type"),
     [
-        pytest.param(JsonCodec(), JSON_COLUMNS, "jsonb", id="json"),
-        pytest.param(PickleCodec(), PICKLE_COLUMNS, "bytea", id="pickle"),
+        pytest.param(JsonCodec(), JSON_COLUMNS, "JSONB", id="json"),
+        pytest.param(PickleCodec(), PICKLE_COLUMNS, "BYTEA", id="pickle"),
     ],
 )
 def test__init_schema_creates_the_table(
@@ -625,7 +648,6 @@ def test__init_schema_creates_the_table(
         cursor([]),  # The lock.
         cursor([]),  # CREATE TABLE
         cursor(columns),
-        cursor([("store_pkey",)]),
     ]
     with PostgresStore(URL, codec=codec):
         assert statements(connection)[3] == (
@@ -659,20 +681,52 @@ def test__fetch(store: PostgresStore, connection: MagicMock) -> None:
 
 
 @psycopg_available
-def test__read_statement_one_key() -> None:
-    query, params = built_store()._read_statement(["a"])
-    assert (text(query).endswith("WHERE key = %s"), params) == (True, ("a",))
+def test__execute(store: PostgresStore, connection: MagicMock) -> None:
+    store._execute("DELETE 1", ["a"])
+    connection.execute.assert_called_once_with("DELETE 1", ["a"])
 
 
 @psycopg_available
-def test__read_statement_several_keys() -> None:
-    query, params = built_store()._read_statement(["a", "b"])
-    assert (text(query).endswith("WHERE key = ANY(%s)"), params) == (True, (["a", "b"],))
+def test__execute_without_parameters(store: PostgresStore, connection: MagicMock) -> None:
+    store._execute("DELETE 1")
+    connection.execute.assert_called_once_with("DELETE 1", None)
+
+
+@psycopg_available
+def test__executemany(store: PostgresStore, connection: MagicMock) -> None:
+    store._executemany("INSERT 1", [("a",), ("b",)])
+    server = connection.cursor.return_value.__enter__.return_value
+    server.executemany.assert_called_once_with("INSERT 1", [("a",), ("b",)])
+
+
+@psycopg_available
+def test__fetch_batches(store: PostgresStore, connection: MagicMock) -> None:
+    server_cursor(connection, [("a",)])
+    assert list(store._fetch_batches("SELECT 1", [], 2)) == [[("a",)]]
+
+
+@psycopg_available
+def test__transaction(store: PostgresStore, connection: MagicMock) -> None:
+    with store._transaction():
+        pass
+    assert (statements(connection), connection.transaction.call_count) == (
+        ["SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"],
+        1,
+    )
+
+
+@psycopg_available
+def test__create_table_takes_an_advisory_lock(store: PostgresStore, connection: MagicMock) -> None:
+    store._create_table()
+    assert [statement.split()[1].split("(")[0] for statement in statements(connection)] == [
+        "pg_advisory_xact_lock",
+        "TABLE",
+    ]
 
 
 @psycopg_available
 def test__rows_sorts_the_keys() -> None:
-    assert built_store()._rows({"b": b"{}", "a": '{"x": 1e+22}'}) == (
+    assert PostgresStore(URL)._rows({"b": b"{}", "a": '{"x": 1e+22}'}) == (
         ["a", "b"],
         ['{"x": 10000000000000000000000.0}', "{}"],
     )
@@ -681,81 +735,55 @@ def test__rows_sorts_the_keys() -> None:
 @psycopg_available
 def test__rows_pickle_keeps_the_bytes() -> None:
     payload = NUL_ESCAPE.encode() + b"e+\xff"
-    assert built_store(codec=PickleCodec())._rows({"a": payload}) == (["a"], [payload])
+    assert PostgresStore(URL, codec=PickleCodec())._rows({"a": payload}) == (["a"], [payload])
 
 
 @psycopg_available
 def test__rows_does_not_modify_the_items() -> None:
     items = {"a": '{"x": 1e+22}'}
-    built_store()._rows(items)
+    PostgresStore(URL)._rows(items)
     assert items == {"a": '{"x": 1e+22}'}
 
 
 @psycopg_available
-def test__upsert_statement_one_pair() -> None:
-    query, params = built_store()._upsert_statement({"a": "{}"})
-    assert (text(query), params) == (
-        (
-            'INSERT INTO "store" (key, value) VALUES (%s, %s::jsonb) '
-            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
-        ),
+def test__upsert_rows_one_pair(store: PostgresStore, connection: MagicMock) -> None:
+    store._upsert_rows({"a": "{}"})
+    connection.execute.assert_called_once_with(
+        'INSERT INTO "store" (key, value) VALUES (%s, %s) '
+        "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         ("a", "{}"),
     )
 
 
 @psycopg_available
-def test__upsert_statement_several_pairs() -> None:
-    query, params = built_store()._upsert_statement({"b": "{}", "a": "{}"})
-    assert ("unnest(%b::text[], %b::text[])" in text(query), params) == (
-        True,
+def test__upsert_rows_several_pairs(store: PostgresStore, connection: MagicMock) -> None:
+    store._upsert_rows({"b": "{}", "a": "{}"})
+    connection.execute.assert_called_once_with(
+        'INSERT INTO "store" (key, value) '
+        "SELECT rows.key, rows.value::JSONB FROM "
+        "unnest(%b::text[], %b::text[]) AS rows (key, value) "
+        "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         (["a", "b"], ["{}", "{}"]),
     )
 
 
 @psycopg_available
-def test__plan_statements_updates_and_inserts() -> None:
-    statements_ = built_store()._plan_statements({"a": "{}", "b": "{}"}, {"a": "{}"})
-    assert [(text(query).split()[0], params) for query, params in statements_] == [
-        ("UPDATE", (["a"], ["{}"])),
-        ("INSERT", (["b"], ["{}"])),
-    ]
-
-
-@psycopg_available
-def test__plan_statements_inserts_without_on_conflict() -> None:
-    [(query, _)] = built_store()._plan_statements({"a": "{}"}, {})
-    assert "ON CONFLICT" not in text(query)
-
-
-@psycopg_available
-def test__plan_statements_no_item() -> None:
-    assert built_store()._plan_statements({}, {"a": "{}"}) == []
+def test__update_rows(store: PostgresStore, connection: MagicMock) -> None:
+    store._update_rows({"b": "{}", "a": "{}"})
+    connection.execute.assert_called_once_with(
+        'UPDATE "store" AS target SET value = rows.value::JSONB '
+        "FROM unnest(%b::text[], %b::text[]) AS rows (key, value) WHERE target.key = rows.key",
+        (["a", "b"], ["{}", "{}"]),
+    )
 
 
 # --- conflicts ---
-
-
-def unique_violation(constraint: str) -> Exception:
-    r"""Return the error of a violation of a unique index."""
-
-    class Violation(psycopg.errors.UniqueViolation):
-        diag = MagicMock(constraint_name=constraint)
-
-    return Violation("duplicate key")
 
 
 @psycopg_available
 @pytest.mark.parametrize("name", ["SerializationFailure", "DeadlockDetected"])
 def test__is_conflict(name: str) -> None:
     assert PostgresStore(URL)._is_conflict(getattr(psycopg.errors, name)("conflict"))
-
-
-@psycopg_available
-@pytest.mark.parametrize(("constraint", "expected"), [("t_pkey", True), ("t_name", False)])
-def test__is_conflict_unique_violation(constraint: str, expected: bool) -> None:
-    store = PostgresStore(URL)
-    store._primary_key = "t_pkey"
-    assert store._is_conflict(unique_violation(constraint)) is expected
 
 
 @psycopg_available
@@ -1163,22 +1191,15 @@ def test_to_uri_does_not_parse_a_uri_with_invalid_characters() -> None:
 
 
 @psycopg_available
-def test_init_builds_no_query() -> None:
-    assert not hasattr(PostgresStore(URL), "_select")
-
-
-@psycopg_available
 def test__build_queries() -> None:
     store = PostgresStore(URL, table="docs")
-    store._build_queries()
-    assert text(store._select) == 'SELECT key, value::text FROM "docs"'
+    assert store._select == 'SELECT key, value::text FROM "docs"'
 
 
 @psycopg_available
 def test__build_queries_pickle_codec() -> None:
     store = PostgresStore(URL, codec=PickleCodec())
-    store._build_queries()
-    assert text(store._select) == 'SELECT key, value FROM "store"'
+    assert store._select == 'SELECT key, value FROM "store"'
 
 
 ########################################

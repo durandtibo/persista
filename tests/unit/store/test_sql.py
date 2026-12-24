@@ -56,6 +56,11 @@ class IntSubclass(int):
 
 
 @pytest.fixture
+def path(tmp_path: Path) -> Path:
+    return tmp_path / "data.db"
+
+
+@pytest.fixture
 def store() -> Generator[SQLiteStore, None, None]:
     with SQLiteStore() as store:
         yield store
@@ -505,7 +510,12 @@ def test__put_many(filled_store: SQLiteStore) -> None:
 def test__put_many_one_item_uses_one_statement(store: SQLiteStore) -> None:
     statements = trace(store)
     store._put_many({"1": "{}"})
-    assert statements == ["INSERT OR REPLACE INTO store (key, value) VALUES ('1', '{}')"]
+    assert statements == [
+        (
+            "INSERT INTO \"store\" (key, value) VALUES ('1', '{}') "
+            "ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+        )
+    ]
 
 
 def test__put_many_several_items_uses_one_transaction(store: SQLiteStore) -> None:
@@ -547,7 +557,7 @@ def test__update_reads_inside_the_transaction(filled_store: SQLiteStore) -> None
     filled_store._update(["4"], lambda _existing: {})
     assert statements == [
         "BEGIN IMMEDIATE",
-        "SELECT key, value FROM store WHERE key = '4'",
+        "SELECT key, value FROM \"store\" WHERE key = '4'",
         "COMMIT",
     ]
 
@@ -572,8 +582,8 @@ def test__delete_many_several_statements_in_one_transaction(
     filled_store._delete_many(["1", "2", "3"])
     assert statements == [
         "BEGIN IMMEDIATE",
-        "DELETE FROM store WHERE key IN ('1', '2')",
-        "DELETE FROM store WHERE key IN ('3')",
+        "DELETE FROM \"store\" WHERE key IN ('1', '2')",
+        "DELETE FROM \"store\" WHERE key IN ('3')",
         "COMMIT",
     ]
 
@@ -616,8 +626,8 @@ def test__iter_batches_uses_keyset_pagination(filled_store: SQLiteStore) -> None
     statements = trace(filled_store)
     list(filled_store._iter_batches(2))
     assert statements == [
-        "SELECT key, value FROM store ORDER BY key LIMIT 2",
-        "SELECT key, value FROM store WHERE key > '2' ORDER BY key LIMIT 2",
+        'SELECT key, value FROM "store" ORDER BY key LIMIT 2',
+        "SELECT key, value FROM \"store\" WHERE key > '2' ORDER BY key LIMIT 2",
     ]
 
 
@@ -655,8 +665,8 @@ def test__iter_key_batches_does_not_read_the_values(filled_store: SQLiteStore) -
     statements = trace(filled_store)
     list(filled_store._iter_key_batches(2))
     assert statements == [
-        "SELECT key FROM store ORDER BY key LIMIT 2",
-        "SELECT key FROM store WHERE key > '2' ORDER BY key LIMIT 2",
+        'SELECT key FROM "store" ORDER BY key LIMIT 2',
+        "SELECT key FROM \"store\" WHERE key > '2' ORDER BY key LIMIT 2",
     ]
 
 
@@ -713,7 +723,7 @@ def test_filter_custom_json_codec_applies_predicate() -> None:
 def test_filter_selects_candidates_with_one_query(filled_store: SQLiteStore) -> None:
     statements = trace(filled_store)
     filled_store.filter(a=2)
-    assert statements == ["SELECT key, value FROM store WHERE json_extract(value, '$.a') = 2"]
+    assert statements == ["SELECT key, value FROM \"store\" WHERE json_extract(value, '$.a') = 2"]
 
 
 @pytest.mark.parametrize("fields", [{}, {"a": None}, {"a": 1.0}, {"a-b": 1}, {"a": [1]}])
@@ -722,7 +732,7 @@ def test_filter_without_condition_reads_every_row_with_one_query(
 ) -> None:
     statements = trace(filled_store)
     filled_store.filter(**fields)
-    assert statements == ["SELECT key, value FROM store"]
+    assert statements == ['SELECT key, value FROM "store"']
 
 
 def test_filter_applies_predicate_to_candidates(store: SQLiteStore) -> None:
@@ -824,3 +834,94 @@ def test_filter_many_fields(store: SQLiteStore) -> None:
     fields = {f"f{i}": i for i in range(2000)}
     store.set_many({"match": fields, "other": {**fields, "f1999": 0}})
     assert list(store.filter(**fields)) == ["match"]
+
+
+########################################
+#     Tests for the table option       #
+########################################
+
+
+@pytest.mark.parametrize("table", ["", "1a", "a-b", 'a"b', "a; DROP TABLE b"])
+def test_init_invalid_table_name(table: str) -> None:
+    with pytest.raises(ValueError, match=r"Invalid table name"):
+        SQLiteStore(table=table)
+
+
+def test_table_is_used() -> None:
+    with SQLiteStore(table="docs") as store:
+        store.set("1", {"a": 1})
+        assert store.connection.execute('SELECT key FROM "docs"').fetchall() == [("1",)]
+
+
+def test_table_of_two_stores_are_separate(path: Path) -> None:
+    with SQLiteStore(path) as first, SQLiteStore(path, table="other") as second:
+        first.set("1", {})
+        assert second.count() == 0
+
+
+def test__display_fields_table() -> None:
+    assert SQLiteStore(table="docs")._display_fields()["table"] == "docs"
+
+
+def test_read_only_without_the_table(path: Path) -> None:
+    with SQLiteStore(path):
+        pass
+    with pytest.raises(ValueError, match=r"has no table 'docs'"):
+        SQLiteStore(path, table="docs", read_only=True).open()
+
+
+######################################
+#     Tests for template helpers     #
+######################################
+
+
+def test__query() -> None:
+    store = SQLiteStore(table="docs")
+    assert store._query("{table} {mark} {value} {key_type} {value_type}") == (
+        '"docs" ? value TEXT JSON'
+    )
+
+
+def test__value_type() -> None:
+    assert SQLiteStore(codec=PickleCodec())._value_type() == "BLOB"
+
+
+def test__value_expression() -> None:
+    assert SQLiteStore()._value_expression() == "value"
+
+
+def test__create_table(store: SQLiteStore) -> None:
+    store.connection.execute('DROP TABLE "store"')
+    store._create_table()
+    assert store._table_columns() == COLUMNS
+
+
+def test__create_table_existing_table(filled_store: SQLiteStore) -> None:
+    filled_store._create_table()
+    assert filled_store.count() == 3
+
+
+def test__build_queries() -> None:
+    assert SQLiteStore(table="docs")._select_one == 'SELECT key, value FROM "docs" WHERE key = ?'
+
+
+def test__key_condition() -> None:
+    assert SQLiteStore()._key_condition(["a", "b"]) == ("key IN (?, ?)", ["a", "b"])
+
+
+def test__upsert_rows(filled_store: SQLiteStore) -> None:
+    with filled_store._transaction():
+        filled_store._upsert_rows({"1": "{}", "4": "{}"})
+    assert filled_store._get_many(["1", "4"]) == {"1": "{}", "4": "{}"}
+
+
+def test__update_rows(filled_store: SQLiteStore) -> None:
+    with filled_store._transaction():
+        filled_store._update_rows({"1": "{}", "4": "{}"})
+    assert filled_store._get_many(["1", "4"]) == {"1": "{}"}
+
+
+def test__update_updates_the_read_keys_and_upserts_the_others(filled_store: SQLiteStore) -> None:
+    statements = trace(filled_store)
+    filled_store._update(["1", "4"], lambda _existing: {"1": "{}", "4": "{}"})
+    assert [statement.split()[0] for statement in statements[2:-1]] == ["UPDATE", "INSERT"]
