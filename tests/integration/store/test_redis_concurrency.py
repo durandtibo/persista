@@ -168,6 +168,13 @@ def test_merge_does_not_lose_updates_of_two_instances(stores: Stores) -> None:
     assert len(stores[0].get("a")) == 2 * NUM_WRITES
 
 
+def test_merge_does_not_lose_updates_of_many_writers(stores: Stores) -> None:
+    r"""Test that eight threads that merge into one key, and so conflict
+    and pause often, keep every field."""
+    run_in_threads(*(lambda i=i: merge_fields(stores[i % 2], f"w{i}") for i in range(8)))
+    assert len(stores[0].get("a")) == 8 * NUM_WRITES
+
+
 def test_merge_several_keys_of_two_instances(stores: Stores) -> None:
     r"""Test that concurrent merges of several keys at once keep every
     field."""

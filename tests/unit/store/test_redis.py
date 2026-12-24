@@ -414,6 +414,51 @@ def test__update_calls_the_plan_again_after_a_concurrent_write(
 
 
 @redis_available
+def test__update_pauses_once_per_conflict(
+    filled_store: RedisStore, raw: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attempts = []
+    monkeypatch.setattr(f"{MODULE}.retry_delay", lambda attempt: attempts.append(attempt) or 0.0)
+    values = iter([b"first", b"second"])
+
+    def plan(_existing: dict) -> dict:
+        if (value := next(values, None)) is not None:
+            raw.set("persista:v:1", value)
+        return {"1": b"planned"}
+
+    filled_store._update(["1"], plan)
+    assert attempts == [0, 1]
+
+
+@redis_available
+def test__update_sleeps_for_the_retry_delay(
+    filled_store: RedisStore, raw: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sleep = MagicMock()
+    monkeypatch.setattr(f"{MODULE}.retry_delay", lambda _attempt: 0.5)
+    monkeypatch.setattr(f"{MODULE}.time.sleep", sleep)
+    values = iter([b"first"])
+
+    def plan(_existing: dict) -> dict:
+        if (value := next(values, None)) is not None:
+            raw.set("persista:v:1", value)
+        return {"1": b"planned"}
+
+    filled_store._update(["1"], plan)
+    sleep.assert_called_once_with(0.5)
+
+
+@redis_available
+def test__update_does_not_pause_without_conflict(
+    filled_store: RedisStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sleep = MagicMock()
+    monkeypatch.setattr(f"{MODULE}.time.sleep", sleep)
+    filled_store._update(["1"], lambda _: {"1": b"planned"})
+    sleep.assert_not_called()
+
+
+@redis_available
 def test__update_detects_the_creation_of_a_missing_key(store: RedisStore, raw: Any) -> None:
     def plan(existing: dict) -> dict:
         if existing:
