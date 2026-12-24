@@ -147,7 +147,19 @@ that raises when used; (d) a package imports the names of such modules on first 
 | O1  | **A broken installation is reported as available.** `is_<name>_available` uses `package_available`, which only finds the module. With a `duckdb` that fails to import, `is_duckdb_available()` is `True`, the test marks do not skip, and `DuckDBStore().open()` raises the bare `ImportError` of the library. | [verified]                                         |
 | O2  | **Two ways to import a library.** Most modules use `persista.utils.lazy`, a module proxy of its own; `http.requests` and `record.fake` import at module level with no stand-in.                                                                                                                                | [verified] for the two modules, [reading] the rest |
 
-### 2.6 What is right and must not regress
+### 2.6 Reuse of coola
+
+`persista` depends on `coola>=2.0,<3.0` and uses its display mixins, `batchify`, `BloomFilter`,
+`sanitize_path` and two import helpers. coola `main` (`b7e0247`) only adds a JSONL loader and saver
+to 2.0.0, so everything below is in the required version.
+
+| #   | Finding                                                                                                                                                                                                                                                                               | Status                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| K1  | **No use of `coola.validation`**, which `CLAUDE.md` asks for. The checks are written by hand and uneven: `validate_batch_size` accepts `True`, `2.5` and `NaN` and fails on `"3"` with the message of `<`; `Cache(default_ttl=True)` is accepted; the retry settings reject a `bool`. | [verified] stores and TTL, [reading] retry |
+| K2  | The default cache is a dict and a lock, where `CLAUDE.md` asks for `coola.utils.singleton.LazySingleton`, which also replaces its lock in a forked process.                                                                                                                           | [reading]                                  |
+| K3  | `testing.fixtures` writes 18 `skipif` marks that `coola.testing.marks.requires` builds, and `utils.imports` wraps `rich`, which coola already checks.                                                                                                                                 | [reading]                                  |
+
+### 2.7 What is right and must not regress
 
 The `BaseStore` template (validation, codec, conflict plan, async twins); one class for sync and
 async; constructors that do not connect; the strict `JsonCodec`; one filter predicate with a
@@ -327,6 +339,38 @@ __getattr__, __dir__ = lazy_exports(__name__, {"RedisStore": "persista.store.red
 
 This is a consistency gain, not a size gain: the stand-ins are more code than the proxy.
 
+### 3.10 What to take from coola (K1-K3)
+
+| `persista` code                                                                                    | coola replacement                                                              | Where   |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------- |
+| integer, range and membership checks of `store.validation`, `cache.ttl`, `http.retry` and `record` | `validate_int`, `validate_number`, `validate_gt`, `validate_ge`, `validate_in` | step 12 |
+| `_state` and `_lock` of `cache.interface`                                                          | `LazySingleton` (`get`, `set`)                                                 | step 12 |
+| the marks of `testing.fixtures`                                                                    | `requires(is_<name>_available(), "<name>")`                                    | step 12 |
+| `is_rich_available`, `check_rich`                                                                  | those of `coola.utils.imports`, re-exported                                    | step 10 |
+| the lambda test of 3.6                                                                             | `coola.utils.introspection.is_lambda_function`                                 | step 7  |
+| `utils/lazy.py` and the availability checks                                                        | 3.9                                                                            | step 10 |
+
+`validate_batch_size` goes away as a function of one check: its callers call `validate_int` and
+`validate_gt`. Checks of a type go through `validate_number` before a comparison, so that a `bool`
+is refused everywhere. The exception types stay `TypeError` and `ValueError`; the messages change.
+The names exported by `testing.fixtures` and `utils.imports` stay.
+
+The `rich` stand-in of coola cannot be used as it is: it lacks `Console`, `Group`, `Table`, `Text`
+and `rich.markup.escape`, which `metadata_print` reads.
+
+Looked at, and **not** to be reused:
+
+| coola                                                                | Why not                                                                                                                                                                                         |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `coola.hashing` (`hash_object`, stable registry), `coola.identifier` | No equality of numbers by value (`1` and `1.0` differ), which 3.7 needs; 2.5 to 3 times slower (1,000 items: 3.1 ms against 1.0 ms) **[verified]**; every cache key and record id would change. |
+| `coola.io` savers                                                    | They save an object and have no public helper to write the bytes of a codec atomically.                                                                                                         |
+| `coola.registry.Registry` for the URI schemes                        | A dict of five lines does the work.                                                                                                                                                             |
+| `coola.formatting.secret.mask_secret`                                | It masks a secret, it does not find the one in a URL.                                                                                                                                           |
+| `coola.equality`                                                     | Its equality is stricter than the one of the filters (3.7).                                                                                                                                     |
+| `coola.utils.stats`, `coola.reducer`                                 | No analysis of `persista` computes a quantile.                                                                                                                                                  |
+
+A `numbers_by_value` option of `coola.hashing` would be a change to coola, and is not proposed here.
+
 ## 4. Public API after the change
 
 Only the changes; every other name stays.
@@ -341,6 +385,7 @@ Only the changes; every other name stays.
 | `NullStore(codec=...)`, `Cache.purge`, `Cache.apurge`                 | no                                       |
 | `memoize` refuses lambdas and closures without `key=`                 | yes                                      |
 | `persista.utils.lazy` removed; availability checks import the library | yes                                      |
+| the validators refuse `bool` and non-integers; their messages change  | yes                                      |
 | `==` of records, ids of metadata with a tuple                         | yes                                      |
 | `create_session`, `backoff_factor`, `urllib3` extra removed (D1)      | yes                                      |
 
@@ -380,6 +425,7 @@ and migration entry. Each row leaves `main` releasable. Fixes and deletions come
 | 9    | **HTTP**: `fetch_response` on `RetryPolicy`.                                                                | H1         | yes      |
 | 10   | **Optional dependencies** as in coola: availability checks, stand-ins, `lazy_exports`, `CLAUDE.md`.         | O1, O2     | yes      |
 | 11   | **Guides**: the Properties tables of section 1, the limits that are gone, the migration page.               | all        | no       |
+| 12   | **Reuse coola**: `coola.validation`, `LazySingleton`, the test marks. Independent: can go first.            | K1-K3      | yes      |
 
 ## 7. Tests and gates
 
@@ -396,6 +442,8 @@ The conventions of `CLAUDE.md` apply. Each finding gets a regression test that f
 - **Optional dependencies**: a fresh interpreter imports every package and no optional library is
   in `sys.modules`; a library that fails to import counts as missing; the unit tests pass without
   the optional libraries installed.
+- **coola**: `bool`, `float`, `NaN` and `str` against every integer setting; `set_cache` and
+  `get_cache` from several threads.
 - **Benchmarks** (`tests/benchmarks/`): add an indexed and an unindexed SQL `filter` on 100,000
   rows, and contended and uncontended PostgreSQL `merge`, before steps 4 and 5. A step that slows
   `get`, `get_many`, `set_many` or an indexed `filter` by more than 10 % on the median is not
