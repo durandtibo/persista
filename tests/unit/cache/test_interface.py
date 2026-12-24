@@ -13,6 +13,23 @@ from persista.store.in_memory import InMemoryStore
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+# The calls of the memoized functions of the tests. A function that records
+# them in a local variable would be a closure, which needs a key.
+CALLS: list = []
+
+
+@pytest.fixture(autouse=True)
+def _clear_calls() -> None:
+    CALLS.clear()
+
+
+def record_call() -> None:
+    CALLS.append(1)
+
+
+def same(x: object) -> object:
+    return x
+
 
 @pytest.fixture(autouse=True)
 def _isolate_default_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
@@ -144,26 +161,24 @@ def test_set_cache_does_not_open_cache() -> None:
 
 
 def test_cached() -> None:
-    calls = []
 
     @cached()
     def double(x: int) -> int:
-        calls.append(x)
+        CALLS.append(x)
         return x * 2
 
-    assert (double(1), double(x=1), double(2), calls) == (2, 2, 4, [1, 2])
+    assert (double(1), double(x=1), double(2), CALLS) == (2, 2, 4, [1, 2])
 
 
 async def test_cached_async() -> None:
-    calls = []
 
     @cached()
     async def double(x: int) -> int:
-        calls.append(x)
+        CALLS.append(x)
         return x * 2
 
     results = [await double(1), await double(x=1)]
-    assert (results, calls) == ([2, 2], [1])
+    assert (results, CALLS) == ([2, 2], [1])
 
 
 def test_cached_creates_no_cache_at_decoration() -> None:
@@ -183,51 +198,47 @@ def test_cached_uses_default_cache(cache: Cache) -> None:
 
 
 def test_cached_uses_cache_installed_at_call_time() -> None:
-    calls = []
-    func = cached()(lambda: calls.append(1))
+    func = cached()(record_call)
     with Cache() as first, Cache() as second:
         set_cache(first)
         func()
         set_cache(second)
         func()
-    assert calls == [1, 1]
+    assert CALLS == [1, 1]
 
 
 def test_cached_shares_entries_with_memoize(cache: Cache) -> None:
-    calls = []
 
     def func() -> None:
-        calls.append(1)
+        CALLS.append(1)
 
     cache.memoize()(func)()
     cached()(func)()
-    assert calls == [1]
+    assert CALLS == [1]
 
 
 @pytest.mark.usefixtures("cache")
 def test_cached_ttl(monkeypatch: pytest.MonkeyPatch) -> None:
     clock = [1_000_000.0]
     monkeypatch.setattr("persista.cache.cache.time.time", lambda: clock[0])
-    calls = []
-    func = cached(ttl=10)(lambda: calls.append(1))
+    func = cached(ttl=10)(record_call)
     func()
     clock[0] += 11
     func()
-    assert calls == [1, 1]
+    assert CALLS == [1, 1]
 
 
 @pytest.mark.usefixtures("cache")
 def test_cached_ignore() -> None:
-    calls = []
 
     @cached(ignore=("client",))
     def func(client: object) -> None:
         del client
-        calls.append(1)
+        CALLS.append(1)
 
     func(object())
     func(object())
-    assert calls == [1]
+    assert CALLS == [1]
 
 
 def test_cached_key(cache: Cache) -> None:
@@ -249,7 +260,7 @@ def test_cached_ignore_and_key() -> None:
 def test_cached_unknown_ignore_name() -> None:
     decorator = cached(ignore=["z"])
     with pytest.raises(ValueError, match=r"does not have: \['z'\]"):
-        decorator(lambda x: x)
+        decorator(same)
 
 
 def test_cached_options_are_keyword_only() -> None:

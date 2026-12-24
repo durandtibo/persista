@@ -287,7 +287,9 @@ Behaviour changes:
   its parameter is in `ignore`, or `key` is given. A method, bound or not, needs one of the two. An
   argument is never dropped silently.
 - A key contains the module of the function. `f(1)` and `f(a=1)` share a result; a list and a tuple
-  do not. Two closures or lambdas with the same qualified name still share their results.
+  do not. A lambda or a closure needs `key` (it raised nothing before and could return the result of
+  another function), and a generator function raises `TypeError`.
+- `Cache.purge` and `apurge` delete the expired entries.
 - The default cache, of `Cache()` and of `get_cache()`, pickles its values instead of copying them,
   so a value that cannot be pickled raises. It is created by the first call of `get_cache()`.
 - A `NaN` TTL raises `ValueError`, an infinite one means that the entry never expires, and the bulk

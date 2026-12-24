@@ -10,7 +10,9 @@ import pytest
 from persista.cache.cache import Cache
 from persista.cache.memoize import (
     _bind_arguments,
+    _is_ambiguous,
     _is_async_callable,
+    _is_generator_callable,
     build_key_function,
     check_memoize_options,
     memoize_with,
@@ -18,7 +20,7 @@ from persista.cache.memoize import (
 from persista.utils.canonical import hash_canonical
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import AsyncIterator, Callable, Generator, Iterator
 
 
 @pytest.fixture
@@ -614,3 +616,74 @@ async def test_memoize_with_async_callable_object_caches_the_result(cache: Cache
     func = memoize_with(lambda: cache, key=str)(AsyncCallable())
     await func(3)
     assert await cache.aget("3") == 3
+
+
+###################################
+#     Tests for _is_ambiguous     #
+###################################
+
+
+def closure() -> Callable[[], int]:
+    value = 1
+
+    def load() -> int:
+        return value
+
+    return load
+
+
+class Parent:
+    def load(self) -> None:
+        super().__init__()
+
+
+@pytest.mark.parametrize("func", [lambda x: x, closure()])
+def test__is_ambiguous(func: Callable[..., Any]) -> None:
+    assert _is_ambiguous(func)
+
+
+@pytest.mark.parametrize("func", [add, closure, Parent.load, Parent().load, len, int])
+def test__is_ambiguous_named_function(func: Callable[..., Any]) -> None:
+    assert not _is_ambiguous(func)
+
+
+############################################
+#     Tests for _is_generator_callable     #
+############################################
+
+
+def numbers() -> Iterator[int]:
+    yield 1
+
+
+async def anumbers() -> AsyncIterator[int]:
+    yield 1
+
+
+@functools.wraps(numbers)
+def wrapped_numbers() -> Iterator[int]:
+    return numbers()
+
+
+class Numbers:
+    def __call__(self) -> Iterator[int]:
+        yield 1
+
+
+@pytest.mark.parametrize(
+    "func",
+    [
+        pytest.param(numbers, id="generator"),
+        pytest.param(anumbers, id="async_generator"),
+        pytest.param(functools.partial(numbers), id="partial"),
+        pytest.param(wrapped_numbers, id="wrapper"),
+        pytest.param(Numbers(), id="callable_object"),
+    ],
+)
+def test__is_generator_callable(func: Callable[..., Any]) -> None:
+    assert _is_generator_callable(func)
+
+
+@pytest.mark.parametrize("func", [add, len, Numbers, functools.partial(add, 1)])
+def test__is_generator_callable_other(func: Callable[..., Any]) -> None:
+    assert not _is_generator_callable(func)

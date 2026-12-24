@@ -72,10 +72,10 @@ class Cache(MultilineDisplayMixin):
     monotonic clock reading, because entries may be read back by a
     different process or after a restart of this one. Expiry is checked
     when an entry is read: an expired entry is a miss, and it **stays in
-    the store until its key is read again** (or deleted, overwritten, or
-    the cache cleared). There is no background eviction and no size
-    limit, so a cache that writes many keys that are never read again
-    grows until :meth:`clear`. The read that deletes an expired entry can
+    the store until its key is read again** (or deleted, overwritten,
+    purged, or the cache cleared). There is no background eviction and no
+    size limit, so a cache that writes many keys that are never read again
+    grows until :meth:`purge` or :meth:`clear`. The read that deletes an expired entry can
     remove a value that another writer stores between the read and the
     deletion.
 
@@ -493,6 +493,48 @@ class Cache(MultilineDisplayMixin):
         """Async equivalent of :meth:`clear`."""
         await self._store.aclear()
 
+    def purge(self) -> int:
+        """Delete every expired entry from the backing store.
+
+        It reads the whole store, one batch at a time. An entry that
+        another writer replaces while its batch is checked can be deleted.
+
+        Returns:
+            The number of expired entries that were found and deleted.
+
+        Raises:
+            RuntimeError: If the cache is closed.
+
+        Example:
+            ```pycon
+            >>> import time
+            >>> from persista.cache import Cache
+            >>> with Cache() as cache:
+            ...     cache.set("a", 1, ttl=0.001)
+            ...     cache.set("b", 2)
+            ...     time.sleep(0.01)
+            ...     cache.purge()
+            ...
+            1
+
+            ```
+        """
+        count = 0
+        for batch in self._store.iter_batches():
+            if expired := self._select_expired(batch):
+                self._store.delete_many(expired)
+                count += len(expired)
+        return count
+
+    async def apurge(self) -> int:
+        """Async equivalent of :meth:`purge`."""
+        count = 0
+        async for batch in self._store.aiter_batches():
+            if expired := self._select_expired(batch):
+                await self._store.adelete_many(expired)
+                count += len(expired)
+        return count
+
     def get_or_compute(self, key: str, fn: Callable[[], T], *, ttl: float | None = DEFAULT) -> T:
         """Return the cached value for ``key``, computing and storing it
         on a cache miss.
@@ -625,11 +667,13 @@ class Cache(MultilineDisplayMixin):
         the instances share the results, so use it only if the result does
         not depend on the instance.
 
-        Functions are told apart by their names only: two functions with
-        the same module and qualified name, such as two closures returned
-        by the same function, two lambdas defined in the same scope, or a
-        function and a wrapper of it made with ``functools.wraps``,
-        share their results. Give them a ``key`` if they differ.
+        Functions are told apart by their names only, so a lambda or a
+        closure (a function that uses a variable of an enclosing function)
+        needs ``key``. Two other functions with the same module and
+        qualified name, such as a function and a wrapper of it made with
+        ``functools.wraps``, share their results.
+
+        A generator function, sync or async, cannot be memoized.
 
         A hit returns the result as the codec of the store reads it back
         (see the class docstring). Concurrent misses on the same call can
@@ -651,8 +695,9 @@ class Cache(MultilineDisplayMixin):
 
         Raises:
             TypeError: If ``ignore`` is a ``str``. The decorator raises it for
-                a callable without a ``__qualname__`` or a built-in method
-                bound to an object, unless ``key`` is given. A call raises
+                a generator function, and, unless ``key`` is given, for a
+                callable without a ``__qualname__``, a built-in method bound
+                to an object, a lambda or a closure. A call raises
                 it if its arguments do not match the signature, or cannot
                 be encoded.
             ValueError: If ``ttl`` is negative or ``NaN``, or if ``ignore`` and
@@ -734,6 +779,18 @@ class Cache(MultilineDisplayMixin):
         """
         expires_at = entry["expires_at"]
         return expires_at is not None and now > expires_at
+
+    def _select_expired(self, entries: Mapping[str, dict[str, Any]]) -> list[str]:
+        """Select the keys of the expired entries of a batch.
+
+        Args:
+            entries: The entries, keyed by their keys. It is not modified.
+
+        Returns:
+            The keys of the entries that have expired.
+        """
+        now = time.time()
+        return [key for key, entry in entries.items() if self._is_expired(entry, now)]
 
     def _split_entries(
         self, keys: list[str], entries: list[dict[str, Any] | None]

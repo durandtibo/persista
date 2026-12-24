@@ -9,6 +9,8 @@ import functools
 import inspect
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
+from coola.utils.introspection import is_lambda_function
+
 from persista.cache.ttl import DEFAULT, validate_ttl
 from persista.utils.canonical import hash_canonical
 
@@ -57,8 +59,9 @@ def build_key_function(
     Raises:
         TypeError: If ``ignore`` is a ``str``, or if ``key`` is not given and
             the calls of ``func`` cannot be identified: ``func`` has no
-            ``__qualname__`` (such as a ``functools.partial``) or is a
-            built-in method bound to an object.
+            ``__qualname__`` (such as a ``functools.partial``), is a
+            built-in method bound to an object, or is a lambda or a closure,
+            whose name does not tell it apart from another one.
         ValueError: If ``ignore`` and ``key`` are both given, if ``ignore``
             names a parameter that ``func`` does not have, or if ``key`` is
             not given and ``func`` has no signature.
@@ -104,6 +107,12 @@ def build_key_function(
     if qualname is None:
         msg = f"Cannot identify the calls of {func!r}, which has no __qualname__: pass key="
         raise TypeError(msg)
+    if _is_ambiguous(target):
+        msg = (
+            f"Cannot identify the calls of {qualname}, a lambda or a closure: another one "
+            "can have the same name and return other results. Pass key="
+        )
+        raise TypeError(msg)
     ignored = frozenset(ignore)
     if unknown := sorted(ignored - signature.parameters.keys()):
         msg = f"ignore names parameters that {qualname} does not have: {unknown}"
@@ -126,6 +135,45 @@ def build_key_function(
             raise TypeError(msg) from exc
 
     return make_key
+
+
+def _is_ambiguous(func: Callable[..., Any]) -> bool:
+    r"""Indicate whether the name of a function does not identify what it
+    computes.
+
+    Args:
+        func: The function, or bound method, to inspect.
+
+    Returns:
+        ``True`` for a lambda, and for a function that uses a variable of
+        an enclosing function. The ``__class__`` cell that ``super()``
+        creates in a method does not count.
+    """
+    function = getattr(func, "__func__", func)
+    code = getattr(function, "__code__", None)
+    if code is None:
+        return False
+    return is_lambda_function(function) or bool(set(code.co_freevars) - {"__class__"})
+
+
+def _is_generator_callable(func: Callable[..., Any]) -> bool:
+    r"""Indicate whether calling a callable returns a generator, sync or
+    async.
+
+    Args:
+        func: The callable to inspect.
+
+    Returns:
+        ``True`` if ``func``, the function that it wraps, or the
+        ``__call__`` method of its type, is a generator function. A
+        ``functools.partial`` is judged by the callable that it wraps.
+    """
+    while isinstance(func, functools.partial):
+        func = func.func
+    return any(
+        inspect.isgeneratorfunction(candidate) or inspect.isasyncgenfunction(candidate)
+        for candidate in (inspect.unwrap(func), type(func).__call__)
+    )
 
 
 def _is_async_callable(func: Callable[..., Any]) -> bool:
@@ -248,7 +296,8 @@ def memoize_with(
 
     Raises:
         TypeError: If ``ignore`` is a ``str``. The decorator raises
-            ``TypeError`` as described in :func:`build_key_function`.
+            ``TypeError`` for a generator function, sync or async, and as
+            described in :func:`build_key_function`.
         ValueError: If ``ttl`` is negative or ``NaN``, or if ``ignore`` and
             ``key`` are both given. The decorator raises ``ValueError`` as
             described in :func:`build_key_function`.
@@ -257,9 +306,11 @@ def memoize_with(
         ```pycon
         >>> from persista.cache import Cache
         >>> from persista.cache.memoize import memoize_with
+        >>> def square(x):
+        ...     return x * x
+        ...
         >>> with Cache() as cache:
-        ...     square = memoize_with(lambda: cache)(lambda x: x * x)
-        ...     square(4)
+        ...     memoize_with(lambda: cache)(square)(4)
         ...
         16
 
@@ -272,6 +323,10 @@ def memoize_with(
     ignored = frozenset(ignore)
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
+        # A generator can be read once, and cannot be stored.
+        if _is_generator_callable(func):
+            msg = f"Cannot memoize {func!r}: a generator cannot be cached"
+            raise TypeError(msg)
         make_key = build_key_function(func, ignore=ignored, key=key)
 
         if _is_async_callable(func):

@@ -16,9 +16,26 @@ from persista.store.in_memory import InMemoryStore
 from persista.store.null import NullStore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import AsyncIterator, Callable, Generator, Iterator
 
 NOW = 1_000_000.0
+
+# The calls of the memoized functions of the tests. A function that records
+# them in a local variable would be a closure, which needs a key.
+CALLS: list = []
+
+
+@pytest.fixture(autouse=True)
+def _clear_calls() -> None:
+    CALLS.clear()
+
+
+def record_call() -> None:
+    CALLS.append(1)
+
+
+def same(x: object) -> object:
+    return x
 
 
 @pytest.fixture
@@ -730,54 +747,50 @@ async def test_aget_or_compute_ttl_invalid_does_not_call_fn(cache: Cache) -> Non
 
 
 def test_memoize(cache: Cache) -> None:
-    calls = []
 
     @cache.memoize()
     def square(x: int) -> int:
-        calls.append(x)
+        CALLS.append(x)
         return x * x
 
-    assert (square(4), square(4), square(3), calls) == (16, 16, 9, [4, 3])
+    assert (square(4), square(4), square(3), CALLS) == (16, 16, 9, [4, 3])
 
 
 async def test_memoize_async(cache: Cache) -> None:
-    calls = []
 
     @cache.memoize()
     async def square(x: int) -> int:
-        calls.append(x)
+        CALLS.append(x)
         return x * x
 
     results = [await square(4), await square(4), await square(3)]
-    assert (results, calls) == ([16, 16, 9], [4, 3])
+    assert (results, CALLS) == ([16, 16, 9], [4, 3])
 
 
 def test_memoize_same_call_written_differently(cache: Cache) -> None:
-    calls = []
 
     @cache.memoize()
     def func(a: int, b: int = 2) -> int:
-        calls.append(a)
+        CALLS.append(a)
         return a + b
 
     func(1)
     func(a=1)
     func(1, 2)
     func(b=2, a=1)
-    assert calls == [1]
+    assert CALLS == [1]
 
 
 async def test_memoize_same_call_written_differently_async(cache: Cache) -> None:
-    calls = []
 
     @cache.memoize()
     async def func(a: int) -> int:
-        calls.append(a)
+        CALLS.append(a)
         return a
 
     await func(1)
     await func(a=1)
-    assert calls == [1]
+    assert CALLS == [1]
 
 
 def test_memoize_list_and_tuple_not_shared(cache: Cache) -> None:
@@ -809,16 +822,15 @@ def test_memoize_equal_argument_of_another_type_raises(cache: Cache) -> None:
 
 
 def test_memoize_set_argument(cache: Cache) -> None:
-    calls = []
 
     @cache.memoize()
     def size(items: set[int]) -> int:
-        calls.append(1)
+        CALLS.append(1)
         return len(items)
 
     size({0, 8})
     size({8, 0})
-    assert calls == [1]
+    assert CALLS == [1]
 
 
 def test_memoize_keeps_type_of_result_on_hit(cache: Cache) -> None:
@@ -832,50 +844,46 @@ def test_memoize_keeps_type_of_result_on_hit(cache: Cache) -> None:
 
 @pytest.mark.parametrize("ttl", [None, 100])
 def test_memoize_ttl(clock: list[float], ttl: float | None) -> None:
-    calls = []
     with Cache(default_ttl=1) as cache:
-        func = cache.memoize(ttl=ttl)(lambda: calls.append(1))
+        func = cache.memoize(ttl=ttl)(record_call)
         func()
         clock[0] += 11
         func()
-    assert calls == [1]
+    assert CALLS == [1]
 
 
 def test_memoize_ttl_expires(cache: Cache, clock: list[float]) -> None:
-    calls = []
-    func = cache.memoize(ttl=10)(lambda: calls.append(1))
+    func = cache.memoize(ttl=10)(record_call)
     func()
     clock[0] += 11
     func()
-    assert calls == [1, 1]
+    assert CALLS == [1, 1]
 
 
 async def test_memoize_default_ttl_async(clock: list[float]) -> None:
-    calls = []
     async with Cache(default_ttl=10) as cache:
 
         @cache.memoize()
         async def func() -> None:
-            calls.append(1)
+            CALLS.append(1)
 
         await func()
         clock[0] += 11
         await func()
-    assert calls == [1, 1]
+    assert CALLS == [1, 1]
 
 
 def test_memoize_ignore(cache: Cache) -> None:
-    calls = []
 
     @cache.memoize(ignore=("client",))
     def func(x: int, client: object) -> int:
         del client
-        calls.append(x)
+        CALLS.append(x)
         return x
 
     func(1, object())
     func(1, client=object())
-    assert calls == [1]
+    assert CALLS == [1]
 
 
 def test_memoize_key(cache: Cache) -> None:
@@ -913,17 +921,16 @@ def test_memoize_method_without_ignore_or_key(cache: Cache) -> None:
 
 
 def test_memoize_method_ignore_self(cache: Cache) -> None:
-    calls = []
 
     class Loader:
         @cache.memoize(ignore=("self",))
         def load(self, x: int) -> int:
-            calls.append(x)
+            CALLS.append(x)
             return x
 
     Loader().load(1)
     Loader().load(1)
-    assert calls == [1]
+    assert CALLS == [1]
 
 
 def test_memoize_method_key(cache: Cache) -> None:
@@ -940,30 +947,30 @@ def test_memoize_method_key(cache: Cache) -> None:
 
 
 def test_memoize_argument_not_encodable_does_not_call_function(cache: Cache) -> None:
-    calls = []
 
     @cache.memoize()
     def func(x: object) -> None:
-        calls.append(x)
+        CALLS.append(x)
 
     with pytest.raises(TypeError, match=r"Cannot compute the cache key"):
         func(object())
-    assert calls == []
+    assert CALLS == []
 
 
 def test_memoize_binding_error(cache: Cache) -> None:
-    func = cache.memoize()(lambda x: x)
+    func = cache.memoize()(same)
     with pytest.raises(TypeError, match=r"missing a required argument"):
         func()
 
 
 def test_memoize_same_qualname_different_modules(cache: Cache) -> None:
     def make_func(module: str) -> Callable[[], str]:
-        def load() -> str:
-            return module
+        def load(value: str = module) -> str:
+            return value
 
         load.__module__ = module
-        return cache.memoize()(load)
+        # The default value is left out, so only the module differs.
+        return cache.memoize(ignore=("value",))(load)
 
     make_func("first")()
     assert make_func("second")() == "second"
@@ -971,7 +978,10 @@ def test_memoize_same_qualname_different_modules(cache: Cache) -> None:
 
 def test_memoize_same_qualname_shares_entries(cache: Cache) -> None:
     def make_func(value: int) -> Callable[[], int]:
-        return cache.memoize()(lambda: value)
+        def load(result: int = value) -> int:
+            return result
+
+        return cache.memoize(ignore=("result",))(load)
 
     make_func(1)()
     assert make_func(2)() == 1
@@ -1003,19 +1013,18 @@ async def test_memoize_preserves_coroutine_function(cache: Cache) -> None:
 
 
 def test_memoize_two_caches_do_not_share_entries() -> None:
-    calls = []
 
     def func() -> None:
-        calls.append(1)
+        CALLS.append(1)
 
     with Cache() as first, Cache() as second:
         first.memoize()(func)()
         second.memoize()(func)()
-    assert calls == [1, 1]
+    assert CALLS == [1, 1]
 
 
 def test_memoize_closed_cache_raises() -> None:
-    func = Cache().memoize()(lambda: 1)
+    func = Cache().memoize()(record_call)
     with pytest.raises(RuntimeError, match=r"is not open"):
         func()
 
@@ -1125,3 +1134,144 @@ def test_repr_and_str(cache: Cache, func: Callable[[object], str]) -> None:
 @pytest.mark.parametrize("func", [repr, str])
 def test_repr_and_str_closed(func: Callable[[object], str]) -> None:
     assert func(Cache()).startswith("Cache(")
+
+
+#################################
+#     Tests for Cache.purge     #
+#################################
+
+
+def test_purge_deletes_expired_entries(clock: list[float]) -> None:
+    store = InMemoryStore(codec=PickleCodec())
+    with Cache(store) as cache:
+        cache.set_many({"a": 1, "b": 2}, ttl=10)
+        cache.set("c", 3)
+        cache.set("d", 4, ttl=100)
+        clock[0] += 11
+        assert (cache.purge(), sorted(store.keys())) == (2, ["c", "d"])
+
+
+def test_purge_reads_every_batch(clock: list[float]) -> None:
+    with Cache() as cache:
+        cache.set_many({str(i): i for i in range(70)}, ttl=10)
+        clock[0] += 11
+        assert cache.purge() == 70
+
+
+def test_purge_nothing_expired(cache: Cache) -> None:
+    cache.set("a", 1, ttl=10)
+    assert cache.purge() == 0
+
+
+def test_purge_empty(cache: Cache) -> None:
+    assert cache.purge() == 0
+
+
+def test_purge_closed() -> None:
+    with pytest.raises(RuntimeError, match=r"is not open"):
+        Cache().purge()
+
+
+async def test_apurge_deletes_expired_entries(clock: list[float]) -> None:
+    store = InMemoryStore(codec=PickleCodec())
+    async with Cache(store) as cache:
+        await cache.aset("a", 1, ttl=10)
+        await cache.aset("b", 2)
+        clock[0] += 11
+        assert (await cache.apurge(), sorted(store.keys())) == (1, ["b"])
+
+
+async def test_apurge_nothing_expired() -> None:
+    async with Cache() as cache:
+        await cache.aset("a", 1)
+        assert await cache.apurge() == 0
+
+
+async def test_apurge_closed() -> None:
+    with pytest.raises(RuntimeError, match=r"is not open"):
+        await Cache().apurge()
+
+
+###########################################
+#     Tests for Cache._select_expired     #
+###########################################
+
+
+def test__select_expired(clock: list[float]) -> None:
+    entries = {
+        "expired": {"value": 1, "expires_at": clock[0] - 1},
+        "live": {"value": 2, "expires_at": clock[0] + 1},
+        "forever": {"value": 3, "expires_at": None},
+    }
+    assert Cache()._select_expired(entries) == ["expired"]
+
+
+def test__select_expired_empty() -> None:
+    assert Cache()._select_expired({}) == []
+
+
+######################################
+#     Tests for memoize refusals     #
+######################################
+
+
+class Base:
+    def load(self) -> int:
+        return 1
+
+
+class Child(Base):
+    def load(self) -> int:
+        return super().load() + 1
+
+
+def test_memoize_lambda_without_key(cache: Cache) -> None:
+    with pytest.raises(TypeError, match=r"a lambda or a closure"):
+        cache.memoize()(lambda x: x)
+
+
+def test_memoize_closure_without_key(cache: Cache) -> None:
+    value = 1
+
+    def load() -> int:
+        return value
+
+    with pytest.raises(TypeError, match=r"a lambda or a closure"):
+        cache.memoize()(load)
+
+
+def test_memoize_closure_with_key(cache: Cache) -> None:
+    value = 1
+
+    def load() -> int:
+        return value
+
+    assert cache.memoize(key=lambda: "load")(load)() == 1
+
+
+def test_memoize_local_function(cache: Cache) -> None:
+    def load() -> int:
+        return 1
+
+    assert cache.memoize()(load)() == 1
+
+
+def test_memoize_method_with_super(cache: Cache) -> None:
+    assert cache.memoize(ignore=("self",))(Child.load)(Child()) == 2
+
+
+@pytest.mark.parametrize("key", [None, lambda: "key"])
+def test_memoize_generator(cache: Cache, key: Callable[..., str] | None) -> None:
+    def numbers() -> Iterator[int]:
+        yield 1
+
+    with pytest.raises(TypeError, match=r"a generator cannot be cached"):
+        cache.memoize(key=key)(numbers)
+
+
+def test_memoize_async_generator(cache: Cache) -> None:
+    async def numbers() -> AsyncIterator[int]:
+        yield 1
+
+    with pytest.raises(TypeError, match=r"a generator cannot be cached"):
+        cache.memoize()(numbers)

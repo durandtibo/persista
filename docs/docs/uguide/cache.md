@@ -30,6 +30,7 @@ is a miss, as if it had never been set.
 | `clear()`                  | `aclear`          | remove everything in the store                       |
 | `get_or_compute(key, fn)`  | `aget_or_compute` | the value of a key, computed and stored on a miss    |
 | `memoize(...)`             | (decorates both)  | cache the results of a function                      |
+| `purge()`                  | `apurge`          | delete the expired entries, and count them           |
 
 Like a store, a cache must be opened (`open`/`aopen`, or `with`/`async with`) before it is used:
 every method that accesses the store raises `RuntimeError` on a closed cache, also with an empty
@@ -51,7 +52,8 @@ What a cache guarantees, and where each guarantee stops. The
 ### Not Guaranteed
 
 - Concurrent misses on the same key can compute the value several times.
-- There is no size limit, and an expired entry stays in the store until its key is read again.
+- There is no size limit, and an expired entry stays in the store until its key is read again or
+  `purge` deletes it.
 - A miss of a memoized call returns the computed value, a hit its codec round trip: a tuple stored
   with the `json` codec comes back as a list.
 - The limits of the [backing store](store.md#limits-of-the-backends) apply.
@@ -146,8 +148,24 @@ ValueError: ttl must be None, 0 or positive, got -1
 
 The expiry is a Unix timestamp, so it also applies to the processes that share a persistent store.
 It is checked when an entry is read. **An expired entry stays in the store until its key is read
-again** (or deleted, overwritten, or the cache cleared): there is no background eviction. A cache
-that writes many keys that are never read again therefore grows until it is cleared.
+again** (or deleted, overwritten, purged, or the cache cleared): there is no background eviction. A
+cache that writes many keys that are never read again therefore grows until it is purged or cleared.
+
+`purge` (or `apurge`) deletes every expired entry and returns how many. It reads the whole store,
+one batch at a time, so call it from time to time if many keys are written and never read again. An
+entry that another writer replaces while its batch is checked can be deleted.
+
+```pycon
+>>> import time
+>>> from persista.cache import Cache
+>>> with Cache() as cache:
+...     cache.set("a", 1, ttl=0.001)
+...     cache.set("b", 2)
+...     time.sleep(0.01)
+...     cache.purge()
+1
+
+```
 
 ## Values and Stores
 
@@ -421,10 +439,11 @@ an object, such as `some_dict.get`, cannot be identified and need `key`.
 
 ### Limits
 
-- A function is identified by its name only. Two functions with the same module and qualified name,
-  such as two closures returned by the same function or two lambdas of the same scope, **share their
-  results**; so do all the scripts run as `__main__` that share a persistent store. Give such
-  functions a `key`.
+- A function is identified by its name only, so a lambda or a closure (a function that uses a
+  variable of an enclosing function) raises `TypeError` without `key`: another one can have the same
+  name and return other results. Two other functions with the same module and qualified name still
+  **share their results**, as do all the scripts run as `__main__` that share a persistent store.
+- A generator function, sync or async, raises `TypeError`: a generator cannot be cached.
 - A wrapper made with `functools.wraps` has the name of the function that it wraps: memoizing both,
   or two such wrappers of one function, shares their results.
 - A bound method, such as `loader.path`, is a method too: the object is an argument. It raises
@@ -436,7 +455,8 @@ an object, such as `some_dict.get`, cannot be identified and need `key`.
 - A miss returns the computed result, and a hit what the codec of the store reads back: with the
   `json` codec, a tuple is computed as a tuple and read back as a list.
 - Concurrent misses on the same call can run the function several times.
-- There is no size limit, and an expired entry stays in the store until its key is read again.
+- There is no size limit, and an expired entry stays in the store until its key is read again or
+  [`purge`](#time-to-live) deletes it.
 
 ## Shared Default Cache: `cached`
 
