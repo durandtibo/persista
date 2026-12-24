@@ -126,8 +126,21 @@ def test_store_from_uri_typed_scheme_raises(scheme: str, tmp_path: Path) -> None
     """A typed store could not be rebuilt from its URI, which has no
     schema: its scheme is rejected instead of returning a store that
     cannot read the data."""
-    with pytest.raises(ValueError, match=r"No store registered"):
+    with pytest.raises(ValueError, match=r"is for the codec 'typed': pass codec="):
         store_from_uri(f"{scheme}:///{tmp_path.as_posix()}/data.db")
+
+
+@pytest.mark.parametrize("uri", ["memory+other:", "redis+other://localhost", "sqlitex+other:a"])
+def test_store_from_uri_codec_suffix_of_another_scheme(uri: str) -> None:
+    with pytest.raises(ValueError, match=r"No store registered"):
+        store_from_uri(uri)
+
+
+def test_store_from_uri_custom_codec(tmp_path: Path) -> None:
+    codec = PickleCodec()
+    codec.name = "pickle5"
+    store = store_from_uri(f"sqlite+pickle5:{tmp_path.as_posix()}/data.db", codec=codec)
+    assert (type(store), store._codec) == (SQLiteStore, codec)
 
 
 def test_store_from_uri_forwards_the_options() -> None:

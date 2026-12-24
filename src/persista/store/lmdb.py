@@ -36,9 +36,6 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 _DEFAULT_MAP_SIZE = 1024**3  # 1 GiB
 
-# The URI scheme for each codec name.
-_SCHEMES: dict[str, str] = {"json": "lmdb", "pickle": "lmdb+pickle"}
-
 # The longest key, in bytes, that LMDB accepts as it is usually built.
 _MAX_KEY_SIZE = 511
 
@@ -158,7 +155,7 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
             msg = f"Use read_only: LmdbStore does not accept {managed}"
             raise ValueError(msg)
         super().__init__(codec=codec)
-        self._scheme = codec_uri_scheme(self._codec, _SCHEMES)
+        self._scheme = codec_uri_scheme(self._codec, "lmdb")
         self._path = sanitize_path(path)
         self._map_size = map_size
         self._read_only = read_only
@@ -209,7 +206,7 @@ class LmdbStore(BaseStore, MultilineDisplayMixin):
             ValueError: If the scheme of ``uri`` is not one of this class,
                 or if ``codec`` does not match it.
         """
-        path, codec = decode_codec_uri(uri, schemes=_SCHEMES, codec=kwargs.pop("codec", None))
+        path, codec = decode_codec_uri(uri, prefix="lmdb", codec=kwargs.pop("codec", None))
         return cls(path, codec=codec, **kwargs)
 
     ######################

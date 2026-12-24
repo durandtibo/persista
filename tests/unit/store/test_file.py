@@ -11,6 +11,7 @@ from persista.store.file import (
     _decode_file_name,
     _encode_file_name,
     _escape_upper,
+    _file_extension,
     _write_file,
 )
 from persista.store.plan import build_plan
@@ -88,9 +89,22 @@ def test_init_unknown_option(tmp_path: Path) -> None:
         FileStore(tmp_path, indent=2)
 
 
-def test_init_unsupported_codec(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=r"needs a codec named \['json', 'pickle'\]"):
-        FileStore(tmp_path, codec=CustomCodec())
+def test_init_custom_codec_gives_the_extension_and_the_uri(tmp_path: Path) -> None:
+    with FileStore(tmp_path, codec=CustomCodec()) as store:
+        store.set("a", {"x": 1})
+        assert (file_names(store), store.to_uri().split(":")[0], store.get("a")) == (
+            ["a.custom"],
+            "file+custom",
+            {"x": 1},
+        )
+
+
+@pytest.mark.parametrize("name", ["pkl", "tmp", "my.json"])
+def test_init_codec_with_a_taken_extension(tmp_path: Path, name: str) -> None:
+    codec = CustomCodec()
+    codec.name = name
+    with pytest.raises(ValueError, match=r"FileStore cannot use a codec named"):
+        FileStore(tmp_path, codec=codec)
 
 
 @pytest.mark.parametrize(("codec", "name"), [(JsonCodec(), "a.json"), (PickleCodec(), "a.pkl")])
@@ -547,3 +561,22 @@ def test__write_file_failure_keeps_the_old_content(
     with pytest.raises(error, match=r"cannot rename"):
         _write_file(tmp_path / "a", b"new")
     assert ((tmp_path / "a").read_bytes(), list_directory(tmp_path)) == (b"old", ["a"])
+
+
+#####################################
+#     Tests for _file_extension     #
+#####################################
+
+
+@pytest.mark.parametrize(
+    ("name", "extension"),
+    [("json", ".json"), ("pickle", ".pkl"), ("json+gzip", ".json+gzip")],
+)
+def test__file_extension(name: str, extension: str) -> None:
+    assert _file_extension(name) == extension
+
+
+@pytest.mark.parametrize("name", ["pkl", "tmp", "a.pkl"])
+def test__file_extension_taken(name: str) -> None:
+    with pytest.raises(ValueError, match=r"its extension .* is taken"):
+        _file_extension(name)

@@ -176,6 +176,48 @@ TypeError: dict keys must be str, not int: 1
 :warning: Decoding a `pickle` payload can execute arbitrary code. Only use `PickleCodec` with data
 from trusted sources.
 
+You can also write a codec, for example to compress the values or to use another format. It is an
+object with four members, and it works with every store:
+
+- `name`: lower-case letters, digits, `+`, `-` and `.`, such as `"json+gzip"`;
+- `binary`: `True` if `encode` returns `bytes`, `False` if it returns `str`;
+- `encode(value)` and `decode(payload)`. A codec that is not binary receives a `str`.
+
+```pycon
+>>> import gzip
+>>> from persista.store import JsonCodec, SQLiteStore
+>>> class GzipJsonCodec:
+...     name = "json+gzip"
+...     binary = True
+...     def encode(self, value):
+...         return gzip.compress(JsonCodec().encode(value).encode())
+...     def decode(self, payload):
+...         return JsonCodec().decode(gzip.decompress(payload))
+...
+>>> with SQLiteStore(":memory:", codec=GzipJsonCodec()) as store:
+...     store.set("1", {"name": "Alice"})
+...     print(store.get("1"))
+...     print(store.to_uri())
+...
+{'name': 'Alice'}
+sqlite+json+gzip:%3Amemory%3A
+
+```
+
+The name decides how a store keeps the payloads:
+
+| Store                                 | Codec named `"json"` | Other binary codec | Other text codec |
+| ------------------------------------- | -------------------- | ------------------ | ---------------- |
+| SQLite and DuckDB `value` column      | `JSON`               | `BLOB`             | text             |
+| PostgreSQL `value` column             | `JSONB`              | `BYTEA`            | `TEXT`           |
+| `FileStore` extension                 | `.json`              | `.<name>`          | `.<name>`        |
+| Scheme of the URI, such as for SQLite | `sqlite`             | `sqlite+<name>`    | `sqlite+<name>`  |
+
+The files of the `pickle` codec keep the extension `.pkl`, and a `FileStore` URI is
+`file+<name>` for every codec. `FileStore` refuses a name whose extension would be taken, such as
+`tmp`. To reopen a store from a URI with your codec, pass it: `store_from_uri(uri, codec=codec)`.
+A filter is applied by a database only with `JsonCodec` itself (see [filtering](#filtering)).
+
 All the stores take a codec. `NullStore` uses its codec to check the values that it discards.
 `PostgresStore` with a `JsonCodec` also rejects a string with a NUL character, which `JSONB` cannot
 keep. `JSONB` also reads `-0.0` back as `0.0` and does not keep the order of the keys of a `dict`
@@ -404,7 +446,7 @@ default `JsonCodec`, the files are JSON files (`.json`) that any tool can read; 
   calls on the same instance only, not against another instance or process that writes the same
   directory. Use `SQLiteStore` or `LmdbStore` if several processes write the same data.
 - **Other files.** The store only lists, counts and deletes the files whose name is the encoding of
-  a key. The two codecs have different extensions, so their stores ignore each other's files.
+  a key. Codecs of different names have different extensions, so their stores ignore each other's files.
 
 :warning: Earlier versions had `JsonFileStore` and `PickleFileStore`, replaced by `FileStore(path)`
 and `FileStore(path, codec=PickleCodec())`. Their files are read if the key has no upper-case ASCII
@@ -513,8 +555,7 @@ database.
 trusted database.
 
 A database is tied to its codec: opening a store raises `ValueError` if the existing `store` table
-does not have the columns of the codec (`value` is `JSON` for `JsonCodec` and `BLOB` for
-`PickleCodec`).
+does not have the columns of the codec (see [values and codecs](#values-and-codecs)).
 
 :warning: The typed stores of earlier versions (which `SQLiteRecordStore` and `DuckDBRecordStore`
 also used) wrote another table layout, so opening such a table raises `ValueError`. To keep the data,
@@ -554,7 +595,9 @@ with PostgresStore("postgresql://user:pass@localhost/dbname", table="documents")
 ```
 
 - The codec selects the type of the `value` column: `JSONB` for `JsonCodec` (default), which any
-  PostgreSQL client can query, and `BYTEA` for `PickleCodec`, which keeps Python types.
+  PostgreSQL client can query, and `BYTEA` for `PickleCodec`, which keeps Python types (see
+  [values and codecs](#values-and-codecs) for other codecs, whose text cannot contain a NUL
+  character).
 - Opening the store creates the table (`key TEXT PRIMARY KEY`, `value`) in the first schema of the
   search path if it does not exist, and raises `ValueError` if an existing table does not have exactly
   these two columns, with the type of the codec.
@@ -1095,7 +1138,7 @@ A URI says **where the data is**, not how the store was configured.
 | Limitation                   | Detail                                                                                                                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Constructor options are lost | `table`, `namespace`, `read_only`, `map_size` and the arguments of the drivers are not in the URI. Pass them again to `from_uri` or `store_from_uri`.                          |
-| Codec of the server stores   | The scheme carries the codec of the local stores. `redis://` and `postgresql://` URIs do not: pass `codec=`.                                                                   |
+| Codec                        | The scheme of a local store carries the name of its codec: pass `codec=` if it is not built in. `redis://` and `postgresql://` URIs do not carry it: pass `codec=`.            |
 | Unsupported options          | An option that the store does not have, such as `read_only` for `FileStore`, raises `TypeError`.                                                                               |
 | In-memory data               | `memory://`, `null://` and the `:memory:` databases give a new, empty store. `InMemoryStore` is built with the `JsonCodec`, and a `:memory:` database cannot be read-only.     |
 | Credentials                  | The URI of a server store contains the password. Treat it as a secret.                                                                                                         |

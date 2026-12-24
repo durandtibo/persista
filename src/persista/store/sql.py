@@ -12,7 +12,6 @@ __all__ = [
     "SQLStore",
     "build_where",
     "can_push_down",
-    "check_sql_codec",
     "check_table_layout",
     "decode_sql_uri",
     "encode_sql_uri",
@@ -28,7 +27,7 @@ from coola.utils.batching import batchify
 
 from persista.store.base import BaseStore
 from persista.store.codec import JsonCodec
-from persista.store.uri import decode_codec_uri, encode_path_uri
+from persista.store.uri import codec_uri_scheme, decode_codec_uri, encode_path_uri
 from persista.store.validation import check_is_open, is_valid_field_name
 
 if TYPE_CHECKING:
@@ -47,9 +46,6 @@ MAX_PUSH_DOWN_INT = 2**53 - 1
 # databases limit the size of a query, and the others are applied in Python.
 _MAX_PUSH_DOWN_CONDITIONS = 100
 
-# The type of the value column for each codec name.
-_VALUE_COLUMN_TYPES: dict[str, str] = {"json": "JSON", "pickle": "BLOB"}
-
 _DELETE_ALL = "DELETE FROM store"
 # Number of rows that filter() reads from the database at a time.
 _SCAN_BATCH_SIZE = 256
@@ -64,42 +60,16 @@ _SELECT_NEXT_BATCH = "SELECT key, value FROM store WHERE key > ? ORDER BY key LI
 _UPSERT = "INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)"
 
 
-def check_sql_codec(codec: Codec) -> None:
-    r"""Check that a SQL store can keep the payloads of a codec.
-
-    Args:
-        codec: The codec to check. Its ``name`` selects the type of the
-            value column.
-
-    Raises:
-        ValueError: If the name of the codec is not ``"json"`` or
-            ``"pickle"``.
-
-    Example:
-        ```pycon
-        >>> from persista.store import JsonCodec
-        >>> from persista.store.sql import check_sql_codec
-        >>> check_sql_codec(JsonCodec())
-
-        ```
-    """
-    if codec.name not in _VALUE_COLUMN_TYPES:
-        msg = f"A SQL store needs a codec named {sorted(_VALUE_COLUMN_TYPES)}, not {codec.name!r}"
-        raise ValueError(msg)
-
-
-def value_column_type(codec: Codec) -> str:
+def value_column_type(codec: Codec, *, text_type: str = "TEXT") -> str:
     r"""Return the type of the value column for a codec.
 
     Args:
         codec: The codec of the store.
+        text_type: The name of the type of text of the database.
 
     Returns:
-        ``"JSON"`` for a codec named ``"json"``, and ``"BLOB"`` for a
-        codec named ``"pickle"``.
-
-    Raises:
-        ValueError: If the name of the codec is not supported.
+        ``"JSON"`` for a codec named ``"json"``, else ``"BLOB"`` for a
+        binary codec and ``text_type`` for a text codec.
 
     Example:
         ```pycon
@@ -110,8 +80,9 @@ def value_column_type(codec: Codec) -> str:
 
         ```
     """
-    check_sql_codec(codec)
-    return _VALUE_COLUMN_TYPES[codec.name]
+    if codec.name == "json":
+        return "JSON"
+    return "BLOB" if codec.binary else text_type
 
 
 def check_table_layout(
@@ -121,7 +92,7 @@ def check_table_layout(
     key_type: str,
     database: Path | str,
     table: str = "store",
-    column_types: Mapping[str, str] | None = None,
+    value_type: str | None = None,
 ) -> None:
     r"""Check that an existing table can be used with a codec.
 
@@ -133,8 +104,8 @@ def check_table_layout(
         database: The database of the table, used in the error message.
             It must not contain credentials.
         table: The name of the table, used in the error message.
-        column_types: The type of the ``value`` column for each codec name,
-            for a database whose types differ from those of
+        value_type: The expected type of the ``value`` column, for a
+            database whose types differ from those of
             :func:`value_column_type`.
 
     Raises:
@@ -155,11 +126,8 @@ def check_table_layout(
 
         ```
     """
-    if column_types is None:
-        value_type = value_column_type(codec)
-    else:
-        check_sql_codec(codec)
-        value_type = column_types[codec.name]
+    if value_type is None:
+        value_type = value_column_type(codec, text_type=key_type)
     expected = [("key", key_type.upper(), True), ("value", value_type, False)]
     actual = sorted((name.lower(), dtype.upper(), bool(pk)) for name, dtype, pk in columns)
     if actual != expected:
@@ -310,7 +278,8 @@ def encode_sql_uri(scheme: str, database: Path | str, codec: Codec) -> str:
 
     Args:
         scheme: The URI scheme of the backend, such as ``"sqlite"``. The
-            suffix ``+pickle`` is added for a codec named ``"pickle"``.
+            suffix ``+<name>`` is added for a codec that is not named
+            ``"json"``.
         database: The database of the store.
         codec: The codec of the store.
 
@@ -326,9 +295,7 @@ def encode_sql_uri(scheme: str, database: Path | str, codec: Codec) -> str:
 
         ```
     """
-    if codec.name == "pickle":
-        scheme = f"{scheme}+pickle"
-    return encode_path_uri(scheme, str(database))
+    return encode_path_uri(codec_uri_scheme(codec, scheme), str(database))
 
 
 def decode_sql_uri(uri: str, *, scheme: str, codec: Codec | None = None) -> tuple[str, Codec]:
@@ -337,16 +304,16 @@ def decode_sql_uri(uri: str, *, scheme: str, codec: Codec | None = None) -> tupl
     Args:
         uri: The URI to decode.
         scheme: The URI scheme of the backend, without suffix.
-        codec: The codec to use instead of the default codec of the
-            scheme of ``uri``. It must have the same name.
+        codec: The codec of the store. It must have the name of the scheme
+            of ``uri``, and is required for a codec that is not built in.
 
     Returns:
         The database and the codec.
 
     Raises:
         ValueError: If the scheme of ``uri`` is neither ``scheme`` nor
-            ``scheme+pickle``, or if the name of ``codec`` does not match
-            the scheme.
+            ``scheme+<name>``, if the name of ``codec`` does not match the
+            scheme, or if ``codec`` is needed and not given.
 
     Example:
         ```pycon
@@ -356,9 +323,7 @@ def decode_sql_uri(uri: str, *, scheme: str, codec: Codec | None = None) -> tupl
 
         ```
     """
-    return decode_codec_uri(
-        uri, schemes={"json": scheme, "pickle": f"{scheme}+pickle"}, codec=codec
-    )
+    return decode_codec_uri(uri, prefix=scheme, codec=codec)
 
 
 class SQLStore(BaseStore):
@@ -422,7 +387,6 @@ class SQLStore(BaseStore):
         **kwargs: Any,
     ) -> None:
         super().__init__(codec=codec)
-        check_sql_codec(self._codec)
         self._database = database
         self._read_only = read_only
         self._kwargs = kwargs
@@ -581,7 +545,7 @@ class SQLStore(BaseStore):
                 self._execute(
                     "CREATE TABLE IF NOT EXISTS store ("
                     f"key {self._key_type} PRIMARY KEY, "
-                    f"value {value_column_type(self._codec)} NOT NULL)"
+                    f"value {value_column_type(self._codec, text_type=self._key_type)} NOT NULL)"
                 )
                 # Read again: another writer may have created the table.
                 columns = self._table_columns()

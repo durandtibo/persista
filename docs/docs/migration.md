@@ -145,6 +145,15 @@ driver is imported when it is first used.
   itself raise `ValueError`. A write checks every value before it writes anything.
 - A store never returns or keeps your object: mutating it does not change the stored value.
 
+- A codec needs a `binary` attribute (`True` if `encode` returns `bytes`) in addition to `name`,
+  `encode` and `decode`, and a `name` of lower-case letters, digits, `+`, `-` and `.`. A store
+  raises `TypeError` or `ValueError` otherwise. Any such codec now works with every store: see
+  [values and codecs](uguide/store.md#values-and-codecs). Tables and files of the built-in codecs
+  keep their layout.
+- `persista.store.sql.check_sql_codec` is removed, and `check_table_layout` takes `value_type`
+  instead of `column_types`. `persista.store.uri.codec_uri_scheme` and `decode_codec_uri` take the
+  scheme of the backend instead of a mapping of schemes.
+
 ### Errors and Lifecycle
 
 - A key that is not a `str`, or a single `str` where a list of keys is expected, raises `TypeError`.

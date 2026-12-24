@@ -7,7 +7,7 @@ __all__ = ["build_plan", "collect_items"]
 
 from typing import TYPE_CHECKING, Any
 
-from persista.store.codec import check_is_dict
+from persista.store.codec import check_is_dict, payload_decoder
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -70,9 +70,10 @@ def build_plan(items: dict[str, Payload], on_conflict: OnConflict, codec: Codec)
             raise KeyError(msg)
         if on_conflict == "skip":
             return {key: payload for key, payload in items.items() if key not in conflicts}
+        decode = payload_decoder(codec)
         return {
             key: (
-                codec.encode({**codec.decode(existing[key]), **codec.decode(payload)})
+                codec.encode({**decode(existing[key]), **decode(payload)})
                 if key in conflicts
                 else payload
             )

@@ -8,13 +8,26 @@ a read returns.
 
 from __future__ import annotations
 
-__all__ = ["Codec", "JsonCodec", "PickleCodec", "check_is_dict", "check_json_content"]
+__all__ = [
+    "Codec",
+    "JsonCodec",
+    "PickleCodec",
+    "check_is_dict",
+    "check_json_content",
+    "payload_decoder",
+    "validate_codec",
+]
 
 import json
 import pickle
-from typing import Any, Protocol
+import re
+from functools import partial
+from typing import TYPE_CHECKING, Any, Protocol
 
 from coola.display import InlineDisplayMixin
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # Reused by every encoding: json.dumps builds a new encoder on each call
 # when an option, such as allow_nan, differs from its default.
@@ -22,6 +35,10 @@ _JSON_ENCODER = json.JSONEncoder(allow_nan=False)
 
 # The first byte of a JSON object in UTF-8.
 _OPEN_BRACE = ord("{")
+
+# The names that a codec can have: they are used in URI schemes and in
+# file extensions.
+_CODEC_NAME = re.compile(r"[a-z0-9+.-]+")
 
 
 def check_is_dict(value: Any) -> None:
@@ -135,12 +152,93 @@ def _check_no_surrogate(text: str) -> None:
         raise ValueError(msg) from exc
 
 
+def validate_codec(codec: Codec) -> None:
+    r"""Check that a codec has a name and says whether it is binary.
+
+    Args:
+        codec: The codec to check.
+
+    Raises:
+        TypeError: If ``name`` is not a ``str``, or ``binary`` is not a
+            ``bool``.
+        ValueError: If ``name`` is empty or has another character than a
+            lower-case letter, a digit, ``+``, ``-`` or ``.``.
+
+    Example:
+        ```pycon
+        >>> from persista.store import JsonCodec
+        >>> from persista.store.codec import validate_codec
+        >>> validate_codec(JsonCodec())
+
+        ```
+    """
+    name = getattr(codec, "name", None)
+    if not isinstance(name, str):
+        msg = f"The name of a codec must be a str, not {type(name).__name__}"
+        raise TypeError(msg)
+    if not _CODEC_NAME.fullmatch(name):
+        msg = (
+            f"Invalid codec name: {name!r}. A name has lower-case letters, digits, '+', '-' "
+            "and '.' only"
+        )
+        raise ValueError(msg)
+    if not isinstance(getattr(codec, "binary", None), bool):
+        msg = f"The codec {name!r} must have a bool attribute 'binary'"
+        raise TypeError(msg)
+
+
+def payload_decoder(codec: Codec) -> Callable[[str | bytes], dict[str, Any]]:
+    r"""Return the function that decodes the payloads that a store reads.
+
+    A store that keeps bytes (a file, LMDB, Redis) reads the payload of a
+    text codec as ``bytes``, which are decoded as UTF-8 first.
+
+    Args:
+        codec: The codec of the store.
+
+    Returns:
+        ``codec.decode``, or a function that turns ``bytes`` into a
+        ``str`` before calling it, for a codec that is not binary.
+
+    Example:
+        ```pycon
+        >>> from persista.store import JsonCodec
+        >>> from persista.store.codec import payload_decoder
+        >>> payload_decoder(JsonCodec())(b'{"a": 1}')
+        {'a': 1}
+
+        ```
+    """
+    # JsonCodec reads bytes itself, without this extra call.
+    if codec.binary or type(codec) is JsonCodec:
+        return codec.decode
+    return partial(_decode_text, codec.decode)
+
+
+def _decode_text(
+    decode: Callable[[str | bytes], dict[str, Any]], payload: str | bytes
+) -> dict[str, Any]:
+    r"""Decode the payload of a text codec.
+
+    Args:
+        decode: The function of the codec.
+        payload: The payload, as a ``str`` or as UTF-8 ``bytes``.
+
+    Returns:
+        The value.
+    """
+    if isinstance(payload, bytes):
+        payload = payload.decode()
+    return decode(payload)
+
+
 class Codec(Protocol):
     r"""Define the interface of the codec of a store.
 
     A codec turns a value (a ``dict``) into a payload (``str`` or
     ``bytes``) and back. A read of a store returns
-    ``codec.decode(codec.encode(value))``.
+    ``codec.decode(codec.encode(value))``. A codec that has these four
+    members works with every store.
 
     Example:
         ```pycon
@@ -152,9 +250,16 @@ class Codec(Protocol):
         ```
     """
 
-    #: Name of the codec, such as ``"json"`` or ``"pickle"``. A SQL store
-    #: uses it to select the type of its value column.
+    #: Name of the codec, such as ``"json"``, ``"pickle"`` or
+    #: ``"json+gzip"``: lower-case letters, digits, ``+``, ``-`` and ``.``.
+    #: It is part of the URI of a store, of the file extension of a
+    #: ``FileStore`` and, for ``"json"``, selects the type of the value
+    #: column of a SQL store.
     name: str
+
+    #: Whether :meth:`encode` returns ``bytes``. Otherwise it returns
+    #: ``str``, and :meth:`decode` receives a ``str``.
+    binary: bool
 
     def encode(self, value: dict[str, Any]) -> str | bytes:
         r"""Turn a value into a payload.
@@ -228,6 +333,7 @@ class JsonCodec(InlineDisplayMixin):
     """
 
     name: str = "json"
+    binary: bool = False
 
     def encode(self, value: dict[str, Any]) -> str:
         r"""Turn a value into a JSON string.
@@ -298,6 +404,7 @@ class PickleCodec(InlineDisplayMixin):
     """
 
     name: str = "pickle"
+    binary: bool = True
 
     def encode(self, value: dict[str, Any]) -> bytes:
         r"""Pickle a value.
