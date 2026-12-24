@@ -1,215 +1,175 @@
 # `persista`: target state and the changes to reach it
 
 This document describes the design that `persista` should have, then the changes to make to the
-current implementation (`main`, `ea051ab`) to get there. It follows the rules stated by the
-documentation (the `BaseStore` docstring, the user guides in `docs/docs/uguide/` and `CLAUDE.md`).
-Its aim is a library that is easy to maintain: **one implementation of each contract, one way to do
-each thing, the same behaviour on every backend**. Breaking changes are accepted, and the future
-state is more important than the past one.
+current implementation (`main`, `27799a6`) to get there. It starts from the guarantees of the user
+guides (`docs/docs/uguide/`, the **Properties** tables), the `BaseStore` docstring and `CLAUDE.md`.
+It replaces the previous target state, whose changes were merged (#369 to #381).
 
-Evidence is marked:
+The previous round gave the library one implementation of each contract. That design is sound and
+stays. What is left is a set of places where a backend or a helper still has its own rule, where a
+guarantee stops earlier than it needs to, or where code exists only for the past: **one extension
+point that works with every backend, one equality, one retry policy, and less code**. Breaking
+changes are accepted, and the future state is more important than the past one.
 
-- **[verified]**: reproduced by a throw-away probe on `main` (Python 3.14, macOS, scripts kept
-  outside the repository).
-- **[fake]**: reproduced against `fakeredis`, not a real Redis server.
-- **[reading]**: deduced from the code. No PostgreSQL or Redis server was available, so every
-  PostgreSQL finding is in this category.
+Items marked **[verified]** were reproduced by throw-away probes (Python 3.14.10, SQLite 3.53.1, a
+local PostgreSQL server, macOS; scripts kept outside the repository). Items marked **[reading]** come
+from the code. The unit tests pass on `main` (3,820 passed, 3 skipped); the integration tests were
+not run. No Redis server was used. Nothing in `src`, `tests` or `docs` was changed.
 
-The 3,620 unit tests of `main` pass; the integration tests were not run. Nothing in `src`, `tests`
-or `docs/docs` was changed. This document replaces `reviews/persista-review.md` as the plan: its two
-open items (the `COUNT(*)` in `repr`, the cache key built from `__qualname__`) are included here.
+## Constraints
+
+1. **Simple and easy to maintain.** `src` is 13,481 lines, 7,248 of them in `store`. A change that
+   adds behaviour must remove code or reuse a shared piece.
+2. **Breaking release.** The package is in alpha (`0.0.4a3`). No adapter, alias or deprecation
+   period. The migration page lists the changes.
+3. **No slower on the common paths**: `get`, `get_many`, `set_many` and an indexed `filter`
+   (section 7).
+4. **`CLAUDE.md` applies**: keyword-only options, guarded imports, one pull request per change.
 
 ## 1. Properties
 
-Every design choice below exists to make one of these properties true **by construction** (in one
-shared piece of code) instead of by the discipline of each backend or caller.
+These are the rules that the target must satisfy. Each one should hold **by construction**, in one
+shared piece of code, and not by the discipline of each backend or caller. A row marked _new_ or
+_stronger_ differs from the current guides.
 
 ### 1.1 The package
 
-| Property                                  | Statement                                                                                                                                                                                                                          | Enforced by                                    |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| One contract                              | A caller can change the backend of a store, and so of a cache or a record store, without changing the calling code. The same call gives the same result, except for the documented limits of a backend (section 1.7), which raise. | `BaseStore` public methods, the contract tests |
-| Sync and async parity                     | Every operation that touches a backend has a sync method and an `a`-prefixed twin with the same arguments, results and errors.                                                                                                     | `BaseStore`, the contract tests                |
-| No silent wrong result                    | An input that cannot be handled raises. It is never dropped, coerced differently per backend, or confused with another input.                                                                                                      | validation in one place                        |
-| Explicit lifecycle                        | A constructor does not connect. `open`/`aopen` do. A closed object raises `RuntimeError` on every operation, including with an empty input.                                                                                        | `BaseStore`                                    |
-| Optional libraries stay optional and lazy | Outside `testing` (which needs `pytest`), `import persista.<subpackage>` needs no optional library and imports none. A missing library is reported when it is used.                                                                | the `check_*` helpers, an import test          |
-| Layered                                   | `utils` ← `store` ← `cache` ← `http`; `store` ← `record`. `testing` is imported by nobody in `src`.                                                                                                                                | `lint-imports`                                 |
-| Secrets stay private                      | A password in a URL or connection string never appears in a `repr`, a log message or an error. `to_uri` is the one exception: it returns what is needed to reconnect.                                                              | the stores' `repr`, tests                      |
+| Property                                              | Statement                                                                                                                                                    | Enforced by                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| One contract                                          | Changing the backend of a store, cache or record store does not change the calling code. Backend limits raise.                                               | `BaseStore`, contract tests       |
+| Sync and async parity                                 | Every operation that touches a backend has an `a`-prefixed twin with the same arguments, results and errors.                                                 | `BaseStore`, contract tests       |
+| No silent wrong result (_stronger_)                   | An input or option that cannot be honoured raises. It is never ignored, dropped or confused with another.                                                    | validation in one place           |
+| Explicit lifecycle (_stronger_)                       | No constructor and no function that builds an object connects. `open`/`aopen` do. A closed object raises.                                                    | `BaseStore`                       |
+| Optional libraries stay optional and lazy (_changed_) | Importing a package imports no optional library: the module that needs one imports it when it is used. A missing or broken one raises `MissingPackageError`. | coola's helpers, an import test   |
+| Layered                                               | `utils` ← `store` ← `cache` ← `http`; `store` ← `record`. Nothing imports `testing`.                                                                         | `lint-imports`                    |
+| Secrets stay private                                  | A password never appears in a `repr`, a log message or an error of `persista`. `to_uri` is the one exception.                                                | the stores' `repr`, tests         |
+| Small extension (_stronger_)                          | A new backend implements the primitives and its URI methods. A new codec implements four members and works with **every** backend.                           | `BaseStore`, the `Codec` protocol |
 
 ### 1.2 `persista.store`
 
-| Property             | Statement                                                                                                                                                                                            | Enforced by                      |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Key domain           | A key is a `str`, compared exactly (case-sensitive). A backend that accepts fewer keys documents it and raises `ValueError` before it writes; its limit does not apply to the other backends.        | `BaseStore`, each backend        |
-| Value domain         | A value is a `dict` that the codec of the store can encode (`json` by default, `pickle` on request).                                                                                                 | the codec                        |
-| Round trip           | `get(key)` returns `codec.decode(codec.encode(value))`: the same result on every backend that uses the same codec, including the in-memory store. A value that would lose data raises (decision D5). | the codec, applied by the base   |
-| Isolation            | Mutating a value that was passed to a store or returned by it never changes the stored value.                                                                                                        | the codec (only payloads stored) |
-| Atomic conflicts     | `raise`, `skip` and `merge` are atomic against every other writer of the same data: threads, tasks, instances and processes. With `raise`, a conflict writes nothing.                                | `_update` of each backend        |
-| One filter semantics | `filter` matches on the equality of top-level fields with JSON types (`True` is not `1`, `"1"` is not `1`, `1` is `1.0`); `None` matches a null or absent field. Any field name works.               | one Python predicate in the base |
-| Stable iteration     | A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted during the iteration. The values in memory are bounded by `batch_size`.                    | each `_iter_batches`             |
-| Durable              | No TTL: a value stays until it is deleted or the store is cleared. (`InMemoryStore` and `NullStore` are not persistent.)                                                                             | the base                         |
-| Owned data           | A store only reads, counts and clears the data under its own path, table or namespace.                                                                                                               | the constructor arguments        |
-| Small extension      | A new backend implements the primitives (about ten methods) and its two URI methods, and inherits validation, codec, conflicts, filtering and async twins.                                           | `BaseStore`                      |
+| Property                      | Statement                                                                                                                   | Enforced by                |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Key and value domain          | A key is a `str`, compared exactly. A value is a `dict` that the codec can encode. A backend limit raises before any write. | `BaseStore`, each backend  |
+| Round trip and isolation      | `get` returns `decode(encode(value))`; mutating a passed or returned value never changes the stored one.                    | the codec, applied by base |
+| Atomic conflicts (_stronger_) | `raise`, `skip` and `merge` are atomic against every writer of the database or server, including other programs.            | `_update` of each backend  |
+| One conflict rule (_new_)     | Two writes of one key in one call or batch follow `on_conflict`, like two calls.                                            | one function               |
+| One filter semantics          | `filter` matches top-level fields with the types of JSON, identically everywhere.                                           | one predicate in the base  |
+| Bounded reads (_stronger_)    | An iteration holds at most `batch_size` values; a `filter` holds its matches and one batch.                                 | each backend               |
+| Stable iteration              | A key present during a whole iteration is yielded exactly once.                                                             | `_iter_batches`            |
+| Durable, owned data           | No TTL. A store only touches its own path, table or namespace.                                                              | the base, the constructors |
+
+`FileStore` stays atomic within one instance only, and writes made without a store on SQLite or
+DuckDB follow the rules of the database.
 
 ### 1.3 `persista.cache`
 
-| Property       | Statement                                                                                                                                                      | Enforced by            |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Hit or miss    | A hit returns the stored value (as the codec of the store round-trips it); an expired or absent key is a miss. A cached `None` is distinguishable from a miss. | `Cache`                |
-| No false hit   | Two calls share a key only if they are the same function (module and qualified name) with equal arguments of the same types.                                   | the canonical encoding |
-| Explicit keys  | An argument that cannot be encoded raises. It is left out of the key only when it is named in `ignore`.                                                        | `memoize`              |
-| One TTL rule   | `ttl` (else `default_ttl`) is `None` (never expires), `0` (delete) or positive. A negative or NaN value raises.                                                | one function           |
-| Owns its store | `clear` clears the whole store, so a store given to a cache is not shared with other data.                                                                     | documentation          |
+| Property                  | Statement                                                                                                    | Enforced by   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------- |
+| Hit or miss               | A hit returns the stored value; an expired or absent key is a miss; a cached `None` is distinct from a miss. | `Cache`       |
+| No false hit (_stronger_) | A function whose name does not identify its behaviour (lambda, closure) is refused without `key=`.           | `memoize`     |
+| Explicit keys             | An argument that cannot be encoded raises; it is left out only when named in `ignore`.                       | `memoize`     |
+| One TTL rule              | `None` (never expires), `0` (delete) or positive; negative and `NaN` raise.                                  | one function  |
+| Owns its store            | `clear` clears the whole store.                                                                              | documentation |
+| Reclaimable (_new_)       | Expired entries can be removed without clearing the live ones.                                               | `Cache.purge` |
 
 ### 1.4 `persista.record`
 
-| Property        | Statement                                                                                                                                      | Enforced by            |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Plain value     | A `Record` is an id and a read-only metadata mapping. It can be compared, hashed, pickled and copied.                                          | `Record`               |
-| Thin layer      | `RecordStore` converts records and delegates to a `BaseStore`: same method names, conflict strategies, filter semantics and errors.            | one class              |
-| One equality    | Filters, id derivation and duplicate analyses agree on when two metadata values are equal (`1`, `"1"` and `True` differ).                      | the canonical encoding |
-| Honest analyses | An analysis that is approximate says so in its name or docstring. An exact result is never replaced by an estimate when the exact one is free. | review, tests          |
-| No side effect  | The functions do not modify their input and accept any iterable, consumed once.                                                                | tests                  |
+| Property                  | Statement                                                                                                          | Enforced by    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------- |
+| Plain value               | A `Record` is an id and a read-only metadata mapping: comparable, hashable, picklable.                             | `Record`       |
+| Thin layer                | `RecordStore` converts records and delegates: same names, strategies, filter semantics, errors and argument types. | one class      |
+| One equality (_stronger_) | `==`, filters, ids and analyses agree on every value that they all accept.                                         | one definition |
+| Honest analyses           | An approximate analysis says so.                                                                                   | review, tests  |
+| No side effect            | No function modifies its input; each accepts any iterable, consumed once.                                          | tests          |
 
-### 1.5 `persista.http`
+### 1.5 `persista.http`, `persista.utils` and `persista.testing`
 
-| Property      | Statement                                                                                                                                                         | Enforced by        |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| Transparent   | A request behaves as with the wrapped `httpx` client or `requests` session (timeout, headers, authentication), plus retries and, with `httpx`, an optional cache. | the client wrapper |
-| Safe retries  | Only idempotent methods are retried unless the caller says otherwise. The delay is bounded and never negative.                                                    | one retry policy   |
-| Sound cache   | A cached response is served only for a request with the same method, final URL, headers and body. An authenticated request is not cached.                         | the cache key      |
-| Same response | A response from the cache has the same status, content and usable methods (`json`, `raise_for_status`) as the original.                                           | entry conversion   |
+| Property        | Statement                                                                                                        | Enforced by        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Transparent     | A request behaves as with the wrapped client, plus retries and an optional cache.                                | the client wrapper |
+| Safe retries    | Only idempotent methods are retried unless told otherwise; the delay is bounded; the same rule for every client. | one `RetryPolicy`  |
+| Sound cache     | A cached response is served only for an equal request; an authenticated request is not cached.                   | the cache key      |
+| Utils is a leaf | `utils` holds only helpers that the library uses, and imports no other sub-package.                              | `lint-imports`     |
 
-### 1.6 `persista.utils` and `persista.testing`
+### 1.6 Not guaranteed
 
-`utils` holds the helpers shared by two or more sub-packages and imports none of them. `testing`
-holds the `pytest` marks that skip the tests of a missing optional library.
+Transactions across calls; cancellation of a call that runs in a thread; iteration order; the
+options of a store in its URI; a single computation for concurrent cache misses; a size limit of a
+cache; HTTP cache headers; safety of `pickle` with untrusted data.
 
-### 1.7 Not guaranteed, and documented as such
+## 2. What differs today
 
-- **Backend limits.** These do not restrict the other backends:
+### 2.1 Stores
 
-  | Backend         | Limit                                                                                                                |
-  | --------------- | -------------------------------------------------------------------------------------------------------------------- |
-  | `LmdbStore`     | a key has 1 to 511 UTF-8 bytes: the empty key and a 600-character key fail **[verified]**                            |
-  | `FileStore`     | the encoded file name limits the key: 217 ASCII characters or 36 `é` today on macOS **[verified]** (see decision D6) |
-  | `PostgresStore` | a key cannot contain NUL, and the primary key index limits its length **[reading]**                                  |
+| #   | Finding                                                                                                                                                                                                                                                                                                                                     | Status                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| S1  | **The `Codec` protocol is public, but 5 of the 7 backends that encode reject a new codec.** `SQLiteStore`, `DuckDBStore`, `FileStore`, `LmdbStore` and `PostgresStore` accept only the names `json` and `pickle`; only `InMemoryStore` and `RedisStore` take any codec. A compressed or msgpack codec cannot be used with a local database. | [verified], [reading] Redis                    |
+| S2  | **A SQL `filter` reads every candidate into memory at once** (`fetchall`), while the other backends read batches. One match among 50,000 rows of 1 KB, on a boolean field: 59 MiB peak on SQLite, under 1 MiB in memory.                                                                                                                    | [verified]                                     |
+| S3  | **PostgreSQL conflicts only hold among `PostgresStore` writers.** A plain `UPDATE` between the read and the write of a `merge` is lost. The advisory locks that give this partial guarantee are three lock statements, a threshold of 64 keys, two lock spaces and pipelines.                                                               | [verified] lost update, [reading] code         |
+| S4  | **`set_batches(..., on_conflict="raise")` keeps the last of two equal keys of one batch** and raises for the same two keys in two batches. The result depends on `batch_size`. `RecordStore` has its own rule that resolves them.                                                                                                           | [verified]                                     |
+| S5  | **`from_uri(read_only=True)` is ignored** by five classes: a `FileStore` built so accepts writes. `store_from_uri` returns an **open** store, unlike every constructor and `from_uri`.                                                                                                                                                      | [verified]                                     |
+| S6  | **`NullStore` has no `codec`**: `Cache(NullStore())`, documented as "disable the cache", raises `TypeError` for a value that the default cache accepts (a `set`).                                                                                                                                                                           | [verified]                                     |
+| S7  | **Code for the files of an earlier alpha**: `FileStore` keeps `_shadowed`, `_find_shadowed_names`, `_is_shadowed` and `_check_not_shadowed` (about 90 lines) for files named before upper-case letters were escaped.                                                                                                                        | [reading]                                      |
+| S8  | **An async-only user of a server store holds two connections**: `aopen` opens the sync one, then the first call the async one. The sync PostgreSQL connection is not reopened after a network error, while the async one is.                                                                                                                | [verified] two connections, [reading] the rest |
 
-- **URIs** do not describe a whole store (section 4.4).
-- **Multi-key writes in `FileStore`** are atomic per file only, and its `raise`, `skip` and `merge`
-  are atomic within one instance only.
-- **Transactions** across several calls.
-- **Cancellation**: cancelling an async call that runs in a thread does not stop the operation.
-- **Iteration order**, and whether a key written during an iteration is yielded.
-- **Libraries' limits**: LMDB cannot open the same path twice in one process; DuckDB allows one
-  writing process.
-- **Cache**: concurrent misses on the same key can compute the value several times; there is no size
-  limit, and an expired entry stays in the store until its key is read again.
-- **Memoized types**: a miss returns the computed value, a hit its codec round trip (a tuple stored
-  with the `json` codec comes back as a list).
-- **HTTP**: `Cache-Control`, `ETag` and `Vary` are not interpreted.
-- **`pickle`**: decoding can execute arbitrary code; use it only with trusted data.
+### 2.2 Cache
 
-## 2. Constraints
+| #   | Finding                                                                                                                                                                 | Status     |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| C1  | **Closures and lambdas share results**: `make(1)()` and `make(2)()` both return `1`; two memoized lambdas return the result of the first. This is documented, not safe. | [verified] |
+| C2  | An object with an `async def __call__` is wrapped as a sync function, and the coroutine is cached: `TypeError: cannot pickle 'coroutine' object`.                       | [verified] |
+| C3  | Expired entries that are never read stay until `clear`, which also removes the live ones.                                                                               | [reading]  |
 
-1. **Simple and easy to maintain.** The source is 14,245 lines in 89 modules. The target removes the
-   code that repeats a contract (per-backend validation and conflict handling, sync and async copies
-   of the same SQL, 33 factory classes) instead of adding code next to it.
-2. **Breaking release.** No adapter, alias or deprecation period. The package is in alpha
-   (`0.0.4a3`) and the README states that the API is not stable. The release notes list the changes,
-   including those of the stored data (section 6).
-3. **No slower on the common paths.** `get`, `get_many`, `set_many` and SQL `filter` on `str` and
-   `int` fields must pass the benchmark gate of section 8, apart from the check of D5.
-4. **`CLAUDE.md` applies**: keyword-only options, validation helpers, guarded imports, one pull
-   request per change.
+### 2.3 HTTP
 
-## 3. What differs today
+| #   | Finding                                                                                                                                                                                                                                                                                   | Status    |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| H1  | **Two retry implementations.** `http.requests` subclasses `urllib3.Retry` and overrides `increment`, `get_retry_after`, `sleep_for_retry` and `get_backoff_time` to approximate `RetryPolicy`; it still differs (no delay before the first retry, `backoff_factor`, other error classes). | [reading] |
 
-The common cause: `BaseStore` is a list of 33 abstract methods and 4 default ones, so each backend
-reimplements validation, conflict handling, filtering, iteration and the async twins. The rules of
-section 1 hold only where each copy remembered them.
+### 2.4 Records and utils
 
-### 3.1 Stores
+| #   | Finding                                                                                                                                                                                                                                                                   | Status     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| R1  | `RecordStore.get_many(generator)` raises `ValueError: zip() argument 2 is longer than argument 1`; `BaseStore.get_many` accepts the same generator.                                                                                                                       | [verified] |
+| R2  | **Three equalities.** `Record("a", {"x": 1}) == Record("a", {"x": True})`; filters treat a list and a tuple as equal; ids and analyses do not. A JSON store reads a tuple back as a list, so `diff_records` reports a change for a record that was only written and read. | [verified] |
+| U1  | `utils.path.prepare_store_path` and `store.validation.check_is_closed` are used by no library code.                                                                                                                                                                       | [verified] |
 
-| #   | Finding                                                                                                                                                                                                                                                                                                                                              | Status                              |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| S1  | **`filter` depends on the backend.** DuckDB matches `b="1"` to `1` and `b=1` to `"1"`, and raises `ConversionException` for `b=1` on a boolean. A list value raises in SQLite and matches elsewhere. A field name such as `x-y` raises in SQL stores and works in the others.                                                                        | [verified]                          |
-| S2  | **PostgreSQL `filter(field=None)` matches nothing**: it builds `value->>'field' = NULL::text`. The local backends match a null or absent field. `value->>` also makes `"1"` match `1`.                                                                                                                                                               | [reading]                           |
-| S3  | **`raise` is not atomic across writers.** Two `SQLiteStore` instances on one file both succeed in 200 of 200 trials (the lock is per instance, with no transaction). On one instance, `set` and `aset` both succeed in 199 of 200 trials (two connections, two locks).                                                                               | [verified]                          |
-| S4  | **PostgreSQL conflicts.** Overwrites and deletes take no advisory lock, so they can interleave with a `merge`. Concurrent `aset_many` calls with `raise`/`skip`/`merge` open transactions on the same async connection, which nest or fail.                                                                                                          | [reading]                           |
-| S5  | **`SQLiteStore(":memory:")` loses data between sync and async** when `aiosqlite` is installed: the async connection is another database. `set` then `aget` returns `None`, and the reverse.                                                                                                                                                          | [verified]                          |
-| S6  | **Event loops.** A `SQLiteStore` whose async lock was contended in one `asyncio.run` raises `RuntimeError: ... bound to a different event loop` in the next one. The Redis and PostgreSQL async clients are also created once and reused.                                                                                                            | [verified] SQLite, [reading] others |
-| S7  | **Iteration skips data.** Deleting the yielded keys during `iter_batches` visits 6 of 10 keys on the SQLite and DuckDB stores (`LIMIT ... OFFSET`), 10 of 10 on the others.                                                                                                                                                                          | [verified]                          |
-| S8  | **Isolation.** Mutating a value returned by `InMemoryStore.values()` changes the stored value (`get` copies, `iter_batches` does not). The `data` property exposes the internal dict.                                                                                                                                                                | [verified]                          |
-| S9  | **Round trip.** A tuple and an `int` key survive `InMemoryStore` and the pickle store, and become a list and a `str` in the JSON stores, where `{1: "int", "1": "str"}` **silently loses one entry**. NaN and infinity are accepted by the local JSON stores (PostgreSQL rejects them). A lone surrogate is stored by SQLite and rejected by DuckDB. | [verified], PostgreSQL [reading]    |
-| S10 | **Keys.** `JsonFileStore` merges `"a"` and `"A"` on a case-insensitive file system (macOS). A key that a backend cannot store raises a library error (`OSError`, `BadValsizeError`) instead of `ValueError`, and the limits are not documented.                                                                                                      | [verified]                          |
-| S11 | **Closed stores.** `InMemoryStore` and `JsonFileStore` accept `get_many([])` and `delete_many([])` when closed, as does `aget_many([])` of SQLite. An invalid `on_conflict` with empty items raises only in `InMemoryStore`.                                                                                                                         | [verified]                          |
-| S12 | **Typed stores diverge.** A `None` field is dropped on read; SQLite returns `True` as `1` and accepts `"abc"` in an `INTEGER` column that DuckDB rejects.                                                                                                                                                                                            | [verified]                          |
-| S13 | **Typed stores corrupt data.** Reopening a `TypedSQLiteStore` with the schema in another order swaps the values of two fields. `from_uri` loses the schema: SQLite raises `JSONDecodeError`, DuckDB returns the value without its typed fields. The field names `extra`, `_key_` and, in SQLite, `order` fail with a raw database error.             | [verified]                          |
-| S14 | **Redis owns no namespace.** Two stores on one database share the keys, `clear` of one empties the other, and `__keys__` is a forbidden key.                                                                                                                                                                                                         | [fake]                              |
-| S15 | **Secrets in `repr` and logs**: the Redis URL and the PostgreSQL factory print the password; Redis logs its URL.                                                                                                                                                                                                                                     | [verified] repr, [reading] log      |
-| S16 | **`repr` runs a query** (`COUNT(*)`, `SCARD`, a directory scan) on an open store.                                                                                                                                                                                                                                                                    | [reading]                           |
-| S17 | **`open` failures** leak the connection of the PostgreSQL store and leave a DuckDB store marked open.                                                                                                                                                                                                                                                | [reading]                           |
-| S18 | **Native async SQLite gives little**: `aiosqlite` is slower for sequential `aget`, equal for concurrent reads, bulk reads and writes, and faster only for iteration in small batches (numbers in section 9.2). Its second connection causes S3, S5, S6 and part of `async_close.py`.                                                                 | [verified]                          |
-| S19 | **Eager drivers.** `import persista.store` takes about 120 ms and imports every installed driver (psycopg 37 ms, DuckDB 33 ms, Redis 26 ms).                                                                                                                                                                                                         | [verified]                          |
-| S20 | **Duplication.** `_check_open` is written in 8 modules although `check_is_open` exists; the pickle variants are separate classes in 4 backends; `filter_items` exists only on the SQL stores and is found with `getattr`.                                                                                                                            | [reading]                           |
-| S21 | **URI limitations are only partly stated.** `value_schema` and `table` are not kept (documented), shared schemes cannot be dispatched (documented), and `SQLiteStore(":memory:").to_uri()` comes back as a shared-cache database instead of a private one.                                                                                           | [reading], `:memory:` [verified]    |
+### 2.5 Optional dependencies
 
-### 3.2 Cache
+coola 2.0.0 handles them in four parts: (a) `is_<name>_available` uses `module_available`, which
+imports the library, behind `availability_cache`; (b) `check_<name>` raises `MissingPackageError`;
+(c) a module imports its library at module level, or else a stand-in of `coola.utils.fallback`
+that raises when used; (d) a package imports the names of such modules on first use, with
+`lazy_exports`. `persista` only shares (b).
 
-| #   | Finding                                                                                                                                                                                                                                                                   | Status                                 |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| C1  | **Same qualified name, same key**: two functions `load` of two modules return each other's results.                                                                                                                                                                       | [verified]                             |
-| C2  | **`ignore_non_serializable` causes false hits**: arguments are dropped by position, so `f(lock, 1)` and `f(1, lock)` share a key; a memoized method returns the value of another instance (`self` is dropped).                                                            | [verified]                             |
-| C3  | **Types are merged**: `g((1, 2))` returns the cached result of `g([1, 2])`. `f(1)` and `f(a=1)` do not share a key although they are the same call.                                                                                                                       | [verified]                             |
-| C4  | `is_json_serializable` is cached by equality: after `is_json_serializable(1)`, `Decimal(1)` is reported serializable, and the key computation then raises.                                                                                                                | [verified]                             |
-| C5  | **Redundant API**: `get`, `try_get`, `contains` and `MISSING` for one lookup; `memoize`, `amemoize`, `cached` and `async_cached` for one decorator; two key strategies, 5 key helpers, 2 split helpers. `get_or_compute(key, fn, args, kwargs)` takes the call in pieces. | [reading]                              |
-| C6  | The default cache is created and opened at import. 1,000 expired entries stay in memory.                                                                                                                                                                                  | [verified] retention, [reading] import |
-| C7  | The `pickle` key depends on object identity and set order, so it is not stable across processes.                                                                                                                                                                          | [reading]                              |
+| #   | Finding                                                                                                                                                                                                                                                                                                        | Status                                             |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| O1  | **A broken installation is reported as available.** `is_<name>_available` uses `package_available`, which only finds the module. With a `duckdb` that fails to import, `is_duckdb_available()` is `True`, the test marks do not skip, and `DuckDBStore().open()` raises the bare `ImportError` of the library. | [verified]                                         |
+| O2  | **Two ways to import a library.** Most modules use `persista.utils.lazy`, a module proxy of its own; `http.requests` and `record.fake` import at module level with no stand-in.                                                                                                                                | [verified] for the two modules, [reading] the rest |
 
-### 3.3 HTTP
+### 2.6 Reuse of coola
 
-| #   | Finding                                                                                                                                                                                  | Status                       |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| H1  | **The cache leaks responses between users.** The key ignores the client's headers: two clients with different `Authorization` headers and one cache get the response of the first.       | [verified]                   |
-| H2  | **Wrong responses**: the key ignores `base_url`, and drops a non-JSON argument such as `httpx.QueryParams`, so `p=2` returns the response of `p=1` (the same applies to `bytes` bodies). | [verified], bodies [reading] |
-| H3  | **Cached responses are broken**: a gzip response raises `DecodingError` on the hit, and `raise_for_status()` raises `RuntimeError` (no request attached).                                | [verified]                   |
-| H4  | **`timeout` is ignored** when a client is given, so `HttpClient(client, timeout=1)` has no effect.                                                                                       | [verified]                   |
-| H5  | **`POST` is retried** (4 requests for one call), unlike the `requests` helper, which retries `GET` only.                                                                                 | [verified]                   |
-| H6  | `Retry-After: -1` raises `ValueError` from `sleep`; a date value is ignored; the delay has no maximum.                                                                                   | [verified] negative          |
-| H7  | **Repetition**: 931 lines of `httpx` functions that differ by the method name, and retry rules that differ from those of the `requests` helper (H5).                                     | [reading]                    |
+`persista` depends on `coola>=2.0,<3.0` and uses its display mixins, `batchify`, `BloomFilter`,
+`sanitize_path` and two import helpers. coola `main` (`b7e0247`) only adds a JSONL loader and saver
+to 2.0.0, so everything below is in the required version.
 
-### 3.4 Records
+| #   | Finding                                                                                                                                                                                                                                                                               | Status                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| K1  | **No use of `coola.validation`**, which `CLAUDE.md` asks for. The checks are written by hand and uneven: `validate_batch_size` accepts `True`, `2.5` and `NaN` and fails on `"3"` with the message of `<`; `Cache(default_ttl=True)` is accepted; the retry settings reject a `bool`. | [verified] stores and TTL, [reading] retry |
+| K2  | The default cache is a dict and a lock, where `CLAUDE.md` asks for `coola.utils.singleton.LazySingleton`, which also replaces its lock in a forked process.                                                                                                                           | [reading]                                  |
+| K3  | `testing.fixtures` writes 18 `skipif` marks that `coola.testing.marks.requires` builds, and `utils.imports` wraps `rich`, which coola already checks.                                                                                                                                 | [reading]                                  |
 
-| #   | Finding                                                                                                                                                                                                         | Status     |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| R1  | A `Record` cannot be hashed, pickled, deep-copied or passed to `dataclasses.asdict`.                                                                                                                            | [verified] |
-| R2  | **Metadata equality is wrong**: `{"x": 1}` and `{"x": "1"}` are exact duplicates and get the same id from `from_metadata`, as do a tuple and a list.                                                            | [verified] |
-| R3  | Unhashable values are ignored by the duplicate analyses (two different objects are "duplicates"); near-duplicate detection merges `{"a": "b=c"}` with `{"a=b": "c"}`; `num_bands=0` raises `ZeroDivisionError`. | [verified] |
-| R4  | `compute_value_frequency` implements HyperLogLog to estimate a count it holds exactly (the keys of its `Counter`), and the estimate is wrong when `1` and `"1"` are both present.                               | [verified] |
-| R5  | `import persista.record.analysis` fails without `rich`, an optional library.                                                                                                                                    | [verified] |
-| R6  | `RecordStore.filter` follows the semantics of the backend (S1).                                                                                                                                                 | [verified] |
-| R7  | **Layers without content**: an abstract class with one implementation, 5 subclasses that only build a store, 11 factory classes, and no `on_conflict` or `set_batches`.                                         | [reading]  |
+### 2.7 What is right and must not regress
 
-### 3.5 Documentation
+The `BaseStore` template (validation, codec, conflict plan, async twins); one class for sync and
+async; constructors that do not connect; the strict `JsonCodec`; one filter predicate with a
+push-down that can only narrow; keyset iteration; atomic file writes; `WATCH` conflicts in Redis;
+one client per event loop; the canonical encoding and its use in cache keys; the HTTP cache key
+built from the real request; the import layering; the test suite.
 
-All **[reading]**: the HTTP guide links to `refs/utils.md` instead of `refs/http.md`; `get_started.md`
-gives `inv unit-test` (the task is `inv test.unit`); the README links to a missing
-`CONTRIBUTING.md`; the cache guide says both that `aget_or_compute` accesses the store synchronously
-and that it awaits it; the store guide says that PostgreSQL stores cannot be reopened (`open`
-reconnects) and that `keys` and `values` do not load everything (several backends load all the keys,
-SQLite and DuckDB `keys` fetch all rows); the record guide calls the duplicate detection
-"byte-for-byte" (R2).
+## 3. Target design
 
-### 3.6 What is right and must not regress
-
-One class per backend with sync and async methods; constructors that do not connect; context managers;
-the four conflict strategies; validation of every name placed in SQL, and bound parameters for
-values; batched `IN` queries in SQLite; atomic file writes; transactional LMDB conflicts and
-`WATCH`-based Redis conflicts; server-side cursors in PostgreSQL; the `Cache` over any store; the
-import layering; the guarded optional imports (except R5); the test suite.
-
-## 4. Architecture
+The architecture does not change:
 
 ```text
 persista.http      HttpClient / AsyncHttpClient --------- optional ----.
@@ -220,453 +180,297 @@ persista.store     BaseStore: validate -> encode -> primitive -> decode
                           |        \__ conflicts, filter predicate, async twins
                           v
                    InMemory  File  SQLite  DuckDB  LMDB  Redis  PostgreSQL  Null
-persista.utils     imports, paths, canonical encoding
+persista.utils     imports, canonical encoding, hashing
 ```
 
-### 4.1 `BaseStore`: public methods in the base, primitives in the backends
-
-The public methods are written once. A backend implements only what depends on it:
-
-```python
-class BaseStore(ABC):
-    def __init__(self, *, codec: Codec | None = None) -> None: ...
-
-    # Called with the store open, validated and non-empty arguments, and encoded payloads.
-    @abstractmethod
-    def _open(self) -> None: ...
-    @abstractmethod
-    def _close(self) -> None: ...
-    @abstractmethod
-    def _get_many(self, keys: list[str]) -> dict[str, Payload]: ...
-    @abstractmethod
-    def _put_many(self, items: dict[str, Payload]) -> None: ...
-    @abstractmethod
-    def _update(self, keys: list[str], plan: Plan) -> None:
-        """Atomically: read the present keys, call plan(existing), write its result."""
-
-    @abstractmethod
-    def _delete_many(self, keys: list[str]) -> None: ...
-    @abstractmethod
-    def _clear(self) -> None: ...
-    @abstractmethod
-    def _count(self) -> int: ...
-    @abstractmethod
-    def _iter_batches(self, batch_size: int) -> Iterator[dict[str, Payload]]: ...
-
-    # Optional overrides, with a default in the base.
-    def _contains_many(self, keys: list[str]) -> set[str]: ...
-    def _filter_candidates(self, fields: Mapping[str, Any]) -> Iterator[dict[str, Payload]]: ...
-```
-
-Rules of the contract:
-
-1. The base checks that the store is open, validates keys, `on_conflict` and `batch_size`, applies
-   the codec to every payload, and returns early on an empty input (after the checks).
-2. `open` is idempotent. If `_open` raises, the base calls `_close` and the store stays closed.
-3. `plan` is a pure function built by the base from `items` and `on_conflict`: it raises `KeyError`,
-   drops the skipped keys or merges. A backend never reads `on_conflict`. It may call `plan` again
-   after an optimistic retry. It replaces `resolve_conflicts`, `aresolve_conflicts` and the LMDB
-   copy.
-4. `_filter_candidates` returns a **superset** of the matches; the base applies the predicate to the
-   decoded values. SQL stores push down the `str` and `int` conditions whose field name is a safe
-   identifier. A push-down can make `filter` faster but never change its result.
-5. The default async primitive runs the sync one in a thread. A backend that is not thread-safe
-   has one lock per instance around its primitives, and one worker thread of its own for the async
-   calls, so that calls waiting for the store do not fill the default executor of the application.
-   Iteration takes the lock per batch, not across a `yield`.
-6. Only Redis and PostgreSQL override the async primitives with their native drivers. Their client
-   belongs to the event loop that created it and is replaced in another loop. `close()` raises
-   `RuntimeError` while an async client is open: call `aclose()`. `async_close.py` is deleted.
-
-Public methods: `get`, `get_many`, `contains`, `contains_many`, `set`, `set_many`, `set_batches`,
-`delete`, `delete_many`, `clear`, `filter`, `iter_batches`, `keys`, `values`, `count`, `open`,
-`close`, `closed`, `to_uri`, the class method `from_uri`, and the `a`-prefixed twins. One change of
-signature: `filter(**fields)` returns `dict[str, dict]` (key to value), which removes
-`filter_items`. `on_conflict` becomes keyword-only.
-
-### 4.2 Codec
+### 3.1 A codec that works everywhere (S1, S6)
 
 ```python
 class Codec(Protocol):
-    name: str  # "json" or "pickle": selects the column type of a SQL store
+    name: str  # "json", "pickle", "json+gzip": URI scheme and file extension
+    binary: bool  # whether encode returns bytes (else str)
 
     def encode(self, value: dict[str, Any]) -> str | bytes: ...
     def decode(self, payload: str | bytes) -> dict[str, Any]: ...
 ```
 
-`JsonCodec` (default; rejects NaN, infinity and, at any depth, non-`str` keys) and `PickleCodec`. A
-codec replaces the classes `PickleFileStore`, `PickleSQLiteStore`, `PickleLmdbStore` and
-`PickleRedisStore`. A SQL store whose existing table does not match the codec raises on `open`.
+No backend keeps a table of codec names:
 
-### 4.3 Backends
+| Backend     | Derived from the codec                                                                |
+| ----------- | ------------------------------------------------------------------------------------- |
+| SQL stores  | value column: the JSON type if `name == "json"`, else `BLOB`/`BYTEA` or `TEXT`        |
+| `FileStore` | extension `.<name>`, except `.pkl` for `pickle`, so that existing files are read      |
+| URIs        | `sqlite` for `json`, else `sqlite+<name>`; a name that is not built in needs `codec=` |
+| `NullStore` | `NullStore(*, codec=None)`                                                            |
 
-| Class           | Constructor                                       | `_update` is atomic through               | Iteration                  |
-| --------------- | ------------------------------------------------- | ----------------------------------------- | -------------------------- |
-| `InMemoryStore` | `(*, codec=None)`                                 | the instance lock                         | snapshot of the keys       |
-| `FileStore`     | `(path, *, codec=None)`                           | the instance lock                         | snapshot of the file names |
-| `SQLiteStore`   | `(database=":memory:", *, codec, read_only, ...)` | `BEGIN IMMEDIATE`                         | keyset (`key > last`)      |
-| `DuckDBStore`   | `(database=":memory:", *, codec, read_only, ...)` | a transaction under the instance lock     | keyset                     |
-| `LmdbStore`     | `(path, *, codec, map_size, read_only, ...)`      | a write transaction                       | snapshot of the keys       |
-| `RedisStore`    | `(url, *, codec, namespace="persista", ...)`      | `WATCH` / `MULTI`                         | snapshot of the keys set   |
-| `PostgresStore` | `(conninfo, *, codec, table="store", ...)`        | transaction and one advisory lock per key | server-side keyset batches |
-| `NullStore`     | `()`                                              | nothing to protect                        | empty                      |
+`name` is validated once, in `BaseStore` (lower-case letters, digits, `+`, `-`, `.`). The
+push-down stays limited to `type(codec) is JsonCodec`. Existing tables and files keep their layout.
 
-- **SQLite and DuckDB** have one connection per instance, so sync and async see the same data
-  (S3, S5). `from_path` is replaced by `read_only`, which never creates a file or a directory.
-- **FileStore** escapes the upper-case letters of a key in its file name, so that two keys never
-  differ only by case (S10, decision D6). A name that is too long raises `ValueError`.
-- **Redis** stores `<namespace>:v:<key>` and the set `<namespace>:keys`. There is no reserved key.
-- **PostgreSQL**: every write and delete takes the advisory locks of its keys (`clear` locks the
-  table), and each async operation uses the connection exclusively (an `asyncio.Lock`), so
-  transactions cannot nest (S4).
-- `repr` shows the location without credentials and runs no query (S15, S16).
-- Each driver is imported in `_open`, after the `check_*` call (S19).
+### 3.2 One primitive for `filter` (S2)
 
-### 4.4 URIs
-
-`to_uri`, `from_uri`, `store_from_uri` and `register_scheme` stay (decision D4). A URI says **where
-the data is**, not how the store was configured. The user guide and the docstrings state:
-
-| Limitation                   | Detail                                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Constructor options are lost | `table`, `namespace`, `map_size` and the driver arguments are not in the URI. `Class.from_uri(uri, **kwargs)` passes them again.            |
-| Codec of the server stores   | The scheme carries the codec of the local stores (`sqlite+pickle`, `file+json`, ...). `redis://` and `postgresql://` do not: pass `codec=`. |
-| Dispatch builds the default  | `store_from_uri` uses the class registered for the scheme with its default options. For other options, call `Class.from_uri`.               |
-| In-memory data               | `memory://`, `null://` and the `:memory:` databases give a new, empty store.                                                                |
-| `read_only`                  | Honoured by SQLite, DuckDB and LMDB; ignored by the others.                                                                                 |
-| Credentials                  | The URI of a server store contains the password. Treat it as a secret.                                                                      |
-| Machine-specific paths       | A local path is made absolute, so the URI is valid on a machine with the same files.                                                        |
-
-`from_uri` gains `**kwargs`: without it, a Redis store with the pickle codec could no longer be built
-from its URI once the pickle classes are gone. With decision D1, the `sqlite+typed` and
-`duckdb+typed` schemes disappear.
-
-### 4.5 Removed from `persista.store`
-
-| Removed                                                                                                | Replacement                                         |
-| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| `TypedSQLiteStore`, `TypedDuckDBStore`, `TypedPostgresStore`                                           | the JSON stores (decision D1)                       |
-| the 4 `Pickle*Store` classes, `JsonFileStore`                                                          | `codec=PickleCodec()`, `FileStore`                  |
-| `Base*Store` of each backend, `ThreadedAsyncStoreMixin`                                                | `BaseStore`                                         |
-| `store.factory` (18 classes), `resolve.py`                                                             | `coola.factory.resolve_object` (decision D3)        |
-| `async_close.py`, the `aiosqlite` extra                                                                | rule 6 of section 4.1 (decision D2)                 |
-| `filter_items`, `split_present_missing`, `get_columns_info`, `show_columns_info`, `InMemoryStore.data` | `filter`, two comprehensions, the native connection |
-
-The native handles stay (`connection`, `client`, `environment`).
-
-### 4.6 Cache
+`_filter_candidates`, `_afilter_candidates` and the two `_select_candidates` pairs become one
+primitive that receives the matching function of the base, so a backend cannot change the semantics:
 
 ```python
-class Cache:
-    def __init__(self, store: BaseStore | None = None, *, default_ttl: float | None = None): ...
-
-    # open/close/closed and context managers, then (each with an a-prefixed twin):
-    def get(self, key: str, default: Any = None) -> Any: ...
-    def get_many(self, keys: list[str]) -> dict[str, Any]: ...  # the hits only
-    def contains(self, key: str) -> bool: ...
-    def set(self, key: str, value: Any, *, ttl: float | None = DEFAULT) -> None: ...
-    def set_many(self, items: Mapping[str, Any], *, ttl: float | None = DEFAULT) -> None: ...
-    def delete(self, key: str) -> None: ...
-    def delete_many(self, keys: list[str]) -> None: ...
-    def clear(self) -> None: ...
-    def get_or_compute(
-        self, key: str, fn: Callable[[], T], *, ttl: float | None = DEFAULT
-    ) -> T: ...
-
-    # one decorator for sync and async functions
-    def memoize(self, *, ttl=DEFAULT, ignore: Collection[str] = (), key=None): ...
+def _filter(
+    self,
+    fields: Mapping[str, Any],
+    select: Callable[[Mapping[str, Payload]], dict[str, dict[str, Any]]],
+) -> dict[str, dict[str, Any]]:
+    """Return ``select(batch)`` for batches that hold every match."""
 ```
 
-- The key of a memoized call is the hash of the **canonical encoding** of
-  `(module, qualified name, bound arguments with defaults)`, so `f(1)` and `f(a=1)` are one call.
-- The canonical encoding (`persista.utils.canonical`) is deterministic and tagged by type. It covers
-  `None`, `bool`, `int`, `float`, `str`, `bytes`, `list`, `tuple`, `dict`, `set` and `frozenset`
-  and raises `TypeError` for anything else. `coola.hashing.hash_object` cannot be used: it gives the
-  same hash to `1` and `"1"` and to a tuple and a list **[verified]**.
-- Other arguments are handled explicitly: `ignore=("client",)` leaves a parameter out by name, and
-  `key=` is a function of the call that returns the key. A method needs one of the two.
-- The default cache is `Cache(InMemoryStore(codec=PickleCodec()), default_ttl=300)`, so types are
-  kept. It is created on the first `get_cache()`. `cached(...)` is `memoize` on the cache returned by
-  `get_cache()` at call time.
-- Removed: `try_get`, `try_get_many`, `contains_many`, `amemoize`, `async_cached`, `strategy`,
-  `ignore_non_serializable`, the key and split helpers of `cache.utils`, the cache factories and
-  `resolve_cache`. `MISSING` stays.
+- The default calls `select` on the batches of `_iter_batches`, with the lock taken per batch, as
+  today.
+- The SQL stores run **one** query and read it with `fetchmany` (a server-side cursor in
+  PostgreSQL), under one lock.
+- The default async twin runs `_filter` in one thread call; Redis and PostgreSQL override it.
 
-### 4.7 Records
+Do **not** turn the SQL filter into keyset batches. With an expression index and half of 100,000
+rows matching, SQLite sorts the matches again for every batch: 1,978 ms instead of 30 ms
+**[verified]**.
 
-- `Record(id, metadata)`: frozen, metadata copied behind a read-only proxy, hashed by `id`
-  (consistent with equality), with `__reduce__` so that pickling and copying work.
-  `dataclasses.asdict` is documented as unsupported. `from_metadata` derives the id from the
-  canonical encoding.
-- `RecordStore(store)` is the only record store. It has the method names of `BaseStore`
-  (`set`, `set_many` and `set_batches` with `on_conflict`, `filter`, `iter_batches`, ...);
-  `filter` delegates to `store.filter`. Use `RecordStore(SQLiteStore(path))`.
-- Removed: `BaseRecordStore`, the 5 backend subclasses, `record.store.factory`, `resolve` and
-  `validation`.
-- `filter_by_metadata`, `_range`, `_values` and `sort_by_metadata` stay. Equality filters use the
-  predicate of the stores.
-- `analysis` stays, on the canonical encoding. HyperLogLog is deleted and
-  `compute_value_frequency` reports `distinct_count`. `rich` is imported inside
-  `print_metadata_stats_report`. Invalid parameters raise `ValueError`. `MetadataStats` becomes
-  private.
+### 3.3 PostgreSQL conflicts without advisory locks (S3)
 
-### 4.8 HTTP
+`_update` becomes a `REPEATABLE READ` transaction that is run again when the server reports a
+conflict. The plan is already documented as pure and callable again (Redis does that):
 
-- `HttpClient(client=None, *, max_retries=3, retry_status_codes=..., retry_methods=...,
-max_delay=60.0, cache=None, cacheable_methods={"GET"})` and `AsyncHttpClient`. Without a `client`,
-  the wrapper creates one and closes it (context manager).
-- The sync and async classes share one retry policy: idempotent methods by default, `Retry-After`
-  in seconds or as a date, the delay clamped to `[0, max_delay]`.
-- A `timeout` is passed to `httpx` with the request, like any other argument.
-- The cache key is built from `client.build_request(...)`: method, final URL, all headers (cookies
-  included) and body. A request with `auth` (client or call) or a streaming body is not cached. The
-  entry drops `content-encoding`, `content-length` and `transfer-encoding`, and the rebuilt response
-  has its request.
-- `persista.http.requests` stays (decision D8): `create_session` and `fetch_response`. It keeps
-  retrying `GET` only, and the retry and delay properties of section 1.5 apply to it. It has no
-  cache.
-- Removed: the 12 `httpx` module functions, replaced by the two classes.
-
-### 4.9 Utils, testing and packaging
-
-- `utils.imports` becomes one module with `is_<name>_available` and `check_<name>` for `duckdb`,
-  `faker`, `httpx`, `lmdb`, `psycopg`, `redis`, `requests`, `rich` and `urllib3`. The unused
-  `<name>_available` decorators and `raise_<name>_missing_error` go.
-- `utils.asyncio.EmptyAsyncIterator` is deleted (`NullStore` implements primitives only).
-- `testing.fixtures` keeps the marks of the remaining libraries.
-- The import contracts of `pyproject.toml` do not change.
-
-## 5. Public API after the change
-
-```text
-persista.store          BaseStore, Codec, JsonCodec, PickleCodec, OnConflict,
-                        InMemoryStore, FileStore, SQLiteStore, DuckDBStore, LmdbStore,
-                        RedisStore, PostgresStore, NullStore, store_from_uri, register_scheme
-persista.cache          Cache, MISSING, cached, get_cache, set_cache
-persista.record         Record, filter_by_metadata, filter_by_metadata_range,
-                        filter_by_metadata_values, sort_by_metadata
-persista.record.store   RecordStore
-persista.record.analysis  (the same functions, without MetadataStats)
-persista.record.fake    generate_fake_records
-persista.http.httpx     HttpClient, AsyncHttpClient
-persista.http.requests  create_session, fetch_response
+```python
+while True:
+    try:
+        with connection.transaction():  # REPEATABLE READ
+            existing = read(keys)
+            items = plan(existing)
+            update(items of existing keys)  # UPDATE
+            insert(items of other keys)  # plain INSERT, no ON CONFLICT
+        return
+    except (SerializationFailure, DeadlockDetected, UniqueViolation):
+        pause_with_jitter()
 ```
 
-The validation helpers are imported from `persista.store.validation`.
+Overwrite, delete and `clear` become single statements (keys sorted, run again on a deadlock).
+This removes `_LOCKS`, the lock spaces, `_lock_statement`, `_lock_params`, `_locked_transaction`,
+its async twin and the pipelines.
 
-## 6. Effect on stored data
+A prototype on a local server **[verified]**:
 
-There is no migration code. To keep data, read it with the old version and write it with the new one.
-The release notes say:
+| Case                                                      | Result                                  |
+| --------------------------------------------------------- | --------------------------------------- |
+| another program inserts or updates between read and write | the plan runs again; its change is kept |
+| another program deletes between read and write            | the plan runs again on the absent key   |
+| two concurrent `raise` of one new key, 100 trials         | one winner in every trial               |
+| 8 writers, 50 `merge` each, on one key                    | 400 of 400 fields, 830 retries, 0.22 s  |
+| 8 writers, 1,600 `merge` of distinct keys                 | no retry                                |
 
-| Data                                     | Effect                                                                  |
-| ---------------------------------------- | ----------------------------------------------------------------------- |
-| SQLite, DuckDB, PostgreSQL, LMDB (JSON)  | readable, same table and encoding                                       |
-| SQLite, LMDB (pickle)                    | readable with `codec=PickleCodec()`                                     |
-| Typed SQL tables                         | not readable                                                            |
-| `SQLiteRecordStore`, `DuckDBRecordStore` | not readable (they use typed tables today)                              |
-| File stores                              | readable if the key has no upper-case letter; other files are not found |
-| Redis                                    | not found (new key layout)                                              |
-| Cache entries, ids of `from_metadata`    | cache keys change (cold cache); the same metadata gets a new id         |
+The cost is contention on a hot key: the same 400 merges take 0.13 s with today's locks, which wait
+instead of retrying. The `UPDATE`/`INSERT` split is required: with an upsert, a concurrent delete
+is not detected. `SERIALIZABLE` is not needed, and it retried 739 times on distinct keys.
 
-## 7. Changes to reach the target state
+The sync connection is replaced when it is found closed, as the async one is (S8).
 
-One branch and one pull request per row (`CLAUDE.md`). Each step leaves `main` releasable, and
-updates the tests, the docstrings and the user guide that it affects. Deletions come first so that
-the later steps change less code.
+### 3.4 One conflict rule and honest options (S4, S5)
 
-| Step | Change                                                                                                                                                                     | Findings                   | Breaking            | PR   |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------- | ---- |
-| 1    | **Urgent fixes of the HTTP cache and the cache keys**: complete request key, no caching with `auth`, sound cached response, module in the memoize key, no positional drop. | C1, C2, H1-H3              | cache keys          | #369 |
-| 2    | **Delete the factories and the `resolve_*` wrappers.**                                                                                                                     | R7                         | yes                 | #370 |
-| 3    | **Delete the typed stores**; one `RecordStore`, remove its abstract class and subclasses; document the expression index.                                                   | S12, S13, R7               | yes                 | #371 |
-| 4    | **`BaseStore` template**: add the primitives, validation, codec and conflict plan to the base, with `InMemoryStore` and `NullStore`; a contract test per property.         | S8, S9, S11                | yes (custom stores) | #372 |
-| 5    | **SQLite and DuckDB on the template**: one connection, `BEGIN IMMEDIATE`, keyset iteration; delete `aiosqlite` and `async_close.py` use.                                   | S3, S5-S7, S18             | yes                 | #373 |
-| 6    | **`FileStore` and LMDB on the template.**                                                                                                                                  | S10                        | yes (file names)    | #374 |
-| 7    | **Redis on the template**, with the namespace.                                                                                                                             | S6, S14, S15               | yes (key layout)    | #375 |
-| 8    | **PostgreSQL on the template**, with real-server concurrency tests. Delete the old base paths.                                                                             | S2, S4, S17, S20           | yes                 | #376 |
-| 9    | **One filter**: the predicate, the safe push-down, the keyed result; lazy driver imports; cheap `repr`; the URI limitations.                                               | S1, S2, S15, S16, S19, S21 | yes                 | #377 |
-| 10   | **Canonical encoding and the cache API.**                                                                                                                                  | C3-C7                      | yes                 | #378 |
-| 11   | **Records and analyses** on the canonical encoding.                                                                                                                        | R1-R6                      | yes                 | #379 |
-| 12   | **HTTP**: two `httpx` classes and one retry policy; delete the module functions; apply the retry properties to `requests`.                                                 | H4-H7                      | yes                 | #380 |
-| 13   | **Utils, extras, documentation**: one imports module, the Properties tables in the user guides, a migration page, section 3.5.                                             | 3.5                        | yes (imports)       | #381 |
+- `persista.store.plan` gets `collect_items(pairs, on_conflict)`, which resolves the pairs that
+  share a key. `set_batches` and `RecordStore.set_many` both use it, and `RecordStore._to_items`
+  goes away.
+- `from_uri(uri, **kwargs)` passes `kwargs` to the constructor. There is no `read_only` parameter in
+  the base: a store without the option raises `TypeError`.
+- `store_from_uri(uri, **kwargs)` returns a store that is **not open**:
+  `with store_from_uri(uri) as store:` keeps working.
 
-During steps 4 to 7 the base keeps the public methods overridable, so that the backends move one
-at a time. Step 8 makes the template the only path.
+### 3.5 Deletions (S7, U1)
 
-## 8. Tests and gates
+The shadowing code of `FileStore`, `utils/path.py`, `check_is_closed`, and the tests of the three.
+
+### 3.6 Cache (C1-C3)
+
+- `memoize` raises `TypeError` at decoration, without `key=`, for a lambda or a function that
+  captures variables of an enclosing scope (`co_freevars`, ignoring `__class__`, which `super()`
+  adds). Module functions, methods and local functions without captured variables are unchanged.
+- A function is async if it, or its `__call__`, is a coroutine function. A generator function is
+  refused at decoration.
+- `Cache.purge() -> int` (and `apurge`) deletes the expired entries, reading the store with
+  `iter_batches`. It is about 20 lines and needs no new primitive. It has the race of `get`, already
+  documented: an entry rewritten between the read and the deletion is removed.
+
+### 3.7 Records (R1, R2)
+
+- `RecordStore.get_many` and `aget_many` make a list of the ids first.
+- There is one equality, that of `values_equal`: `encode_value` encodes a tuple as a list and a
+  frozenset as a set, and `Record.__eq__` compares the metadata with `values_equal` (with an
+  identity shortcut, so that a record with a `NaN` equals itself). The cache keys keep the types
+  apart: they use `encode_canonical` without `numbers_by_value`. The differences left are the
+  values that `values_equal` compares and the encoding refuses (`datetime`, subclasses, `NaN`).
+
+### 3.8 HTTP (H1)
+
+`fetch_response` becomes a loop over `RetryPolicy`, like `HttpClient._send` (decision D1).
+
+### 3.9 Optional dependencies, as in coola (O1, O2)
+
+```python
+# persista/utils/imports.py
+@availability_cache
+def is_redis_available() -> bool:
+    return module_available("redis")
+
+
+# persista/store/redis.py
+if TYPE_CHECKING or is_redis_available():
+    import redis
+else:
+    from persista.utils.fallback.redis import redis
+
+
+# persista/store/__init__.py, with the same imports under TYPE_CHECKING for the type checkers
+__getattr__, __dir__ = lazy_exports(__name__, {"RedisStore": "persista.store.redis"}, globals())
+```
+
+- `persista.utils.fallback` gets one stand-in per library, built with
+  `coola.utils.fallback.factory`, with the attributes that `persista` reads.
+- The constructors and functions keep their `check_<name>()` call.
+- `lazy_exports` serves the four optional stores in `persista.store`, the two clients in
+  `persista.http.httpx` and `print_metadata_stats_report` in `persista.record.analysis`. The URI
+  registry names the built-in classes and imports one when its scheme is used.
+- `persista.utils.lazy` (`LazyModule`, `lazy_import`) is deleted.
+- `is_<name>_available` now imports the library, so importing `persista.testing.fixtures` imports
+  every installed one.
+- The rule of `CLAUDE.md` ("do not import them at module level") is rewritten in the same change.
+
+This is a consistency gain, not a size gain: the stand-ins are more code than the proxy.
+
+### 3.10 What to take from coola (K1-K3)
+
+| `persista` code                                                                                    | coola replacement                                                              | Where   |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------- |
+| integer, range and membership checks of `store.validation`, `cache.ttl`, `http.retry` and `record` | `validate_int`, `validate_number`, `validate_gt`, `validate_ge`, `validate_in` | step 12 |
+| `_state` and `_lock` of `cache.interface`                                                          | `LazySingleton` (`get`, `set`)                                                 | step 12 |
+| the marks of `testing.fixtures`                                                                    | `requires(is_<name>_available(), "<name>")`                                    | step 12 |
+| `is_rich_available`, `check_rich`                                                                  | those of `coola.utils.imports`, re-exported                                    | step 10 |
+| the lambda test of 3.6                                                                             | `coola.utils.introspection.is_lambda_function`                                 | step 7  |
+| `utils/lazy.py` and the availability checks                                                        | 3.9                                                                            | step 10 |
+
+`validate_batch_size` goes away as a function of one check: its callers call `validate_int` and
+`validate_gt`. Checks of a type go through `validate_number` before a comparison, so that a `bool`
+is refused everywhere. The exception types stay `TypeError` and `ValueError`; the messages change.
+The names exported by `testing.fixtures` and `utils.imports` stay.
+
+The `rich` stand-in of coola cannot be used as it is: it lacks `Console`, `Group`, `Table`, `Text`
+and `rich.markup.escape`, which `metadata_print` reads.
+
+Looked at, and **not** to be reused:
+
+| coola                                                                | Why not                                                                                                                                                                                         |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `coola.hashing` (`hash_object`, stable registry), `coola.identifier` | No equality of numbers by value (`1` and `1.0` differ), which 3.7 needs; 2.5 to 3 times slower (1,000 items: 3.1 ms against 1.0 ms) **[verified]**; every cache key and record id would change. |
+| `coola.io` savers                                                    | They save an object and have no public helper to write the bytes of a codec atomically.                                                                                                         |
+| `coola.registry.Registry` for the URI schemes                        | A dict of five lines does the work.                                                                                                                                                             |
+| `coola.formatting.secret.mask_secret`                                | It masks a secret, it does not find the one in a URL.                                                                                                                                           |
+| `coola.equality`                                                     | Its equality is stricter than the one of the filters (3.7).                                                                                                                                     |
+| `coola.utils.stats`, `coola.reducer`                                 | No analysis of `persista` computes a quantile.                                                                                                                                                  |
+
+A `numbers_by_value` option of `coola.hashing` would be a change to coola, and is not proposed here.
+
+## 4. Public API after the change
+
+Only the changes; every other name stays.
+
+| Change                                                                | Breaking                                 |
+| --------------------------------------------------------------------- | ---------------------------------------- |
+| `Codec.binary` is required                                            | custom codecs                            |
+| `_filter_candidates` replaced by `_filter`                            | custom stores that override it           |
+| `from_uri` has no `read_only` parameter of its own                    | callers that pass it to the other stores |
+| `store_from_uri` returns a closed store                               | callers that do not use `with` or `open` |
+| `set_batches` applies `on_conflict` inside a batch                    | duplicate keys now raise, skip or merge  |
+| `NullStore(codec=...)`, `Cache.purge`, `Cache.apurge`                 | no                                       |
+| `memoize` refuses lambdas and closures without `key=`                 | yes                                      |
+| `persista.utils.lazy` removed; availability checks import the library | yes                                      |
+| the validators refuse `bool` and non-integers; their messages change  | yes                                      |
+| `==` of records, ids of metadata with a tuple                         | yes                                      |
+| `create_session`, `backoff_factor`, `urllib3` extra removed (D1)      | yes                                      |
+
+Stored data stays readable. The ids of `Record.from_metadata` change for metadata that contains a
+tuple or a frozenset, and the files that the alpha versions before #374 wrote for keys with
+upper-case letters are no longer detected.
+
+## 5. Expected effect on the size
+
+| Part                  | Expected change  | Why                                                    |
+| --------------------- | ---------------- | ------------------------------------------------------ |
+| `store/postgres.py`   | about -200 lines | no advisory locks                                      |
+| `store` filtering     | about -80 lines  | one `_filter` primitive                                |
+| `store/file.py`       | about -90 lines  | no shadowing                                           |
+| `http/requests.py`    | about -150 lines | one retry implementation (D1)                          |
+| `utils`               | about -60 lines  | unused helpers                                         |
+| optional dependencies | about +100 lines | stand-ins, minus `utils/lazy.py`                       |
+| `cache`, `record`     | about +50 lines  | `purge`, the closure check, shared conflict resolution |
+
+Estimates from the code to delete; the gate is the behaviour, not the size.
+
+## 6. Changes to reach the target state
+
+One branch and one pull request per row (`CLAUDE.md`), each with its tests, docstrings, user guide
+and migration entry. Each row leaves `main` releasable. Fixes and deletions come first.
+
+| Step | Change                                                                                                      | Findings   | Breaking |
+| ---- | ----------------------------------------------------------------------------------------------------------- | ---------- | -------- |
+| 1    | **Small fixes**: `RecordStore.get_many` with any iterable; async callables; `NullStore(codec=...)`.         | R1, C2, S6 | no       |
+| 2    | **Delete** the shadowing code, `utils/path.py` and `check_is_closed`.                                       | S7, U1     | files    |
+| 3    | **Honest options**: `collect_items`, `from_uri(**kwargs)`, closed store from `store_from_uri`.              | S4, S5     | yes      |
+| 4    | **One `_filter` primitive**; benchmarks first.                                                              | S2         | custom   |
+| 5    | **PostgreSQL** conflicts by retry, and reconnection; real-server concurrency tests first.                   | S3, S8     | no       |
+| 6    | **Codec** protocol with `binary`; every backend and URI derives from it; contract tests with a third codec. | S1         | yes      |
+| 7    | **Cache**: refuse lambdas and closures, `purge`.                                                            | C1, C3     | yes      |
+| 8    | **Records**: one equality.                                                                                  | R2         | yes      |
+| 9    | **HTTP**: `fetch_response` on `RetryPolicy`.                                                                | H1         | yes      |
+| 10   | **Optional dependencies** as in coola: availability checks, stand-ins, `lazy_exports`, `CLAUDE.md`.         | O1, O2     | yes      |
+| 11   | **Guides**: the Properties tables of section 1, the limits that are gone, the migration page.               | all        | no       |
+| 12   | **Reuse coola**: `coola.validation`, `LazySingleton`, the test marks. Independent: can go first.            | K1-K3      | yes      |
+
+## 7. Tests and gates
 
 The conventions of `CLAUDE.md` apply. Each finding gets a regression test that fails on `main`.
 
-- **Contract tests** (`tests/integration/store/test_consistency.py`, extended): one or more tests per
-  row of section 1.2, parametrised over every backend and both codecs: the keys (case, and the
-  limits of each backend raising `ValueError`), the URI round trip, the round trip and the
-  isolation, every method on a closed store with empty input, the filter matrix (types × `None` ×
-  unsafe names), deletion during iteration, `repr` without
-  secrets.
-- **Concurrency** (`tests/integration/`): `raise` and `merge` from two instances of the same data,
-  from `set` and `aset` together, against a concurrent overwrite and delete; async use in two event
-  loops. Redis and PostgreSQL run against real servers, with no patching.
-- **Backends** (unit): only the primitives. The shared behaviour is tested once, in the tests of
-  `BaseStore`.
-- **Cache and HTTP**: one test per false hit of sections 3.2 and 3.3, with `httpx.MockTransport` for
-  the unit tests and an integration test with a local server.
-- **Imports**: a test that `import persista.<subpackage>` loads no optional library, and the CI jobs
-  without optional dependencies.
-- **Benchmarks** (`tests/benchmarks/`): add LMDB and DuckDB, async `get`, and a `filter` on 100,000
-  rows before step 4. A step that slows `get`, `get_many`, `set_many` or an SQL `filter` by more
-  than 10 % on the median is not merged, apart from the cost of the key check of `JsonCodec` (D5).
-  The codec adds a copy to `InMemoryStore` reads in place of `deepcopy`; measure it in step 4.
-- Coverage of 100 % of the changed code, and `ruff`, `ty`, `pyright` and `lint-imports` clean.
+- **Contract tests** (`tests/integration/store/`): a third codec (compressed JSON) on every backend
+  and through every URI; duplicate keys within and across batches for each strategy; a `filter`
+  that matches nothing, one and all rows; `from_uri` with an unsupported option.
+- **PostgreSQL** (real server, no patching): each row of the table of section 3.3, with a plain
+  `psycopg` connection as the other program; a deadlock between overwrite and delete.
+- **Cache**: lambda, closure, method with `super()`, local function, async callable, generator;
+  `purge` with live, expired and no entries.
+- **Records**: tuple round trip through a JSON store followed by `diff_records`; ids as literals.
+- **Optional dependencies**: a fresh interpreter imports every package and no optional library is
+  in `sys.modules`; a library that fails to import counts as missing; the unit tests pass without
+  the optional libraries installed.
+- **coola**: `bool`, `float`, `NaN` and `str` against every integer setting; `set_cache` and
+  `get_cache` from several threads.
+- **Benchmarks** (`tests/benchmarks/`): add an indexed and an unindexed SQL `filter` on 100,000
+  rows, and contended and uncontended PostgreSQL `merge`, before steps 4 and 5. A step that slows
+  `get`, `get_many`, `set_many` or an indexed `filter` by more than 10 % on the median is not
+  merged.
+- Coverage of 100 % of the changed code; `ruff`, `ty`, `pyright` and `lint-imports` clean.
 
-## 9. Decisions
+## 8. Decisions for the maintainer
 
-### 9.1 Overview
+The decisions of the previous round stand and are not reopened: no typed stores, no native async
+SQLite, store URIs kept, the strict `JsonCodec`, escaped upper-case file names, no key limit shared
+by all backends, `record.analysis` kept, no retry of `POST`. One part of "keep `requests` support"
+is reopened (D1).
 
-| #   | Question                              | Status  | Answer or recommendation                                                                                       |
-| --- | ------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
-| D1  | Keep the typed stores?                | decided | **No.** Remove them and document the expression index (section 9.2).                                           |
-| D2  | Keep native async SQLite?             | decided | **No.** Each store that is not thread-safe gets its own worker thread (section 9.3).                           |
-| D3  | Keep the factory classes?             | open    | Recommended: **no**, `resolve_object({"_target_": ...})` builds any object. Check dependents. Applied in #370. |
-| D4  | Keep the store URIs?                  | decided | **Yes**, with their limitations stated (section 4.4).                                                          |
-| D5  | JSON values that change or lose data? | decided | **Normalise tuples and subclasses, reject non-`str` keys, NaN and infinity** (section 9.4).                    |
-| D6  | File names of `FileStore`?            | decided | **Escape upper case** (section 9.5).                                                                           |
-| D7  | A key limit shared by all backends?   | decided | **No.** The limit of one backend does not restrict the others; interchangeability in every case is not a goal. |
-| D8  | Keep `requests` support?              | decided | **Yes** (section 4.8).                                                                                         |
-| D9  | Keep `record.analysis` in `persista`? | open    | Recommended: **yes**, it is small and depends only on `Record`. Applied in #379.                               |
-| D10 | Keep the SQL filter push-down?        | open    | Recommended: **yes**, as a pre-filter (rule 4 of section 4.1). Applied in #377: PostgreSQL integers use `@>`.  |
-| D11 | Retry `POST` and `PATCH`?             | open    | Recommended: **not by default** (H5). Applied in #380.                                                         |
+| #   | Question                                          | Recommendation                                                                                                                                                           |
+| --- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | Keep `create_session`?                            | **No.** Keep `fetch_response`, on `RetryPolicy`. A retrying `Session` needs the `urllib3` subclass; users who want one can mount their own adapter. Keeping it keeps H1. |
+| D2  | PostgreSQL: retry or advisory locks?              | **Retry** (3.3): less code and a stronger guarantee. Keep the locks if many writers on the same keys are a main use.                                                     |
+| D3  | Refuse closures and lambdas?                      | **Yes.** A wrong result is worse than an error that says to pass `key=`. It also refuses safe closures, such as a local recursive function.                              |
+| D4  | One equality: is a tuple equal to a list?         | **Yes**, as in the filters and in the JSON stores. The alternative, strict filters, cannot work with a codec that reads tuples back as lists.                            |
+| D5  | Connect the sync client of a server store lazily? | **No.** Two connections cost less than a second lifecycle in the base (S8). Document it.                                                                                 |
+| D6  | Keep `record.fake` (and the `faker` extra)?       | **Open.** It is test data in a storage library (72 lines). Removing it drops an extra; recommended if no dependent uses it.                                              |
 
-The measurements below are medians of one run on an Apple M1 **[verified]**. They compare options;
-the absolute numbers depend on the machine.
+## 9. Not covered
 
-### 9.2 D1: typed stores
-
-A typed store puts the fields of `value_schema` in SQL columns and the others in an `extra` JSON
-column. What it gives, on `filter(author=...)` returning 100 of 100,000 rows:
-
-| Backend | JSON store | Typed store | JSON store with an expression index | Typed store with an index |
-| ------- | ---------- | ----------- | ----------------------------------- | ------------------------- |
-| SQLite  | 26.9 ms    | 5.0 ms      | 0.15 ms                             | 0.21 ms                   |
-| DuckDB  | 6.3 ms     | 1.1 ms      | not measured                        | not measured              |
-
-- **SQLite**: an index on the JSON field is as fast as an indexed column, and needs no library code:
-  `store.connection.execute("CREATE INDEX i ON store(json_extract(value, '$.author'))")`. The query
-  plan of today's filter expression uses it. The push-down expression must then stay stable.
-- **PostgreSQL**: an expression index on `(value->>'author')` should serve the same purpose
-  **[reading]**.
-- **DuckDB**: this is the real loss. A column scan is about 6 times faster than parsing JSON, and the
-  analytical use of DuckDB (aggregations on columns from SQL) becomes less convenient.
-- **External SQL**: today another tool can query plain columns; with JSON it must extract fields.
-
-| Option                              | Work                                                                                                                                                                                                                  | Gain and cost                                                        |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| A. Remove (chosen)                  | delete 3 classes; document the expression index                                                                                                                                                                       | one table layout and one SQL path per backend; slower DuckDB filters |
-| B. Keep and fix                     | check the existing table against the schema on `open`; quote and reserve names; keep `None` apart from absent; return booleans; validate the types the same way everywhere; handle the schema in URIs (S12, S13, S21) | keeps columns; a schema change still needs a migration by the user   |
-| C. Remove, then add `indexes=(...)` | A, plus one option that creates the expression indexes                                                                                                                                                                | fast SQLite and PostgreSQL filters without a schema; no DuckDB gain  |
-
-**Decision: A.** The slower DuckDB filters and the loss of plain columns for external SQL are
-accepted. Option C stays possible later (section 10).
-
-### 9.3 D2: native async SQLite
-
-**Decision: remove it.** The slower iteration in small batches is accepted.
-
-`aiosqlite` is not asynchronous I/O: it runs `sqlite3` in a background thread. The choice is between
-its thread and second connection, and a thread around the sync methods. On a file database of 10,000
-rows:
-
-| Operation                            | `aiosqlite` | Thread around the sync method |
-| ------------------------------------ | ----------- | ----------------------------- |
-| 1,000 sequential `aget`              | 68.5 ms     | 45.1 ms                       |
-| 1,000 concurrent `aget`              | 52.7 ms     | 50.2 ms                       |
-| `aget_many` of 10,000 keys           | 17.2 ms     | 16.4 ms                       |
-| 200 `aset`                           | 83.7 ms     | 89.7 ms                       |
-| `aiter_batches(32)` over 10,000 rows | 17.6 ms     | 54.3 ms                       |
-
-- **For removal**: one connection and one lock, so S3 (sync against async), S5 and the SQLite part of
-  S6 disappear by construction; each method has one implementation instead of two; one extra less.
-- **Against**: iteration in small batches is 3 times slower, because each batch is a thread hop and
-  today's query uses `OFFSET`. Keyset iteration (step 5) removes the second cost, not the first; a
-  larger default batch for async iteration reduces it. This was not measured.
-- **Thread pool**: `asyncio.to_thread` uses the default executor (12 workers on this machine), shared
-  with the application. Rule 5 of section 4.1 gives the store its own worker.
-- **Keeping it** requires a shared in-memory database, a write lock and transaction across both
-  connections, one connection per event loop, and `async_close.py`.
-
-### 9.4 D5: JSON values
-
-What the JSON stores do today with a value that JSON cannot represent **[verified]** on SQLite and
-DuckDB:
-
-| Written                                  | Read back                      | Data lost                |
-| ---------------------------------------- | ------------------------------ | ------------------------ |
-| a tuple                                  | a list                         | the type                 |
-| a `str` subclass, such as a `str` enum   | a `str`                        | the type                 |
-| `{1: "a"}`, `{True: "a"}`, `{None: "a"}` | keys `"1"`, `"true"`, `"null"` | the key type             |
-| `{1: "int", "1": "str"}`                 | `{"1": "str"}`                 | **an entry**             |
-| NaN, infinity                            | the same, not valid JSON       | portability (PostgreSQL) |
-| a lone surrogate                         | SQLite: same; DuckDB: raises   | consistency              |
-| a set, `bytes`                           | `TypeError`                    | none                     |
-
-| Option                                                             | Behaviour                                                       | Cost per write                                        |
-| ------------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------- |
-| A. Normalise                                                       | as today, with NaN and infinity rejected; one entry can be lost | none                                                  |
-| B. Normalise tuples and subclasses, reject non-`str` keys (chosen) | nothing is lost; a type may be widened                          | a walk: +0.7 µs small value, +0.5 ms for 1,000 rows   |
-| C. Strict: reject everything that does not come back equal         | a value read equals the value written                           | the same walk; callers must convert tuples themselves |
-
-The walk is a pure Python prototype. For scale, `set` on an in-memory SQLite takes 4 µs for the
-small value and 268 µs for the 1,000-row value, so B adds about 17% and 180% there, much less
-relative to a write that commits to disk. This would fail the benchmark gate of section 8 for large
-values.
-
-**Decision: B**, because section 1.1 promises that nothing is silently lost. `JsonCodec` also rejects
-NaN and infinity. The cost of the check is an accepted exception to the benchmark gate: step 4
-measures and reports it.
-
-### 9.5 D6: file names of `FileStore`
-
-Today the name is the percent-encoded key plus the extension. It has two problems: `a` and `A` are
-one file on macOS, and the length is limited (217 ASCII characters, 36 `é`, because the temporary
-file of the atomic write adds a suffix). With D7, a length limit is acceptable.
-
-| Option                               | Case bug | Key length        | `keys()` for 10,000 files | File names  | Existing files                     |
-| ------------------------------------ | -------- | ----------------- | ------------------------- | ----------- | ---------------------------------- |
-| A. Escape upper case (chosen)        | fixed    | limited, as today | 54 ms (list the names)    | readable    | readable without upper case in key |
-| B. Hash of the key, key in the file  | fixed    | unlimited         | 476 ms (read every file)  | opaque      | not readable                       |
-| C. A, with a hash for long keys only | fixed    | unlimited         | between the two           | two formats | as A                               |
-
-With A, `User:1` becomes `%55ser%3A1.json`. A probe on sample keys confirms that the names stay
-distinct when the case is ignored and decode to the original keys. Each upper-case letter takes 3
-characters, so such keys have a lower limit.
-
-**Decision: A.** The names stay readable, and a limit on the key length is acceptable (D7).
-
-## 10. Not covered
-
-- A query language (ranges, `OR`, nested fields), pagination of `filter` results, and counting with
-  filters.
-- TTL in the stores, a size limit or LRU eviction in the cache, protection against concurrent
-  computation of one key.
-- New backends, synchronous replication, encryption.
-- Cache semantics of HTTP (`Cache-Control`, revalidation).
-- An `indexes=` option that creates expression indexes (option C of D1).
-- A public contract test suite in `persista.testing` for third-party stores.
+- A query language (ranges, `OR`, nested fields), pagination or counting of filter results.
+- TTL in the stores, a size limit or eviction in the cache, single computation of concurrent misses.
+- A `table` option for SQLite and DuckDB, as PostgreSQL has.
+- Jitter in the HTTP backoff, a deadline for a whole call, HTTP cache headers.
+- A public contract test suite in `persista.testing` for third-party stores and codecs.
 - The CI workflows and the release process, which this review did not examine.
-
-## Appendix: expected effect on the size of the source
-
-Rough estimates from the code to delete and the template; the gate is the behaviour of sections 1 and
-8, not the size.
-
-| Part                  | Lines today | Expected after | Why                                                  |
-| --------------------- | ----------- | -------------- | ---------------------------------------------------- |
-| `store` (no factory)  | 5,517       | about 2,700    | one copy of the contract, no typed or pickle classes |
-| factories (all)       | 1,495       | 0              | removed                                              |
-| `cache` (no factory)  | 1,977       | about 700      | one lookup, one decorator                            |
-| `record` (no factory) | 2,660       | about 1,500    | one record store, no HyperLogLog                     |
-| `http`                | 1,488       | about 600      | two classes, the `requests` helpers                  |
-| `utils` and `testing` | 1,095       | about 400      | one imports module                                   |
-
-The docstrings are a large part of these numbers: a public method documented once in the base is
-inherited by every backend.
