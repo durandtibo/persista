@@ -1729,3 +1729,9 @@ def test_base_store__decode_many_failure_that_does_not_repeat(store: DictStore) 
 def test_base_store__matching_items_unreadable(store: DictStore) -> None:
     with pytest.raises(DecodeError, match=r"key\(s\): \['1'\]"):
         store._matching_items({"1": "[1]"}, {"a": 1})
+
+
+def test_base_store__matching_items_failure_that_does_not_repeat(store: DictStore) -> None:
+    store._decode = Mock(side_effect=[RuntimeError("once"), {}])
+    with pytest.raises(RuntimeError, match=r"once"):
+        store._matching_items({"1": "{}"}, {"a": 1})
