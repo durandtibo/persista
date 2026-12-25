@@ -10,14 +10,17 @@ from __future__ import annotations
 
 __all__ = [
     "Codec",
+    "DecodeError",
     "JsonCodec",
     "PickleCodec",
+    "decode_items",
     "payload_decoder",
     "validate_codec",
     "validate_is_dict",
     "validate_json_content",
 ]
 
+import contextlib
 import json
 import pickle
 import re
@@ -27,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from coola.display import InlineDisplayMixin
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 # Reused by every encoding: json.dumps builds a new encoder on each call
 # when an option, such as allow_nan, differs from its default.
@@ -38,6 +41,39 @@ _OPEN_BRACE = ord("{")
 
 # The names that a codec can have: they are used in file extensions.
 _CODEC_NAME = re.compile(r"[a-z0-9+.-]+")
+
+
+class DecodeError(ValueError):
+    r"""Indicate that stored payloads cannot be turned into values.
+
+    A store raises it from every operation that decodes a payload,
+    chained to the error of the codec.
+
+    Args:
+        keys: The keys whose payloads cannot be decoded.
+
+    Example:
+        ```pycon
+        >>> from persista.store import DecodeError, SQLiteStore
+        >>> with SQLiteStore(":memory:") as store:
+        ...     store.set("1", {"title": "Intro to Python"})
+        ...     _ = store.connection.execute("UPDATE store SET value = '[1]'")
+        ...     try:
+        ...         store.get("1")
+        ...     except DecodeError as error:
+        ...         print(error.keys, type(error.__cause__).__name__)
+        ...
+        ['1'] TypeError
+
+        ```
+    """
+
+    def __init__(self, keys: list[str]) -> None:
+        super().__init__(keys)
+        self.keys = keys
+
+    def __str__(self) -> str:
+        return f"Cannot decode the value of the key(s): {self.keys}"
 
 
 def validate_is_dict(value: Any) -> None:
@@ -231,6 +267,77 @@ def _decode_text(
     return decode(payload)
 
 
+def decode_items(
+    decode: Callable[[Any], dict[str, Any]], payloads: Mapping[str, str | bytes]
+) -> dict[str, dict[str, Any]]:
+    r"""Decode the payloads of some keys.
+
+    The keys that cannot be decoded are only searched for after a
+    failure, so a successful call costs one decoding per payload.
+
+    Args:
+        decode: The function that decodes one payload, such as the result
+            of :func:`payload_decoder`.
+        payloads: The payload of each key.
+
+    Returns:
+        The value of each key, in the order of ``payloads``.
+
+    Raises:
+        DecodeError: If a payload cannot be decoded. It names every such
+            key, and is chained to the error of the first one.
+
+    Example:
+        ```pycon
+        >>> from persista.store import JsonCodec
+        >>> from persista.store.codec import decode_items
+        >>> decode_items(JsonCodec().decode, {"1": '{"a": 1}'})
+        {'1': {'a': 1}}
+        >>> decode_items(JsonCodec().decode, {"1": "{}", "2": "[1]", "3": "{"})
+        Traceback (most recent call last):
+            ...
+        persista.store.codec.DecodeError: Cannot decode the value of the key(s): ['2', '3']
+
+        ```
+    """
+    with contextlib.suppress(Exception):
+        return {key: decode(payload) for key, payload in payloads.items()}
+    # Decoded again, one by one, to find the keys.
+    values: dict[str, dict[str, Any]] = {}
+    errors: list[DecodeError] = []
+    for key, payload in payloads.items():
+        try:
+            values[key] = _decode_one(decode, key, payload)
+        except DecodeError as error:
+            errors.append(error)
+    if errors:
+        keys = [key for error in errors for key in error.keys]
+        raise DecodeError(keys) from errors[0].__cause__
+    return values
+
+
+def _decode_one(
+    decode: Callable[[Any], dict[str, Any]], key: str, payload: str | bytes
+) -> dict[str, Any]:
+    r"""Decode the payload of one key.
+
+    Args:
+        decode: The function that decodes the payload.
+        key: The key of the payload.
+        payload: The payload.
+
+    Returns:
+        The value.
+
+    Raises:
+        DecodeError: If ``decode`` raises, chained to its error.
+    """
+    try:
+        return decode(payload)
+    except Exception as error:
+        raise DecodeError([key]) from error
+
+
 class Codec(Protocol):
     r"""Define the interface of the codec of a store.
 
@@ -286,6 +393,12 @@ class Codec(Protocol):
         Returns:
             A new value, which shares no object with the value that was
             encoded.
+
+        Raises:
+            Exception: If ``payload`` cannot be turned into a ``dict``. A
+                codec must not return another object: check the result with
+                :func:`validate_is_dict`. A store raises the error as a
+                :class:`DecodeError`.
         """
         raise NotImplementedError
 
@@ -367,6 +480,7 @@ class JsonCodec(InlineDisplayMixin):
             The value.
 
         Raises:
+            TypeError: If ``payload`` is valid JSON but not an object.
             ValueError: If ``payload`` is not valid JSON.
         """
         # json.loads is slower with bytes, which it has to inspect to find
@@ -374,7 +488,11 @@ class JsonCodec(InlineDisplayMixin):
         # non-null byte; json.loads handles the other cases.
         if type(payload) is bytes and len(payload) > 1 and payload[0] == _OPEN_BRACE and payload[1]:
             payload = payload.decode("utf-8", "surrogatepass")
-        return json.loads(payload)
+        value = json.loads(payload)
+        # Checked here first: a call on every decoding is measurable.
+        if type(value) is not dict:
+            validate_is_dict(value)
+        return value
 
     def _display_fields(self) -> dict[str, Any]:
         return {}
@@ -433,12 +551,16 @@ class PickleCodec(InlineDisplayMixin):
             The value.
 
         Raises:
-            TypeError: If ``payload`` is a ``str``.
+            TypeError: If ``payload`` is a ``str``, or if the pickled object
+                is not a ``dict``.
+            Exception: Any error that :func:`pickle.loads` raises.
         """
         if isinstance(payload, str):
             msg = "A pickle payload must be bytes, not str"
             raise TypeError(msg)
-        return pickle.loads(payload)  # noqa: S301
+        value = pickle.loads(payload)  # noqa: S301
+        validate_is_dict(value)
+        return value
 
     def _display_fields(self) -> dict[str, Any]:
         return {}

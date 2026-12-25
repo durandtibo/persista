@@ -99,6 +99,8 @@ class RecordStore(MultilineDisplayMixin):
                   keys.
 
         Raises:
+            DecodeError: If ``on_conflict`` is ``"merge"`` and an existing
+                payload cannot be decoded.
             KeyError: If ``on_conflict`` is ``"raise"`` and the
                 ``id`` already exists.
 
@@ -139,6 +141,8 @@ class RecordStore(MultilineDisplayMixin):
                 meaning of each option.
 
         Raises:
+            DecodeError: If ``on_conflict`` is ``"merge"`` and an existing
+                payload cannot be decoded.
             KeyError: If ``on_conflict`` is ``"raise"`` and an
                 ``id`` already exists in the store or appears more than
                 once in ``records``. Nothing is written.
@@ -184,6 +188,8 @@ class RecordStore(MultilineDisplayMixin):
                 offending batch is written, not upfront.
 
         Raises:
+            DecodeError: If ``on_conflict`` is ``"merge"`` and an existing
+                payload cannot be decoded.
             KeyError: If ``on_conflict`` is ``"raise"`` and an
                 ``id`` already exists.
             RuntimeError: If the store is closed, also with an empty
@@ -234,6 +240,9 @@ class RecordStore(MultilineDisplayMixin):
         Returns:
             The :class:`~persista.record.Record`, or ``None`` if not
             found.
+
+        Raises:
+            DecodeError: If a stored payload cannot be decoded.
         """
         value = self._store.get(record_id)
         return self._from_value(record_id, value) if value is not None else None
@@ -256,6 +265,7 @@ class RecordStore(MultilineDisplayMixin):
             ID that exists, or ``None`` for IDs not found.
 
         Raises:
+            DecodeError: If a stored payload cannot be decoded.
             RuntimeError: If the store is closed.
             TypeError: If ``record_ids`` is a single ``str``, or if an ID
                 is not a ``str``.
@@ -298,6 +308,7 @@ class RecordStore(MultilineDisplayMixin):
             instances, in no guaranteed order.
 
         Raises:
+            DecodeError: If a payload that is read cannot be decoded.
             RuntimeError: If the store is closed.
         """
         return [
@@ -406,6 +417,9 @@ class RecordStore(MultilineDisplayMixin):
         Yields:
             One :class:`~persista.record.Record` at a time, in the
             same order as :meth:`iter_batches`.
+
+        Raises:
+            DecodeError: If a stored payload cannot be decoded.
         """
         for batch in self.iter_batches(batch_size=batch_size):
             yield from batch
@@ -429,6 +443,9 @@ class RecordStore(MultilineDisplayMixin):
             Lists of records, each with at most ``batch_size``
             elements, in the same order as :meth:`values`. The last
             batch may contain fewer than ``batch_size`` records.
+
+        Raises:
+            DecodeError: If a stored payload cannot be decoded.
         """
         for batch in self._store.iter_batches(batch_size=batch_size):
             yield [self._from_value(record_id, value) for record_id, value in batch.items()]
