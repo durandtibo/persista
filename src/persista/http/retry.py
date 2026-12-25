@@ -12,13 +12,9 @@ __all__ = [
     "IDEMPOTENT_METHODS",
     "RetryPolicy",
     "normalize_methods",
-    "normalize_status_codes",
     "parse_retry_after",
-    "validate_max_delay",
-    "validate_max_retries",
 ]
 
-import math
 import random
 import re
 import time
@@ -26,7 +22,14 @@ from collections.abc import Iterable
 from datetime import UTC
 from email.utils import parsedate_to_datetime
 
-from coola.validation import validate_ge, validate_gt, validate_in, validate_int, validate_number
+from coola.validation import (
+    validate_finite,
+    validate_ge,
+    validate_gt,
+    validate_in,
+    validate_int,
+    validate_number,
+)
 
 DEFAULT_RETRY_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
 """The HTTP status codes that are retried by default."""
@@ -159,10 +162,13 @@ class RetryPolicy:
         retry_methods: Iterable[str] = IDEMPOTENT_METHODS,
         max_delay: float = DEFAULT_MAX_DELAY,
     ) -> None:
-        validate_max_retries(max_retries)
-        validate_max_delay(max_delay)
+        validate_int(max_retries, name="max_retries")
+        validate_ge(max_retries, 0, name="max_retries")
+        validate_number(max_delay, name="max_delay")
+        validate_ge(max_delay, 0, name="max_delay")
+        validate_finite(max_delay, name="max_delay")
         self.max_retries = max_retries
-        self.retry_status_codes = normalize_status_codes(retry_status_codes)
+        self.retry_status_codes = _normalize_status_codes(retry_status_codes)
         self.retry_methods = normalize_methods(retry_methods, name="retry_methods")
         self.max_delay = float(max_delay)
 
@@ -213,52 +219,7 @@ class RetryPolicy:
         return _JITTER.uniform(backoff / 2, backoff)
 
 
-def validate_max_retries(max_retries: int) -> None:
-    r"""Validate a maximum number of retries.
-
-    Args:
-        max_retries: The value to validate.
-
-    Raises:
-        TypeError: If ``max_retries`` is not an ``int``.
-        ValueError: If ``max_retries`` is negative.
-
-    Example:
-        ```pycon
-        >>> from persista.http.retry import validate_max_retries
-        >>> validate_max_retries(3)
-
-        ```
-    """
-    validate_int(max_retries, name="max_retries")
-    validate_ge(max_retries, 0, name="max_retries")
-
-
-def validate_max_delay(max_delay: float) -> None:
-    r"""Validate a maximum delay between two attempts.
-
-    Args:
-        max_delay: The value to validate, in seconds.
-
-    Raises:
-        TypeError: If ``max_delay`` is not a real number.
-        ValueError: If ``max_delay`` is negative, infinite or ``NaN``.
-
-    Example:
-        ```pycon
-        >>> from persista.http.retry import validate_max_delay
-        >>> validate_max_delay(60.0)
-
-        ```
-    """
-    validate_number(max_delay, name="max_delay")
-    validate_ge(max_delay, 0, name="max_delay")
-    if math.isinf(max_delay):
-        msg = f"max_delay must be finite, got {max_delay}"
-        raise ValueError(msg)
-
-
-def normalize_status_codes(status_codes: Iterable[int]) -> frozenset[int]:
+def _normalize_status_codes(status_codes: Iterable[int]) -> frozenset[int]:
     r"""Validate a collection of HTTP status codes.
 
     Args:
@@ -270,14 +231,6 @@ def normalize_status_codes(status_codes: Iterable[int]) -> frozenset[int]:
     Raises:
         TypeError: If ``status_codes`` is not an iterable of ``int``.
         ValueError: If a status code is not between 100 and 599.
-
-    Example:
-        ```pycon
-        >>> from persista.http.retry import normalize_status_codes
-        >>> sorted(normalize_status_codes([503, 429, 503]))
-        [429, 503]
-
-        ```
     """
     if not isinstance(status_codes, Iterable):
         msg = f"retry_status_codes must be a collection of int, got {status_codes!r}"
