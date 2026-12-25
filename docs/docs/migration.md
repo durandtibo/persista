@@ -208,6 +208,9 @@ The `check_<library>` functions of `persista.utils.imports` keep their names.
   run one at a time, in a worker thread of the store.
 - `repr` and `str` show no number of values, run no query, hide the credentials and leave out the
   arguments of the drivers.
+- Closing `avalues` of a store, or `akeys`, `aiter_batches` or `avalues` of a `RecordStore`, with
+  `aclose` now closes the iterator of the backend at once, and these methods are annotated as
+  `AsyncGenerator`.
 - `set_batches` applies `on_conflict` to two pairs with the same key in one batch, where the last one
   won before: they merge, the first one is kept (`skip`) or `KeyError` is raised (`raise`).
 

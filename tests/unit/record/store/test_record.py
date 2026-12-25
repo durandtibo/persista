@@ -1132,3 +1132,31 @@ def test_set_batches_batch_size_is_keyword_only(method: str) -> None:
     store = RecordStore(InMemoryStore())
     with pytest.raises(TypeError, match=r"positional argument"):
         getattr(store, method)([], 2)
+
+
+#######################################
+#     Tests for closed iterations     #
+#######################################
+
+
+class ClosingStore(InMemoryStore):
+    r"""Count the iterators of the backend that are closed."""
+
+    closed_iterators = 0
+
+    def _iter_batches(self, batch_size: int) -> Iterator[dict]:
+        try:
+            yield from super()._iter_batches(batch_size)
+        finally:
+            self.closed_iterators += 1
+
+
+@pytest.mark.parametrize("method", ["akeys", "avalues", "aiter_batches"])
+async def test_aclose_closes_backend_iterator(method: str) -> None:
+    store = ClosingStore()
+    async with RecordStore(store) as record_store:
+        record_store.set_many([Record(id=str(i), metadata={}) for i in range(3)])
+        iterator = getattr(record_store, method)()
+        await anext(iterator)
+        await iterator.aclose()
+        assert store.closed_iterators == 1

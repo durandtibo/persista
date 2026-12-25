@@ -1735,3 +1735,17 @@ def test_base_store__matching_items_failure_that_does_not_repeat(store: DictStor
     store._decode = Mock(side_effect=[RuntimeError("once"), {}])
     with pytest.raises(RuntimeError, match=r"once"):
         store._matching_items({"1": "{}"}, {"a": 1})
+
+
+#######################################
+#     Tests for closed iterations     #
+#######################################
+
+
+@pytest.mark.parametrize("method", ["akeys", "avalues", "aiter_batches"])
+async def test_base_store_aclose_closes_backend_iterator(store: DictStore, method: str) -> None:
+    store.set_many({str(i): {} for i in range(3)})
+    iterator = getattr(store, method)()
+    await anext(iterator)
+    await iterator.aclose()
+    assert store.closed_iterators == 1
