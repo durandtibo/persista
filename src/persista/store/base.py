@@ -1242,7 +1242,18 @@ class BaseStore(ABC):
         Raises:
             DecodeError: If a payload cannot be decoded.
         """
-        values = decode_items(self._decode, batch)
+        decode = self._decode
         if not fields:
-            return values
-        return {key: value for key, value in values.items() if matches_filter(value, fields)}
+            return decode_items(decode, batch)
+        # The values that do not match are not kept while the batch is
+        # decoded, which is faster than with decode_items.
+        try:
+            return {
+                key: value
+                for key, payload in batch.items()
+                if matches_filter(value := decode(payload), fields)
+            }
+        except Exception:
+            # Raises DecodeError with every unreadable key.
+            decode_items(decode, batch)
+            raise
