@@ -489,7 +489,9 @@ class JsonCodec(InlineDisplayMixin):
         if type(payload) is bytes and len(payload) > 1 and payload[0] == _OPEN_BRACE and payload[1]:
             payload = payload.decode("utf-8", "surrogatepass")
         value = json.loads(payload)
-        validate_is_dict(value)
+        # Checked here first: a call on every decoding is measurable.
+        if type(value) is not dict:
+            validate_is_dict(value)
         return value
 
     def _display_fields(self) -> dict[str, Any]:
