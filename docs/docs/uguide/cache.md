@@ -18,19 +18,19 @@ The `persista.cache` package provides two related ways to cache data:
 An entry can optionally have an expiration time (TTL). Once the TTL of a key has elapsed, the key
 is a miss, as if it had never been set.
 
-| Method                     | Async twin        | What it does                                         |
-| -------------------------- | ----------------- | ---------------------------------------------------- |
-| `get(key, default=None)`   | `aget`            | the value of a key, or `default`                     |
-| `get_many(keys)`           | `aget_many`       | a `dict` of the keys that are hits, and their values |
-| `contains(key)`            | `acontains`       | whether a key is a hit                               |
-| `set(key, value, ttl=...)` | `aset`            | write a value                                        |
-| `set_many(items, ttl=...)` | `aset_many`       | write several values                                 |
-| `delete(key)`              | `adelete`         | remove a key                                         |
-| `delete_many(keys)`        | `adelete_many`    | remove several keys                                  |
-| `clear()`                  | `aclear`          | remove everything in the store                       |
-| `get_or_compute(key, fn)`  | `aget_or_compute` | the value of a key, computed and stored on a miss    |
-| `memoize(...)`             | (decorates both)  | cache the results of a function                      |
-| `purge()`                  | `apurge`          | delete the expired entries, and count them           |
+| Method                     | Async twin        | What it does                                              |
+| -------------------------- | ----------------- | --------------------------------------------------------- |
+| `get(key, default=None)`   | `aget`            | the value of a key, or `default`                          |
+| `get_many(keys)`           | `aget_many`       | a `dict` of the keys that are hits, and their values      |
+| `contains(key)`            | `acontains`       | whether a key is a hit                                    |
+| `set(key, value, ttl=...)` | `aset`            | write a value                                             |
+| `set_many(items, ttl=...)` | `aset_many`       | write several values                                      |
+| `delete(key)`              | `adelete`         | remove a key                                              |
+| `delete_many(keys)`        | `adelete_many`    | remove several keys                                       |
+| `clear()`                  | `aclear`          | remove everything in the store                            |
+| `get_or_compute(key, fn)`  | `aget_or_compute` | the value of a key, computed and stored on a miss         |
+| `memoize(...)`             | (decorates both)  | cache the results of a function                           |
+| `purge()`                  | `apurge`          | delete the expired and unreadable entries, and count them |
 
 Like a store, a cache must be opened (`open`/`aopen`, or `with`/`async with`) before it is used:
 every method that accesses the store raises `RuntimeError` on a closed cache, also with an empty
@@ -43,14 +43,16 @@ What a cache guarantees, and where each guarantee stops. The
 
 | Property       | Guarantee                                                                                                                                                                                                                                     | Limits                                                                                                                                                                                                                                                    |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hit or miss    | A hit returns the stored value, as the codec of the store reads it back; an expired or absent key is a miss. A cached `None` can be told apart from a miss.                                                                                   | The expiry uses the wall clock of the machine. An expired entry stays in the store until it is purged or written again.                                                                                                                                   |
+| Hit or miss    | A hit returns the stored value, as the codec of the store reads it back; an expired, absent or unreadable key is a miss. A cached `None` can be told apart from a miss.                                                                       | The expiry uses the wall clock of the machine. An expired entry stays in the store until it is purged or written again.                                                                                                                                   |
+| Self-healing   | A bad entry affects its own key only, and a recomputation or a `purge` removes it.                                                                                                                                                            | A miss is logged as a warning on each read until then. The errors of the backend are not misses.                                                                                                                                                          |
 | No false hit   | Two memoized calls share a key only if their functions have the same module and qualified name, and their arguments are equal and of the same types. A lambda, a closure and a generator function are refused (the first two without `key=`). | **A function is identified by its name only**: wrappers made with `functools.wraps`, functions that capture nothing but have the same qualified name, and methods with `ignore=("self",)` can [share results](#limits). A custom `key=` is used as it is. |
 | Explicit keys  | An argument that cannot be encoded raises `TypeError`. It is left out of the key only if its parameter is named in `ignore`, or if `key=` computes the key.                                                                                   | None.                                                                                                                                                                                                                                                     |
 | Reads only     | `get`, `get_many` and `contains` never modify the store, so they also work on a read-only store.                                                                                                                                              | None.                                                                                                                                                                                                                                                     |
+| Read only      | On a read-only cache every method that writes, `purge` included, raises `PermissionError`.                                                                                                                                                    | `get_or_compute` computes the value without writing it.                                                                                                                                                                                                   |
 | One TTL rule   | `ttl` (else `default_ttl`) is `None` (never expires), `0` (delete) or positive. A negative or `NaN` value raises `ValueError`.                                                                                                                | None.                                                                                                                                                                                                                                                     |
 | Owns its store | `clear` clears the whole store.                                                                                                                                                                                                               | Do not give a cache a store that holds other data: nothing checks it.                                                                                                                                                                                     |
-| Reclaimable    | `purge` removes the expired entries and keeps the others.                                                                                                                                                                                     | It reads the whole store, and can delete an entry that another writer replaces meanwhile. It is automatic only with `auto_purge=True`, as in the default cache.                                                                                           |
-| Housekeeping   | An error of an automatic purge never makes a write that succeeded raise: it is logged as a warning.                                                                                                                                           | An explicit `purge` raises. An entry that cannot be decoded stops every purge at that point, until it is deleted, cleared or overwritten.                                                                                                                 |
+| Reclaimable    | `purge` removes the expired and unreadable entries and keeps the others.                                                                                                                                                                      | It reads the whole store (the keys, then the values), and can delete an entry that another writer replaces meanwhile. It is automatic only with `auto_purge=True`, as in the default cache.                                                               |
+| Housekeeping   | An error of an automatic purge never makes a write that succeeded raise: it is logged as a warning.                                                                                                                                           | An explicit `purge` raises.                                                                                                                                                                                                                               |
 
 ### Not Guaranteed
 
@@ -163,10 +165,7 @@ cache of `get_cache`, which `cached` uses, has `auto_purge=True`; `Cache()` does
 An error of an automatic purge does not make the write raise: it is logged as a warning, with its
 traceback. An explicit `purge` or `apurge` raises it.
 
-:warning: An entry that cannot be decoded, for example a pickle of a class that no longer exists,
-stops every purge at that point. Remove it with `delete` or `clear`, or overwrite it.
-
-`purge` (or `apurge`) deletes every expired entry and returns how many. It reads the whole store,
+`purge` (or `apurge`) deletes every expired or unreadable entry and returns how many. It reads the whole store,
 one batch at a time, so call it from time to time if many keys are written. An
 entry that another writer replaces while its batch is checked can be deleted.
 
@@ -181,6 +180,17 @@ entry that another writer replaces while its batch is checked can be deleted.
 1
 
 ```
+
+## Unreadable Entries
+
+An entry that the codec of the store cannot decode, for example a pickle of a class that was renamed
+or removed by an upgrade, is a miss. A read logs a warning and does not modify the store,
+`get_or_compute` computes the value and overwrites the entry, and `purge` deletes it. A read-only
+cache keeps it.
+
+:warning: `purge` also deletes the entries that another program could read, for example when several
+versions of your code, or several codecs, share a store. A store used directly, without a cache,
+[raises `DecodeError`](store.md#unreadable-values) instead.
 
 ## Values and Stores
 

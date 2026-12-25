@@ -623,7 +623,7 @@ class BaseStore(ABC):
         for batch in self._batches(self._iter_key_batches, _SCAN_BATCH_SIZE):
             yield from batch
 
-    async def akeys(self) -> AsyncIterator[str]:
+    async def akeys(self) -> AsyncGenerator[str]:
         """Async equivalent of :meth:`keys`."""
         validate_is_open(self)
         async with contextlib.aclosing(
