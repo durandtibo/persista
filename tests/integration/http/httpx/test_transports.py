@@ -336,3 +336,31 @@ def test_digest_auth_with_retry() -> None:
         response = client.get(server.url)
     assert response.status_code == 200
     assert server.requests[-1][1]["authorization"].startswith("Digest ")
+
+
+@httpx_available
+def test_cache_transport_ignored_headers_send_one_request(cache: Cache) -> None:
+    r"""Test that requests that differ by an ignored header only reach a
+    real server once."""
+    with run_server(Answer(body=b"ok")) as server:
+        transport = CacheTransport(
+            httpx.HTTPTransport(), cache=cache, ignore_headers=("x-request-id",)
+        )
+        with httpx.Client(transport=transport, timeout=10) as client:
+            for request_id in ("1", "2", "3"):
+                client.get(server.url, headers={"X-Request-ID": request_id})
+        assert [headers["x-request-id"] for _, headers, _ in server.requests] == ["1"]
+
+
+@httpx_available
+async def test_async_cache_transport_ignored_headers_send_one_request(cache: Cache) -> None:
+    r"""Test that async requests that differ by an ignored header only
+    reach a real server once."""
+    with run_server(Answer(body=b"ok")) as server:
+        transport = AsyncCacheTransport(
+            httpx.AsyncHTTPTransport(), cache=cache, ignore_headers=("x-request-id",)
+        )
+        async with httpx.AsyncClient(transport=transport, timeout=10) as client:
+            for request_id in ("1", "2"):
+                await client.get(server.url, headers={"X-Request-ID": request_id})
+        assert len(server.requests) == 1

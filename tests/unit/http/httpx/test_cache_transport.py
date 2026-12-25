@@ -25,6 +25,7 @@ if TYPE_CHECKING or is_httpx_available():
         entry_to_response,
         is_cacheable_request,
         is_cacheable_response,
+        normalize_header_names,
         read_raw_body,
         response_to_entry,
     )
@@ -384,3 +385,105 @@ async def test_async_cache_transport_aclose(cache: Cache) -> None:
 def test_cache_transport_without_httpx(name: str) -> None:
     with pytest.raises(RuntimeError, match=r"'httpx' package is required but not installed"):
         getattr(transports, name)(object(), cache=Cache())
+
+
+############################################
+#     Tests for normalize_header_names     #
+############################################
+
+
+def test_normalize_header_names() -> None:
+    names = ["X-Request-ID", "traceparent", "x-request-id"]
+    assert normalize_header_names(names, name="ignore_headers") == {"x-request-id", "traceparent"}
+
+
+def test_normalize_header_names_empty() -> None:
+    assert normalize_header_names((), name="ignore_headers") == frozenset()
+
+
+@pytest.mark.parametrize("names", ["x-a", 1, [1]])
+def test_normalize_header_names_wrong_type_raises(names: Any) -> None:
+    with pytest.raises(TypeError, match=r"ignore_headers must be a collection of str"):
+        normalize_header_names(names, name="ignore_headers")
+
+
+####################################
+#     Tests for ignore_headers     #
+####################################
+
+
+@httpx_available
+@pytest.mark.parametrize("ignored", ["x-id", "X-ID"])
+def test_build_cache_key_ignored_header(ignored: str) -> None:
+    first = httpx.Request("GET", URL, headers={"X-Id": "1"})
+    second = httpx.Request("GET", URL, headers={"x-id": "2"})
+    assert build_cache_key(first, ignore_headers=[ignored]) == build_cache_key(
+        second, ignore_headers=[ignored]
+    )
+
+
+@httpx_available
+def test_build_cache_key_ignored_header_absent() -> None:
+    with_header = httpx.Request("GET", URL, headers={"x-id": "1"})
+    assert build_cache_key(with_header, ignore_headers=("x-id",)) == build_cache_key(
+        httpx.Request("GET", URL), ignore_headers=("x-id",)
+    )
+
+
+@httpx_available
+def test_build_cache_key_other_header_differs() -> None:
+    first = httpx.Request("GET", URL, headers={"x-a": "1"})
+    second = httpx.Request("GET", URL, headers={"x-a": "2"})
+    assert build_cache_key(first, ignore_headers=("x-id",)) != build_cache_key(
+        second, ignore_headers=("x-id",)
+    )
+
+
+@httpx_available
+def test_build_cache_key_ignore_headers_str_raises() -> None:
+    with pytest.raises(TypeError, match=r"ignore_headers must be a collection of str"):
+        build_cache_key(httpx.Request("GET", URL), ignore_headers="x-id")
+
+
+@httpx_available
+@pytest.mark.parametrize("transport", ["CacheTransport", "AsyncCacheTransport"])
+def test_cache_transport_ignore_headers_str_raises(transport: str, cache: Cache) -> None:
+    cls = {"CacheTransport": CacheTransport, "AsyncCacheTransport": AsyncCacheTransport}[transport]
+    with pytest.raises(TypeError, match=r"ignore_headers must be a collection of str"):
+        cls(httpx.MockTransport(Handler()), cache=cache, ignore_headers="x-id")
+
+
+@httpx_available
+def test_cache_transport_ignore_headers_hit(cache: Cache) -> None:
+    handler = Handler()
+    with make_client(handler, cache, ignore_headers=iter(["X-Id"])) as client:
+        client.get(URL, headers={"x-id": "1"})
+        client.get(URL, headers={"x-id": "2"})
+        client.get(URL, headers={"x-id": "3"})
+    assert handler.count == 1
+
+
+@httpx_available
+def test_cache_transport_ignored_header_is_sent(cache: Cache) -> None:
+    sent = []
+
+    def handler(request: Any) -> Any:
+        sent.append(request.headers["x-id"])
+        return httpx.Response(200)
+
+    transport = CacheTransport(httpx.MockTransport(handler), cache=cache, ignore_headers=["x-id"])
+    with httpx.Client(transport=transport) as client:
+        client.get(URL, headers={"x-id": "1"})
+    assert sent == ["1"]
+
+
+@httpx_available
+async def test_async_cache_transport_ignore_headers_hit(cache: Cache) -> None:
+    handler = Handler()
+    transport = AsyncCacheTransport(
+        httpx.MockTransport(handler), cache=cache, ignore_headers=["x-id"]
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        await client.get(URL, headers={"x-id": "1"})
+        await client.get(URL, headers={"x-id": "2"})
+    assert handler.count == 1

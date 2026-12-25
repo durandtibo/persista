@@ -485,6 +485,8 @@ Behaviour changes:
 - A response from the cache has the URL, the `history`, the repeated headers and the raw body of
   the original. The entries written by the old clients are never hit again.
 - On a miss that can be cached, the whole body is read, also inside `client.stream`.
+- `CacheTransport`, `AsyncCacheTransport` and `build_cache_key` take a new keyword-only
+  `ignore_headers`: see [ignored headers](uguide/http.md#ignored-headers).
 - `RetryPolicy.replace` is removed: build a `RetryPolicy` with the values that you want.
 - A request is not retried when `Retry-After` exceeds `max_delay` (the response is returned): it was
   retried after `max_delay`. The exponential delay is now random, between one half and the whole of
