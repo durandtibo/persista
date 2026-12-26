@@ -1117,27 +1117,27 @@ guides of the sub-packages give their own properties: <a href="../store/#propert
 <tr>
 <td>One contract</td>
 <td>You can change the backend of a store, and so of a cache or a record store, without changing the calling code.</td>
-<td>A backend has <a href="../store/#limits-of-the-backends">its own limits</a>: most raise an error, but <code>PostgresStore</code> reads <code>-0.0</code> back as <code>0.0</code> and does not keep the order of the keys of a value.</td>
+<td>A backend has <a href="../store/#limits-of-the-backends">its own limits</a>: an input outside them raises an error.</td>
 </tr>
 <tr>
 <td>Sync and async parity</td>
 <td>Every operation of a store, a cache or a record store that touches the backend has a sync method and an <code>a</code>-prefixed twin with the same arguments, results and errors.</td>
-<td><code>persista.http.requests</code> is sync only. Many concurrent async calls can exceed the connection limit of <code>RedisStore</code>. Cancelling an async call that runs in a thread does not stop it.</td>
+<td>The async methods of a <code>RedisStore</code> run at most as many commands at once as the default executor has threads. Cancelling an async call that runs does not stop it.</td>
 </tr>
 <tr>
 <td>No silent wrong result</td>
 <td>An input that cannot be handled raises, and is not confused with another input.</td>
-<td>The exceptions are those of <code>PostgresStore</code> above, pairs of one batch of <code>set_batches</code> <a href="../store/#handling-conflicts">with the same key</a>, and memoized functions <a href="../cache/#limits">that have the same name</a>.</td>
+<td>The exception is memoized functions <a href="../cache/#limits">that have the same name</a>.</td>
 </tr>
 <tr>
 <td>Explicit lifecycle</td>
-<td>A constructor does not connect: <code>open</code>/<code>aopen</code> do. A closed store, cache or record store raises <code>RuntimeError</code> on every operation, also with an empty input.</td>
-<td>An iterator raises when it is first advanced. An HTTP client wrapper needs no <code>open</code>; once its <code>httpx</code> client is closed, it raises <code>RuntimeError</code>.</td>
+<td>A constructor does not connect: <code>open</code>/<code>aopen</code> do. A closed store, cache or record store raises <code>RuntimeError</code> on every operation, also with an empty input, before the arguments are checked.</td>
+<td>An iterator raises when it is first advanced. The HTTP transports need no <code>open</code>; a closed <code>httpx</code> client raises <code>RuntimeError</code>.</td>
 </tr>
 <tr>
 <td>Optional libraries stay optional and lazy</td>
-<td>Outside <code>persista.testing</code> (which needs <code>pytest</code>), importing a sub-package needs no optional library and imports none. A missing library is reported when it is used.</td>
-<td>The modules <code>persista.http.requests</code> and <code>persista.record.fake</code> import their library, if it is installed, when they are imported. The constructor of a store or of an HTTP client wrapper raises <code>RuntimeError</code> if its library is missing.</td>
+<td>Outside <code>persista.testing</code> (which needs <code>pytest</code>), importing a sub-package needs no optional library and imports none. A missing or broken library is reported when it is used.</td>
+<td>A library is imported with the first import of a class or function that needs it, such as <code>from persista.store import RedisStore</code>, or of its module (<code>persista.record.fake</code>). The constructor or the function raises <code>RuntimeError</code> if the library cannot be imported.</td>
 </tr>
 <tr>
 <td>Layered</td>
@@ -1146,8 +1146,13 @@ guides of the sub-packages give their own properties: <a href="../store/#propert
 </tr>
 <tr>
 <td>Secrets stay private</td>
-<td>The representations and the log messages of <code>persista</code> and the errors that it raises itself do not show the password of a URL or of a connection string. <code>to_uri</code> returns it.</td>
-<td>The errors of the libraries are not rewritten: an <code>httpx</code> or <code>requests</code> error can <a href="../http/#credentials-in-errors-and-logs">show the credentials of a URL</a>. Keys and values can appear in error messages, and cache keys in <code>DEBUG</code> log messages.</td>
+<td>The representations and the log messages of <code>persista</code> and the errors that it raises itself do not show the password of a URL or of a connection string.</td>
+<td>The errors of the libraries are not rewritten: an <code>httpx</code> error can <a href="../http/#credentials-in-errors-and-logs">show the credentials of a URL</a>. Keys and values can appear in error messages, and cache keys in <code>DEBUG</code> log messages.</td>
+</tr>
+<tr>
+<td>Small extension</td>
+<td>A new backend implements the primitives. A new codec implements four members and works with every backend.</td>
+<td>A codec name that a <code>FileStore</code> cannot use as an extension is refused by <code>FileStore</code>.</td>
 </tr>
 </tbody>
 </table>

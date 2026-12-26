@@ -678,34 +678,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#clients-for-httpx" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Clients for httpx
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Clients for httpx">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#async-client" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Async Client
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#retries" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -757,6 +729,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#what-is-cached" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Is Cached
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-identifies-a-cached-response" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -768,21 +751,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#requests-that-are-not-cached" class="md-nav__link">
+  <a href="#ignored-headers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Requests That Are Not Cached
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#responses-from-the-cache" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Responses From the Cache
+        Ignored Headers
       
     </span>
   </a>
@@ -791,17 +763,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#fetching-with-requests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fetching with requests
-      
-    </span>
-  </a>
   
 </li>
       
@@ -1229,34 +1190,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#clients-for-httpx" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Clients for httpx
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Clients for httpx">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#async-client" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Async Client
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#retries" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1308,6 +1241,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#what-is-cached" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Is Cached
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-identifies-a-cached-response" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1319,21 +1263,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#requests-that-are-not-cached" class="md-nav__link">
+  <a href="#ignored-headers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Requests That Are Not Cached
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#responses-from-the-cache" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Responses From the Cache
+        Ignored Headers
       
     </span>
   </a>
@@ -1342,17 +1275,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#fetching-with-requests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fetching with requests
-      
-    </span>
-  </a>
   
 </li>
       
@@ -1399,20 +1321,66 @@
 
 
 <h1 id="http-utilities">HTTP Utilities<a class="headerlink" href="#http-utilities" title="Permanent link">&para;</a></h1>
-<p><img alt="📖" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4d6.svg" title=":book:" /> This page describes the HTTP helpers in <code>persista.http.httpx</code> and
-<code>persista.http.requests</code>, which send requests with automatic retries on top of
-<a href="https://www.python-httpx.org/"><code>httpx</code></a> or <a href="https://requests.readthedocs.io/"><code>requests</code></a>.</p>
-<p><strong>Prerequisites:</strong> You'll need to know a bit of Python. Depending on which helper you use, you
-need the <code>requests</code> extra (<code>persista[requests]</code>) or the <code>httpx</code> extra (<code>persista[httpx]</code>)
+<p><img alt="📖" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/1f4d6.svg" title=":book:" /> This page describes the transports of <code>persista.http.httpx</code>, which add automatic retries and
+a response cache to a plain <a href="https://www.python-httpx.org/"><code>httpx</code></a> client.</p>
+<p><strong>Prerequisites:</strong> You'll need to know a bit of Python, and the <code>httpx</code> extra (<code>persista[httpx]</code>)
 installed.</p>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p><code>persista</code> adds retries to the HTTP library that your project already uses:</p>
-<ul>
-<li><code>persista.http.httpx</code>: <code>HttpClient</code> and <code>AsyncHttpClient</code>, wrappers around <code>httpx.Client</code> and
-  <code>httpx.AsyncClient</code>, for any HTTP method, with an optional response cache;</li>
-<li><code>persista.http.requests</code>: <code>fetch_response</code> and <code>create_session</code>, built on <code>requests</code>, which
-  retry <code>GET</code> requests only and have no cache.</li>
-</ul>
+<p><code>httpx</code> lets a client use a <em>transport</em>, the object that sends one request and returns one response.
+<code>persista</code> plugs into this extension point, so you keep the whole interface of <code>httpx</code>: every
+method (<code>get</code>, <code>head</code>, <code>stream</code>, <code>send</code>, ...) and option of the client keeps its meaning.</p>
+<table>
+<thead>
+<tr>
+<th>Transport</th>
+<th>Async twin</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RetryTransport</code></td>
+<td><code>AsyncRetryTransport</code></td>
+<td>send a failed request again</td>
+</tr>
+<tr>
+<td><code>CacheTransport</code></td>
+<td><code>AsyncCacheTransport</code></td>
+<td>serve a response from a <code>Cache</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each one wraps another transport, usually <code>httpx.HTTPTransport</code> (or <code>httpx.AsyncHTTPTransport</code>),
+does one thing, and works alone:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">CacheTransport</span><span class="p">,</span> <span class="n">RetryTransport</span>
+
+<span class="k">with</span> <span class="n">Cache</span><span class="p">(</span><span class="n">default_ttl</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
+    <span class="n">transport</span> <span class="o">=</span> <span class="n">CacheTransport</span><span class="p">(</span><span class="n">RetryTransport</span><span class="p">(</span><span class="n">httpx</span><span class="o">.</span><span class="n">HTTPTransport</span><span class="p">()),</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span><span class="n">transport</span><span class="o">=</span><span class="n">transport</span><span class="p">,</span> <span class="n">follow_redirects</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
+        <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">)</span>  <span class="c1"># fetched and cached</span>
+        <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">)</span>  <span class="c1"># served from the cache</span>
+</code></pre></div>
+<p>As with <code>httpx</code>, a 4xx or 5xx response does not raise: call <code>response.raise_for_status()</code>.</p>
+<p>The async client takes the async transports:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncCacheTransport</span><span class="p">,</span> <span class="n">AsyncRetryTransport</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+<span class="gp">... </span>    <span class="n">server</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">MockTransport</span><span class="p">(</span><span class="k">lambda</span> <span class="n">request</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">(</span><span class="mi">200</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="s2">"ok"</span><span class="p">))</span>
+<span class="gp">... </span>    <span class="k">async</span> <span class="k">with</span> <span class="n">Cache</span><span class="p">()</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
+<span class="gp">... </span>        <span class="n">transport</span> <span class="o">=</span> <span class="n">AsyncCacheTransport</span><span class="p">(</span><span class="n">AsyncRetryTransport</span><span class="p">(</span><span class="n">server</span><span class="p">),</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
+<span class="gp">... </span>        <span class="k">async</span> <span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">AsyncClient</span><span class="p">(</span><span class="n">transport</span><span class="o">=</span><span class="n">transport</span><span class="p">)</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
+<span class="gp">... </span>            <span class="k">return</span> <span class="p">(</span><span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://example.com"</span><span class="p">))</span><span class="o">.</span><span class="n">text</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+<span class="go">'ok'</span>
+</code></pre></div>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <code>httpx</code> ignores the proxy environment variables (<code>HTTPS_PROXY</code>, ...) when a transport is
+given. Proxies, <code>verify</code>, <code>cert</code> and <code>http2</code> are options of the inner transport, for example
+<code>httpx.HTTPTransport(proxy="http://localhost:3128", http2=True)</code>.</p>
 <h2 id="properties">Properties<a class="headerlink" href="#properties" title="Permanent link">&para;</a></h2>
 <p>What the HTTP helpers guarantee, and where each guarantee stops. The
 <a href="../package/">properties of the package</a> apply too.</p>
@@ -1426,69 +1394,44 @@ installed.</p>
 </thead>
 <tbody>
 <tr>
-<td>Transparent</td>
-<td>A request behaves as with the wrapped <code>httpx</code> client (timeout, headers, authentication) or <code>requests</code> session, plus retries and, with <code>httpx</code>, an optional cache.</td>
-<td>A 4xx or 5xx response raises <code>httpx.HTTPStatusError</code>. On a cache hit, nothing is sent: the response hooks of the client do not run and its cookies are not updated.</td>
+<td>The client <code>httpx</code></td>
+<td>Every method and option of the client keeps its meaning, with or without retries and cache.</td>
+<td>The proxy environment variables are not used with a transport. A miss that can be cached reads the whole body.</td>
 </tr>
 <tr>
 <td>Safe retries</td>
-<td>Only the idempotent methods are retried unless you say otherwise. The delay is never negative and at most <code>max_delay</code>.</td>
-<td>A method that HTTP defines as idempotent may not be on your server. <code>requests</code> retries <code>GET</code> only, and a session that you provide uses its own settings.</td>
+<td>Only the idempotent methods are retried by default, never sooner than the server asks.</td>
+<td>A method that HTTP defines as idempotent may not be on your server. An error raised while the body is read is not retried.</td>
+</tr>
+<tr>
+<td>Faithful cache</td>
+<td>A response from the cache has the URL, status, headers, content and <code>history</code> of the one that the server sent.</td>
+<td><code>extensions</code> (the HTTP version and reason phrase of the server) and <code>elapsed</code> are not those of the original.</td>
 </tr>
 <tr>
 <td>Sound cache</td>
-<td>A cached response is served only for a request with the same method, final URL, headers, body and redirect setting. A request with <code>auth</code> or URL credentials is not cached.</td>
-<td>A request authenticated by a header or a cookie is cached, under a key that contains them. The key does not describe the <a href="#requests-that-are-not-cached">transport</a> of the client, and <code>Cache-Control</code>, <code>ETag</code> and <code>Vary</code> are not interpreted.</td>
+<td>By default, a cached response is served only for a request with the same method, URL, headers and body.</td>
+<td>A header named in <code>ignore_headers</code> is not compared. The key does not describe the inner transport (proxy, TLS), and <code>Cache-Control</code>, <code>ETag</code> and <code>Vary</code> are not interpreted.</td>
 </tr>
 <tr>
-<td>Same response</td>
-<td>A response from the cache has the same status and content as the original, and its methods (<code>json</code>, <code>raise_for_status</code>) work.</td>
-<td><code>history</code>, <code>extensions</code> (so the HTTP version and the reason phrase of the server) and <code>elapsed</code> are not kept, repeated headers are joined, and the content is <a href="#responses-from-the-cache">stored decoded</a>.</td>
+<td>Usable cache</td>
+<td>The caller can name the headers that do not change the answer, with <code>ignore_headers</code>, so that such a request can still hit.</td>
+<td>Nothing checks that an ignored header does not change the answer.</td>
 </tr>
 </tbody>
 </table>
-<h2 id="clients-for-httpx">Clients for <code>httpx</code><a class="headerlink" href="#clients-for-httpx" title="Permanent link">&para;</a></h2>
-<p><code>HttpClient</code> has the <code>get</code>, <code>post</code>, <code>put</code>, <code>patch</code>, and <code>delete</code> methods, and <code>request</code> for any
-other method. Without a client, the wrapper creates an <code>httpx.Client</code> with the default settings of
-<code>httpx</code> and closes it at the end of the <code>with</code> block (or with <code>close</code>):</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">HttpClient</span>
-
-<span class="k">with</span> <span class="n">HttpClient</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
-    <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-    <span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
-</code></pre></div>
-<p>To set a base URL, headers, authentication, a proxy, or a default timeout, give your own client.
-The wrapper does not close it:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">HttpClient</span>
-
-<span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span><span class="n">base_url</span><span class="o">=</span><span class="s2">"https://jsonplaceholder.typicode.com"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span> <span class="k">as</span> <span class="n">httpx_client</span><span class="p">:</span>
-    <span class="n">client</span> <span class="o">=</span> <span class="n">HttpClient</span><span class="p">(</span><span class="n">httpx_client</span><span class="p">)</span>
-    <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/todos"</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="p">{</span><span class="s2">"title"</span><span class="p">:</span> <span class="s2">"example"</span><span class="p">})</span>
-    <span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
-</code></pre></div>
-<p>A request behaves as with the wrapped client: the arguments of a call (<code>timeout</code>, <code>headers</code>,
-<code>auth</code>, <code>follow_redirects</code>, ...) are passed to <code>httpx</code>, and the settings of the client apply to the
-others. The <code>timeout</code> applies to each attempt, not to the whole call. A 4xx or 5xx response raises
-<code>httpx.HTTPStatusError</code>; other responses are returned, including a redirect that is not followed.</p>
-<h3 id="async-client">Async Client<a class="headerlink" href="#async-client" title="Permanent link">&para;</a></h3>
-<p><code>AsyncHttpClient</code> is the async counterpart. It wraps an <code>httpx.AsyncClient</code>, is closed with
-<code>async with</code> (or <code>aclose</code>), and accesses the cache with its async (<code>a</code>-prefixed) methods:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncHttpClient</span>
-
-
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
-    <span class="k">async</span> <span class="k">with</span> <span class="n">AsyncHttpClient</span><span class="p">()</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
-        <span class="n">response</span> <span class="o">=</span> <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
-
-
-<span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
-</code></pre></div>
 <h2 id="retries">Retries<a class="headerlink" href="#retries" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">RetryTransport</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.retry</span><span class="w"> </span><span class="kn">import</span> <span class="n">RetryPolicy</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">answers</span> <span class="o">=</span> <span class="nb">iter</span><span class="p">([</span><span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">(</span><span class="mi">503</span><span class="p">),</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">(</span><span class="mi">200</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="s2">"ok"</span><span class="p">)])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">server</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">MockTransport</span><span class="p">(</span><span class="k">lambda</span> <span class="n">request</span><span class="p">:</span> <span class="nb">next</span><span class="p">(</span><span class="n">answers</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">transport</span> <span class="o">=</span> <span class="n">RetryTransport</span><span class="p">(</span><span class="n">server</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="n">RetryPolicy</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">max_delay</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span><span class="n">transport</span><span class="o">=</span><span class="n">transport</span><span class="p">)</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://example.com"</span><span class="p">)</span><span class="o">.</span><span class="n">text</span>
+<span class="go">'ok'</span>
+</code></pre></div>
+<p>The rules are those of <code>persista.http.retry.RetryPolicy</code>:</p>
 <table>
 <thead>
 <tr>
@@ -1520,125 +1463,99 @@ others. The <code>timeout</code> applies to each attempt, not to the whole call.
 </tr>
 </tbody>
 </table>
-<p>They are arguments of the constructors; <code>max_retries</code> and <code>retry_status_codes</code> can also be
-overridden for one call. An invalid value raises <code>TypeError</code> or <code>ValueError</code>.</p>
+<p>To change them for one request, pass a policy in its extensions:</p>
+<div class="highlight"><pre><span></span><code><span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">extensions</span><span class="o">=</span><span class="p">{</span><span class="s2">"persista_retry"</span><span class="p">:</span> <span class="n">RetryPolicy</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="mi">0</span><span class="p">)})</span>
+</code></pre></div>
 <h3 id="which-requests-are-retried">Which Requests Are Retried<a class="headerlink" href="#which-requests-are-retried" title="Permanent link">&para;</a></h3>
 <p>A request is sent again after:</p>
 <ul>
 <li>a response whose status is in <code>retry_status_codes</code>;</li>
 <li>a transport error (<code>httpx.TransportError</code>): a timeout, a network or proxy error, or an invalid
   response of the server. <code>httpx.UnsupportedProtocol</code> and <code>httpx.LocalProtocolError</code> are not
-  retried, and neither are the other errors (for example <code>httpx.TooManyRedirects</code>).</li>
+  retried.</li>
 </ul>
 <p>Only the methods in <code>retry_methods</code> are retried. By default these are the idempotent methods: a
 <code>POST</code> or <code>PATCH</code> request that failed may have been applied by the server, so it is sent once. Add
 them if your API accepts it (for example with an idempotency key):</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">HttpClient</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.retry</span><span class="w"> </span><span class="kn">import</span> <span class="n">IDEMPOTENT_METHODS</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.retry</span><span class="w"> </span><span class="kn">import</span> <span class="n">IDEMPOTENT_METHODS</span><span class="p">,</span> <span class="n">RetryPolicy</span>
 
-<span class="n">client</span> <span class="o">=</span> <span class="n">HttpClient</span><span class="p">(</span><span class="n">retry_methods</span><span class="o">=</span><span class="n">IDEMPOTENT_METHODS</span> <span class="o">|</span> <span class="p">{</span><span class="s2">"POST"</span><span class="p">})</span>
+<span class="n">policy</span> <span class="o">=</span> <span class="n">RetryPolicy</span><span class="p">(</span><span class="n">retry_methods</span><span class="o">=</span><span class="n">IDEMPOTENT_METHODS</span> <span class="o">|</span> <span class="p">{</span><span class="s2">"POST"</span><span class="p">})</span>
 </code></pre></div>
 <p>A request whose body can only be read once is never retried: an iterator or a file passed as
 <code>content</code> or <code>data</code>, and any <code>files</code> upload. Pass <code>bytes</code>, <code>str</code>, <code>json</code>, or a form (<code>data</code> as a
 mapping) to allow retries.</p>
-<p>After the last attempt, its transport error is raised, or its response is handled like any
-response (<code>httpx.HTTPStatusError</code> for a 4xx or 5xx status).</p>
+<p>After the last attempt, its response is returned or its transport error is raised. A transport
+receives one request per redirect, and each one has its own retries. The <code>timeout</code> applies to each
+attempt, not to the whole call.</p>
 <h3 id="delay-between-attempts">Delay Between Attempts<a class="headerlink" href="#delay-between-attempts" title="Permanent link">&para;</a></h3>
-<p>If the response has a <code>Retry-After</code> header, a number of seconds or an HTTP date, the client waits
-that long. Otherwise (no response, no header, or a value that cannot be read), it waits
-<code>2 ** (n - 1)</code> seconds before the retry <code>n</code>: 1, 2, 4, ... The delay is always between <code>0</code> and
-<code>max_delay</code>: a negative number or a date in the past gives no delay, and a longer delay is cut to
-<code>max_delay</code>.</p>
-<p>The rules are those of <code>persista.http.retry.RetryPolicy</code>.</p>
+<p>If the response has a <code>Retry-After</code> header (a number of seconds or an HTTP date), the transport
+waits that long. If the header asks for more than <code>max_delay</code>, the request is <strong>not</strong> retried, and
+the response is returned: a request is never sent again sooner than the server asks. Without a
+header (or with one that cannot be read), the delay before the retry <code>n</code> is a random number between
+one half and the whole of <code>2 ** (n - 1)</code> seconds, at most <code>max_delay</code>.</p>
 <h2 id="caching">Caching<a class="headerlink" href="#caching" title="Permanent link">&para;</a></h2>
-<p>Pass an open <code>Cache</code> (see the <a href="../cache/">caching user guide</a>) to cache successful responses.
-Caching is opt-in per HTTP method via <code>cacheable_methods</code>, which defaults to <code>{"GET"}</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">HttpClient</span>
-
-<span class="k">with</span> <span class="n">Cache</span><span class="p">(</span><span class="n">default_ttl</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span> <span class="k">as</span> <span class="n">cache</span><span class="p">,</span> <span class="n">HttpClient</span><span class="p">(</span><span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
-    <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">)</span>  <span class="c1"># fetched and cached</span>
-    <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">)</span>  <span class="c1"># served from the cache</span>
+<p>Give <code>CacheTransport</code> an open <code>Cache</code> (see the <a href="../cache/">caching user guide</a>). The methods in
+<code>cacheable_methods</code>, by default <code>("GET",)</code>, are cached. The transport does not close the cache.</p>
+<p>To send one request without the cache:</p>
+<div class="highlight"><pre><span></span><code><span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">extensions</span><span class="o">=</span><span class="p">{</span><span class="s2">"persista_cache"</span><span class="p">:</span> <span class="kc">False</span><span class="p">})</span>
 </code></pre></div>
-<p>Only 2xx responses are cached. A client that is closed raises <code>RuntimeError</code>, even for a request
-whose response is in the cache.</p>
+<h3 id="what-is-cached">What Is Cached<a class="headerlink" href="#what-is-cached" title="Permanent link">&para;</a></h3>
+<p>The responses with a 2xx status, and the permanent redirects (301 and 308), without a <code>Set-Cookie</code>
+header. A temporary redirect (302, 307) is sent again on every call, and only its target is cached.</p>
+<p>An entry keeps the status, the list of header pairs and the raw body as the server sent it, so a
+response from the cache is the same: repeated headers stay separate, a compressed body is decoded by
+the client as usual, and <code>client.stream</code> works. The body is kept in base64, so any codec works,
+also JSON. On a miss that can be cached, the whole body is read before the response is returned,
+also inside <code>client.stream</code>.</p>
 <h3 id="what-identifies-a-cached-response">What Identifies a Cached Response<a class="headerlink" href="#what-identifies-a-cached-response" title="Permanent link">&para;</a></h3>
-<p>The cache key is computed from the request that <code>client.build_request</code> builds, so a cached response
-is served only for a request with the same:</p>
+<p>The transport receives the final request, after the <code>base_url</code>, the cookies and the <code>auth</code> of the
+client. A cached response is served only for a request with the same:</p>
 <ul>
 <li>method;</li>
-<li>final URL, including the <code>base_url</code> and the query parameters of the client and of the call;</li>
-<li>headers, including those set on the client and the cookies (of the client and of the call);</li>
-<li>body (<code>content</code>, <code>data</code>, or <code>json</code>);</li>
-<li>redirect setting (<code>follow_redirects</code>).</li>
+<li>URL, with its query parameters;</li>
+<li>headers, including the <code>Authorization</code> header of <code>auth</code> and the cookies, except the
+  <a href="#ignored-headers">ignored ones</a>;</li>
+<li>body.</li>
 </ul>
-<p>For example, two clients with different <code>Authorization</code> headers can share a cache without seeing
-each other's responses. A server that sets a cookie changes the next request of the same client,
-which is then a cache miss.</p>
-<h3 id="requests-that-are-not-cached">Requests That Are Not Cached<a class="headerlink" href="#requests-that-are-not-cached" title="Permanent link">&para;</a></h3>
-<p>The request is sent, and the cache is neither read nor written, when:</p>
-<ul>
-<li>it has an <code>auth</code>, set on the client or passed to the call (pass <code>auth=None</code> to disable the <code>auth</code>
-  of the client for a call), or credentials in its URL (<code>https://user:password@host</code>);</li>
-<li>its body is streamed: an iterator or a file passed as <code>content</code>, or a <code>files</code> upload;</li>
-<li>the client has request event hooks, which can change the request after the key is computed;</li>
-<li>the call passes <code>extensions</code>, which can change how the request is sent.</li>
-</ul>
-<p>On a cache hit nothing is sent, so the response event hooks of the client are not called and a
-<code>Set-Cookie</code> header of the cached response does not update its cookies.</p>
-<p>The key does not describe the transport of the client (proxy, TLS settings, custom transport), nor
-what a subclass of the client adds when it sends a request: do not share a cache between clients
-for which these change the response. The <code>Cache-Control</code>, <code>ETag</code>, and <code>Vary</code> headers are not
-interpreted.</p>
-<h3 id="responses-from-the-cache">Responses From the Cache<a class="headerlink" href="#responses-from-the-cache" title="Permanent link">&para;</a></h3>
-<p>A cache hit reconstructs an <code>httpx.Response</code> with the status code, headers, and content of the
-original, and with the request of the current call, so <code>json()</code> and <code>raise_for_status()</code> work as
-on the original response. The content is stored decoded: the <code>content-encoding</code>, <code>content-length</code>,
-and <code>transfer-encoding</code> headers of the original are not kept, and <code>content-length</code> is the length of
-the decoded content. Transport details are not kept either (for example <code>history</code>, <code>extensions</code>,
-and <code>elapsed</code>), and repeated headers are joined into one.</p>
-<h2 id="fetching-with-requests">Fetching with <code>requests</code><a class="headerlink" href="#fetching-with-requests" title="Permanent link">&para;</a></h2>
-<p><code>fetch_response</code> (in <code>persista.http.requests</code>) fetches a URL with a <code>GET</code> request and returns a
-<code>requests.Response</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.requests</span><span class="w"> </span><span class="kn">import</span> <span class="n">fetch_response</span>
-
-<span class="n">response</span> <span class="o">=</span> <span class="n">fetch_response</span><span class="p">(</span>
-    <span class="s2">"https://jsonplaceholder.typicode.com/todos/1"</span><span class="p">,</span>
-    <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-    <span class="n">max_retries</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="n">response</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
+<p>So an authenticated request is cached, under a key that contains its credentials, and two users do
+not see each other's responses. The cache then holds authenticated responses: protect it like the
+data of the server. The <code>Cache-Control</code>, <code>ETag</code>, and <code>Vary</code> headers are not interpreted.</p>
+<p>A request is not cached if its body is a one-shot stream (an iterator, a file or a <code>files</code> upload).</p>
+<p>The key does not describe the inner transport (proxy, TLS settings): do not share a cache between
+clients for which it changes the response. A read-only cache serves the hits, and the misses are not
+written. A closed cache raises <code>RuntimeError</code>.</p>
+<h3 id="ignored-headers">Ignored Headers<a class="headerlink" href="#ignored-headers" title="Permanent link">&para;</a></h3>
+<p>A header that changes on each call, such as the <code>x-request-id</code> or <code>traceparent</code> that a tracing
+library adds, gives each request its own key, so it never hits. Name such headers in
+<code>ignore_headers</code> (case-insensitive). They are still sent to the server:</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">CacheTransport</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">calls</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">def</span><span class="w"> </span><span class="nf">handler</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="n">calls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="p">[</span><span class="s2">"x-request-id"</span><span class="p">])</span>
+<span class="gp">... </span>    <span class="k">return</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">(</span><span class="mi">200</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="s2">"ok"</span><span class="p">)</span>
+<span class="gp">...</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">Cache</span><span class="p">()</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">transport</span> <span class="o">=</span> <span class="n">CacheTransport</span><span class="p">(</span>
+<span class="gp">... </span>        <span class="n">httpx</span><span class="o">.</span><span class="n">MockTransport</span><span class="p">(</span><span class="n">handler</span><span class="p">),</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">ignore_headers</span><span class="o">=</span><span class="p">(</span><span class="s2">"x-request-id"</span><span class="p">,)</span>
+<span class="gp">... </span>    <span class="p">)</span>
+<span class="gp">... </span>    <span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span><span class="n">transport</span><span class="o">=</span><span class="n">transport</span><span class="p">)</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
+<span class="gp">... </span>        <span class="k">for</span> <span class="n">request_id</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"1"</span><span class="p">,</span> <span class="s2">"2"</span><span class="p">]:</span>
+<span class="gp">... </span>            <span class="n">_</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://example.com"</span><span class="p">,</span> <span class="n">headers</span><span class="o">=</span><span class="p">{</span><span class="s2">"x-request-id"</span><span class="p">:</span> <span class="n">request_id</span><span class="p">})</span>
+<span class="gp">...</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">calls</span>
+<span class="go">['1']</span>
 </code></pre></div>
-<p><code>fetch_response</code> calls <code>response.raise_for_status()</code>, so a 4xx or 5xx response raises a
-<code>requests.HTTPError</code>. Pass <code>headers</code> to set custom request headers, or <code>session</code> to reuse an
-existing <code>requests.Session</code> (otherwise a temporary session is created and closed automatically).
-With a <code>session</code>, its retry settings apply and the retry arguments of the call are ignored.</p>
-<p><code>create_session</code> builds the <code>requests.Session</code> that <code>fetch_response</code> uses; use it directly if you
-need to issue several requests with the same retry behavior:</p>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.requests</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_session</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">session</span> <span class="o">=</span> <span class="n">create_session</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">max_delay</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
-</code></pre></div>
-<p>The retries differ from those of the <code>httpx</code> clients in these points:</p>
-<ul>
-<li>only <code>GET</code> requests are retried, and this cannot be changed;</li>
-<li>the errors that are retried are the connection and read errors of <code>urllib3</code>;</li>
-<li>there is no delay before the first retry without a <code>Retry-After</code> header, then
-  <code>backoff_factor * (2 ** (n - 1))</code> seconds before the retry <code>n</code>;</li>
-<li><code>urllib3</code> does not know if a streamed body can be read again: do not send a generator as the body
-  of a <code>GET</code> request;</li>
-<li>there is no cache.</li>
-</ul>
-<p>As for <code>httpx</code>, the default status codes are <code>429</code>, <code>500</code>, <code>502</code>, <code>503</code>, and <code>504</code>, a
-<code>Retry-After</code> header is a number of seconds or an HTTP date, and the delay is between <code>0</code> and
-<code>max_delay</code> (60 seconds by default).</p>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> Ignoring a header that changes the answer (such as <code>Authorization</code>, <code>Cookie</code> or
+<code>Accept-Language</code>) gives a wrong hit, for example the response of one user served to another.</p>
 <h2 id="credentials-in-errors-and-logs">Credentials in Errors and Logs<a class="headerlink" href="#credentials-in-errors-and-logs" title="Permanent link">&para;</a></h2>
 <p>The log messages of <code>persista</code> show a URL without its username and password; the query string is
-kept. The errors of <code>httpx</code> and <code>requests</code> are not rewritten: their messages (for example the one of
-the error raised for a 4xx or 5xx response, which quotes the URL with its password) and the
-<code>request</code> and <code>response</code> objects that they carry can contain the credentials of a URL, and the
-request headers. The loggers of these libraries can show URLs too (<code>httpx</code> logs each request at the
-<code>INFO</code> level). Prefer the <code>auth</code> argument to credentials in a URL, and take care when you log an
-error.</p>
+kept. The errors of <code>httpx</code> are not rewritten: their messages (for example the one raised by
+<code>raise_for_status</code>, which quotes the URL with its password) and the <code>request</code> and <code>response</code> objects
+that they carry can contain the credentials of a URL, and the request headers. The loggers of
+<code>httpx</code> can show URLs too (<code>httpx</code> logs each request at the <code>INFO</code> level). Prefer the <code>auth</code>
+argument to credentials in a URL, and take care when you log an error.</p>
 <h2 id="api-reference">API Reference<a class="headerlink" href="#api-reference" title="Permanent link">&para;</a></h2>
 <p>See the <a href="../../refs/http/">reference documentation</a> for the full API.</p>
 

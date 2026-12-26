@@ -1371,7 +1371,8 @@ synchronous and <code>a</code>-prefixed asynchronous methods on every store:</p>
   <code>pickle</code> (<code>SQLiteStore(path, codec=PickleCodec())</code>) to keep Python types</li>
 <li>A namespace for each <code>RedisStore</code>, so that several stores can share a Redis database</li>
 <li>The same <code>filter</code> on every backend and codec, which returns the matching values by key</li>
-<li>Optional drivers imported only when a store is opened</li>
+<li>Optional drivers imported only with the store that needs them
+  (<a href="uguide/package/#properties">when a driver is imported</a>)</li>
 <li>Configurable conflict handling on writes (<code>"raise"</code>, <code>"skip"</code>, <code>"overwrite"</code>, <code>"merge"</code>)</li>
 </ul>
 <p><a href="uguide/store/">Learn more →</a></p>
@@ -1384,11 +1385,12 @@ synchronous and <code>a</code>-prefixed asynchronous methods on every store:</p>
 </ul>
 <p><a href="uguide/cache/">Learn more →</a></p>
 <h3 id="http-utilities">🌐 <strong>HTTP Utilities</strong><a class="headerlink" href="#http-utilities" title="Permanent link">&para;</a></h3>
-<p>Automatic retries on top of <code>httpx</code> or <code>requests</code>:</p>
+<p>Automatic retries on top of <code>httpx</code>:</p>
 <ul>
-<li><code>HttpClient</code>/<code>AsyncHttpClient</code>: wrappers around <code>httpx.Client</code>/<code>httpx.AsyncClient</code> that retry
-  idempotent requests with a bounded delay, with optional response caching via a <code>Cache</code></li>
-<li><code>fetch_response</code>/<code>create_session</code> (<code>requests</code>): the same for <code>GET</code> requests, without a cache</li>
+<li><code>RetryTransport</code>: retries idempotent requests with a bounded delay, never sooner than the server
+  asks</li>
+<li><code>CacheTransport</code>: serves responses from a <code>Cache</code></li>
+<li>Both are transports of a plain <code>httpx</code> client, and have async twins</li>
 </ul>
 <p><a href="uguide/http/">Learn more →</a></p>
 <h3 id="records">🧾 <strong>Records</strong><a class="headerlink" href="#records" title="Permanent link">&para;</a></h3>

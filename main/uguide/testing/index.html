@@ -1194,7 +1194,7 @@ tests based on whether an optional dependency is installed.</p>
 of <code>persista</code> itself.</p>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
 <p>Several <code>persista</code> stores and utilities depend on optional packages (<code>duckdb</code>, <code>faker</code>,
-<code>httpx</code>, <code>lmdb</code>, <code>psycopg</code>, <code>redis</code>, <code>requests</code>, <code>rich</code>, <code>urllib3</code>). <code>persista.testing.fixtures</code>
+<code>httpx</code>, <code>lmdb</code>, <code>psycopg</code>, <code>redis</code>, <code>rich</code>). <code>persista.testing.fixtures</code>
 exposes, for each of these, a pair of <code>pytest</code> markers:</p>
 <ul>
 <li><code>&lt;dep&gt;_available</code>: skip the test unless <code>&lt;dep&gt;</code> is installed</li>
@@ -1217,7 +1217,7 @@ similarly for the other optional dependencies.</p>
 </tr>
 <tr>
 <td>Optional dependencies</td>
-<td><code>persista.utils.imports</code> has <code>is_&lt;name&gt;_available</code> and <code>check_&lt;name&gt;</code> for every optional library. Neither imports the library.</td>
+<td><code>persista.utils.imports</code> has <code>is_&lt;name&gt;_available</code> and <code>check_&lt;name&gt;</code> for every optional library. Both import it, so a broken one counts as missing.</td>
 </tr>
 <tr>
 <td>Testing stays in tests</td>
@@ -1225,9 +1225,9 @@ similarly for the other optional dependencies.</p>
 </tr>
 </tbody>
 </table>
-<p>A mark tells whether a library is installed, not whether a server that it talks to is reachable.</p>
+<p>A mark tells whether a library can be imported, not whether a server that it talks to is reachable.</p>
 <h2 id="checking-for-an-optional-dependency">Checking for an Optional Dependency<a class="headerlink" href="#checking-for-an-optional-dependency" title="Permanent link">&para;</a></h2>
-<p><code>is_&lt;name&gt;_available</code> returns whether a library is installed, and <code>check_&lt;name&gt;</code> raises
+<p><code>is_&lt;name&gt;_available</code> returns whether a library can be imported, and <code>check_&lt;name&gt;</code> raises
 <code>RuntimeError</code>, with the command that installs it, if it is not:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_lmdb</span><span class="p">,</span> <span class="n">is_lmdb_available</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">if</span> <span class="n">is_lmdb_available</span><span class="p">():</span>
@@ -1261,8 +1261,8 @@ when a required optional dependency is missing:</p>
         <span class="n">LmdbStore</span><span class="p">(</span><span class="s2">"/tmp/lmdb_store"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="available-markers">Available Markers<a class="headerlink" href="#available-markers" title="Permanent link">&para;</a></h2>
-<p>Markers are provided for: <code>duckdb</code>, <code>faker</code>, <code>httpx</code>, <code>lmdb</code>, <code>psycopg</code>, <code>redis</code>, <code>requests</code>,
-<code>rich</code>, and <code>urllib3</code>. Import them directly from <code>persista.testing.fixtures</code>, for example:</p>
+<p>Markers are provided for: <code>duckdb</code>, <code>faker</code>, <code>httpx</code>, <code>lmdb</code>, <code>psycopg</code>, <code>redis</code>,
+and <code>rich</code>. Import them directly from <code>persista.testing.fixtures</code>, for example:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.testing.fixtures</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">duckdb_available</span><span class="p">,</span>
     <span class="n">psycopg_available</span><span class="p">,</span>

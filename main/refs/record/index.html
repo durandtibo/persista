@@ -1127,6 +1127,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#persista.record.equality.is_unordered_value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_unordered_value
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1161,6 +1172,17 @@
     <span class="md-ellipsis">
       
         closed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persista.record.store.RecordStore.read_only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_only
       
     </span>
   </a>
@@ -1963,6 +1985,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#persista.record.equality.is_unordered_value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        is_unordered_value
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1997,6 +2030,17 @@
     <span class="md-ellipsis">
       
         closed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persista.record.store.RecordStore.read_only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_only
       
     </span>
   </a>
@@ -2489,11 +2533,11 @@ automatically derive a stable UUID from the metadata.</p>
   list, are shared with the caller and are not read-only. Do not
   modify them.</li>
 <li>Two records are equal if they have the same <code>id</code> and their
-  metadata are equal with <code>==</code>, like two <code>dict</code> (so
-  <code>{"x": 1}</code> equals <code>{"x": True}</code>). The identifiers of
-  :meth:<code>from_metadata</code> and the analyses of
-  :mod:<code>persista.record.analysis</code> use the stricter equality of
-  :mod:<code>persista.record.equality</code>.</li>
+  metadata are equal as
+  :func:<code>persista.store.predicate.values_equal</code> compares them, like
+  the filters and the analyses: <code>1</code> equals <code>1.0</code> and a list equals
+  a tuple, but <code>1</code> does not equal <code>True</code>. A record with <code>NaN</code> is
+  equal to itself only.</li>
 <li>A record is hashed by its <code>id</code>, so it can be used in a set or as a
   key of a <code>dict</code>, whatever its metadata contains.</li>
 <li>A record can be pickled and copied (<code>copy.copy</code> and
@@ -2549,6 +2593,29 @@ read-only view; the original mapping is left untouched.</p>
             </td>
             <td>
                   <code><span title="dict">dict</span>()</code>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>id</code> is not a <code>str</code>.</p>
+              </div>
             </td>
           </tr>
       </tbody>
@@ -2615,9 +2682,9 @@ encoding of the metadata (see :mod:<code>persista.record.equality</code>),
 the same in any process. Equal metadata give the same <code>id</code>: the
 order of the keys does not matter and <code>1</code> equals <code>1.0</code>.
 Different metadata give different ids: for example <code>1</code>, <code>"1"</code>
-and <code>True</code> differ, and so do a list and a tuple. A JSON store
-reads a tuple back as a list, so the metadata that it returns
-for a record with a tuple give another <code>id</code>.</p>
+and <code>True</code> differ. A list and a tuple give the same <code>id</code>, so
+the metadata that a JSON store returns, with lists for the tuples,
+give the <code>id</code> of the metadata that were written.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -2950,6 +3017,7 @@ filter. Any iterable is accepted; it is consumed once.</p>
       dataclass
    (persista.record.record.Record)" href="#persista.record.Record">Record</a></span><span class="p">],</span>
     <span class="n">metadata_key</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
     <span class="n">lower</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">upper</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="persista.record.Record
@@ -2967,11 +3035,13 @@ filter. Any iterable is accepted; it is consumed once.</p>
 <code>metadata_key</code> with a value within the specified range
 <code>[lower, upper]</code> (inclusive on both ends).  Either bound can be
 set to <code>None</code> to indicate no constraint on that side.  If both
-bounds are <code>None</code>, all records that contain <code>metadata_key</code> are
-returned.  Records missing <code>metadata_key</code> are always excluded.</p>
-<p>The bounds are compared with the order of Python (<code>&lt;</code> and <code>&gt;</code>),
-not with the equality of the filters: for example, <code>True</code> is
-ordered as <code>1</code>.</p>
+bounds are <code>None</code>, all records that have a value for
+<code>metadata_key</code> are returned.  Records missing <code>metadata_key</code>,
+or whose value is <code>None</code> (an absent value) or <code>NaN</code> (not
+ordered), are always excluded.</p>
+<p>The bounds are compared with the order of Python (<code>&gt;=</code> and
+<code>&lt;=</code>), not with the equality of the filters: for example, <code>True</code>
+is ordered as <code>1</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3260,8 +3330,8 @@ filter. Any iterable is accepted; it is consumed once.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The accepted values, in any iterable, consumed once.
-Python itself merges <code>1</code> and <code>True</code> in a set: use a list
+                <p>The accepted values, in any iterable except a <code>str</code>
+or <code>bytes</code>, consumed once. Python itself merges <code>1</code> and <code>True</code> in a set: use a list
 to accept both.</p>
               </div>
             </td>
@@ -3331,6 +3401,30 @@ to accept both.</p>
     </table>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>values</code> is a <code>str</code> or <code>bytes</code>, which would
+be read as its characters or bytes.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
 <details class="example" open>
   <summary>Example</summary>
   <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span><span class="p">,</span> <span class="n">filter_by_metadata_values</span>
@@ -3384,7 +3478,9 @@ to accept both.</p>
 <code>metadata_key</code> by default, or descending order if
 <code>reverse=True</code>.  Records that do not contain <code>metadata_key</code>
 in their metadata are placed at the end of the result by default,
-or removed entirely if <code>keep_missing=False</code>.</p>
+or removed entirely if <code>keep_missing=False</code>.  A value of <code>None</code>
+is an absent value, and <code>NaN</code> is not ordered: these records are
+treated in the same way.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3446,8 +3542,9 @@ Any iterable is accepted; it is consumed once.</p>
             <td>
               <div class="doc-md-description">
                 <p>If <code>True</code> (the default), records without
-<code>metadata_key</code> in their metadata are kept and placed at
-the end of the result.  If <code>False</code>, they are excluded
+<code>metadata_key</code> in their metadata (or with <code>None</code> or
+<code>NaN</code>) are kept, in their order, at the end of the
+result.  If <code>False</code>, they are excluded
 from the result entirely.</p>
               </div>
             </td>
@@ -3630,6 +3727,7 @@ its input, and each accepts any iterable of records, consumed once.</p>
   
       dataclass
   " href="#persista.record.Record">Record</a></span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
     <span class="n">n_sample_values</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">3</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]</span>
 </code></pre></div>
@@ -4104,7 +4202,7 @@ be negative.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If a metadata value contains an object that cannot be
+                <p>If <code>top_k</code> is not an <code>int</code>, or if a metadata value contains an object that cannot be
 compared (see :mod:<code>persista.record.equality</code>).</p>
               </div>
             </td>
@@ -4326,7 +4424,7 @@ added. Must be in <code>(0, 1)</code>.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If the metadata of a record contains an object that
+                <p>If <code>expected_record_count</code> is not an <code>int</code>, or if the metadata of a record contains an object that
 cannot be compared (see :mod:<code>persista.record.equality</code>).</p>
               </div>
             </td>
@@ -5163,6 +5261,16 @@ Must be positive and evenly divide <code>num_hashes</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>num_hashes</code> or <code>num_bands</code> is not an <code>int</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                   <code><span title="ValueError">ValueError</span></code>
             </td>
             <td>
@@ -5240,11 +5348,9 @@ field holding another record's <code>id</code> (e.g. a <code>"parent_id"</code> 
 a chunk pointing back at the document it was split from). This
 detects dangling references: values of <code>reference_key</code> that do
 not match any <code>id</code> present in <code>records</code>.</p>
-<p>This requires two passes over <code>records</code> (once to collect all
-ids, once to check references). <code>records</code> is materialized into a
-list up front if it is not already one, so a single-use generator
-or iterator works too, at the cost of holding all records in
-memory at once.</p>
+<p><code>records</code> is read once, so a single-use generator or iterator
+works too. The records are not kept: only their ids and references
+are, since every id is needed before a reference is checked.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -5401,7 +5507,7 @@ number <code>1</code> for the id <code>"1"</code>, matches no record.</p>
     <span class="n">stats</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">],</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">title</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">=</span> <span class="s2">"Metadata Report"</span><span class="p">,</span>
-    <span class="n">console</span><span class="p">:</span> <span class="n"><span title="rich.console.Console">Console</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">console</span><span class="p">:</span> <span class="n"><span title="persista.utils.fallback.rich.rich_console.Console">Console</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
 </code></pre></div>
 
@@ -5459,7 +5565,7 @@ correctly.</p>
             <td>
               <div class="doc-md-description">
                 <p>Panel title shown above the report, at the top-left of
-the panel border.</p>
+the panel border. Displayed as it is, not as rich markup.</p>
               </div>
             </td>
             <td>
@@ -5471,7 +5577,7 @@ the panel border.</p>
                 <code>console</code>
             </td>
             <td>
-                  <code><span title="rich.console.Console">Console</span> | None</code>
+                  <code><span title="persista.utils.fallback.rich.rich_console.Console">Console</span> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5579,15 +5685,14 @@ Defaults to the shared rich console via <code>get_console()</code>.</p>
 <p>The identifiers derived by :meth:<code>persista.record.Record.from_metadata</code>
 and the analyses of :mod:<code>persista.record.analysis</code> use this equality. It
 is the canonical encoding of :mod:<code>persista.utils.canonical</code>, with the
-numbers encoded by their value:</p>
+values encoded as :func:<code>persista.store.predicate.values_equal</code>, which
+the filters and <code>Record.__eq__</code> use, compares them:</p>
 <ul>
 <li><code>1</code>, <code>"1"</code> and <code>True</code> are three different values;</li>
-<li><code>1</code> and <code>1.0</code> are equal, and so are <code>0.0</code> and <code>-0.0</code>, as for the
-  filters (:func:<code>persista.store.predicate.values_equal</code>);</li>
+<li><code>1</code> and <code>1.0</code> are equal, and so are <code>0.0</code> and <code>-0.0</code>;</li>
 <li>the order of the keys of a <code>dict</code> does not matter;</li>
-<li>a <code>list</code> and a <code>tuple</code> are different values, and so are a <code>set</code> and
-  a <code>frozenset</code>. The filters compare them as the arrays and the sets of
-  JSON, which does not tell them apart;</li>
+<li>a <code>list</code> and a <code>tuple</code> with equal items are equal, and so are a
+  <code>set</code> and a <code>frozenset</code>: JSON does not tell them apart;</li>
 <li><code>NaN</code> is equal to nothing, so a value that contains it raises
   <code>ValueError</code>;</li>
 <li>only <code>None</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>str</code>, <code>bytes</code>, <code>list</code>,
@@ -5899,6 +6004,100 @@ recursion limit of Python.</p>
 
 </div>
 
+<div class="doc doc-object doc-function">
+
+
+<h3 id="persista.record.equality.is_unordered_value" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.record.equality.is_unordered_value</span>
+
+
+<a href="#persista.record.equality.is_unordered_value" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">is_unordered_value</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="bool">bool</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Indicate whether a metadata value has no place in an order.</p>
+<p>The range filter and the sort of the records leave such a value out,
+as they leave out a record without the key.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>value</code>
+            </td>
+            <td>
+                  <code><span title="typing.Any">Any</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The value to check.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>True</code> if <code>value</code> is <code>None</code>, which is an absent value, or a</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>float</code> <code>NaN</code>, which is not ordered.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="example" open>
+  <summary>Example</summary>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.equality</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_unordered_value</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">is_unordered_value</span><span class="p">(</span><span class="kc">None</span><span class="p">),</span> <span class="n">is_unordered_value</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">)),</span> <span class="n">is_unordered_value</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="go">(True, True, False)</span>
+</code></pre></div>
+</details>
+
+    </div>
+
+</div>
+
 
 
   </div>
@@ -6091,6 +6290,31 @@ does not connect to the underlying backend.</p>
           </tr>
       </tbody>
     </table>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="persista.record.store.RecordStore.read_only" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">persista.record.store.RecordStore.read_only</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#persista.record.store.RecordStore.read_only" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">read_only</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Indicate whether the underlying store rejects every
+write.</p>
 
     </div>
 
@@ -6391,8 +6615,8 @@ does not connect to the underlying backend.</p>
 
 <a href="#persista.record.store.RecordStore.aiter_batches" class="headerlink" title="Permanent link">&para;</a></h4>
 <div class="doc-signature highlight"><pre><span></span><code><span class="nf">aiter_batches</span><span class="p">(</span>
-    <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.AsyncIterator">AsyncIterator</span></span><span class="p">[</span><span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="persista.record.Record
+    <span class="o">*</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.AsyncGenerator">AsyncGenerator</span></span><span class="p">[</span><span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="persista.record.Record
 
 
   
@@ -6421,7 +6645,7 @@ does not connect to the underlying backend.</p>
   </span>
 
 <a href="#persista.record.store.RecordStore.akeys" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">akeys</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.AsyncIterator">AsyncIterator</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">akeys</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.AsyncGenerator">AsyncGenerator</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -6512,8 +6736,8 @@ does not connect to the underlying backend.</p>
   
       dataclass
    (persista.record.record.Record)" href="#persista.record.Record">Record</a></span><span class="p">],</span>
-    <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
+    <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">,</span>
     <span class="n">on_conflict</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="persista.store.OnConflict
 
 
@@ -6582,7 +6806,7 @@ does not connect to the underlying backend.</p>
   </span>
 
 <a href="#persista.record.store.RecordStore.avalues" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">avalues</span><span class="p">(</span><span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.AsyncIterator">AsyncIterator</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="persista.record.Record
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">avalues</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.AsyncGenerator">AsyncGenerator</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="persista.record.Record
 
 
   
@@ -7078,6 +7302,16 @@ match. Calling with no arguments returns all records.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
+                  <code>DecodeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a payload that is read cannot be decoded.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                   <code><span title="RuntimeError">RuntimeError</span></code>
             </td>
             <td>
@@ -7189,6 +7423,29 @@ match. Calling with no arguments returns all records.</p>
     </table>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>DecodeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a stored payload cannot be decoded.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
     </div>
 
 </div>
@@ -7234,7 +7491,8 @@ match. Calling with no arguments returns all records.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The record IDs to look up.</p>
+                <p>The record IDs to look up. Any iterable is
+accepted, and it is consumed once.</p>
               </div>
             </td>
             <td>
@@ -7303,6 +7561,50 @@ match. Calling with no arguments returns all records.</p>
     </table>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>DecodeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a stored payload cannot be decoded.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="RuntimeError">RuntimeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the store is closed.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>record_ids</code> is a single <code>str</code>, or if an ID
+is not a <code>str</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
     </div>
 
 </div>
@@ -7316,7 +7618,7 @@ match. Calling with no arguments returns all records.</p>
 
 <a href="#persista.record.store.RecordStore.iter_batches" class="headerlink" title="Permanent link">&para;</a></h4>
 <div class="doc-signature highlight"><pre><span></span><code><span class="nf">iter_batches</span><span class="p">(</span>
-    <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.Iterator">Iterator</span></span><span class="p">[</span><span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="persista.record.Record
 
 
@@ -7414,6 +7716,29 @@ batch. Must be a positive integer.</p>
             <td>
               <div class="doc-md-description">
                 <p>batch may contain fewer than <code>batch_size</code> records.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>DecodeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a stored payload cannot be decoded.</p>
               </div>
             </td>
           </tr>
@@ -7596,6 +7921,17 @@ batch. Must be a positive integer.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
+                  <code>DecodeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>on_conflict</code> is <code>"merge"</code> and an existing
+payload cannot be decoded.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                   <code><span title="KeyError">KeyError</span></code>
             </td>
             <td>
@@ -7642,8 +7978,8 @@ batch. Must be a positive integer.</p>
   
       dataclass
    (persista.record.record.Record)" href="#persista.record.Record">Record</a></span><span class="p">],</span>
-    <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
+    <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">,</span>
     <span class="n">on_conflict</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="persista.store.OnConflict
 
 
@@ -7659,8 +7995,10 @@ batch. Must be a positive integer.</p>
 mini-batches.</p>
 <p>This is the streaming equivalent of :meth:<code>set_many</code>: it
 consumes <code>records</code> lazily and writes at most <code>batch_size</code>
-records at a time. Records of one batch that share an <code>id</code> are
-resolved as by :meth:<code>set_many</code>.</p>
+records at a time, with
+:meth:<code>persista.store.BaseStore.set_batches</code>. Records that share
+an <code>id</code>, in one batch or in two, are resolved with
+<code>on_conflict</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -7704,9 +8042,8 @@ resolved as by :meth:<code>set_many</code>.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The maximum number of records to write per
-underlying :meth:<code>set_many</code> call. Must be a positive
-integer.</p>
+                <p>The maximum number of records to write at a
+time. Must be a positive integer.</p>
               </div>
             </td>
             <td>
@@ -7753,6 +8090,17 @@ offending batch is written, not upfront.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
+                  <code>DecodeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>on_conflict</code> is <code>"merge"</code> and an existing
+payload cannot be decoded.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                   <code><span title="KeyError">KeyError</span></code>
             </td>
             <td>
@@ -7770,6 +8118,16 @@ offending batch is written, not upfront.</p>
               <div class="doc-md-description">
                 <p>If the store is closed, also with an empty
 input.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="TypeError">TypeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>batch_size</code> is not an <code>int</code>.</p>
               </div>
             </td>
           </tr>
@@ -7909,6 +8267,17 @@ meaning of each option.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
+                  <code>DecodeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>on_conflict</code> is <code>"merge"</code> and an existing
+payload cannot be decoded.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                   <code><span title="KeyError">KeyError</span></code>
             </td>
             <td>
@@ -7945,7 +8314,7 @@ once in <code>records</code>. Nothing is written.</p>
 
 
 <a href="#persista.record.store.RecordStore.values" class="headerlink" title="Permanent link">&para;</a></h4>
-<div class="doc-signature highlight"><pre><span></span><code><span class="nf">values</span><span class="p">(</span><span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.Iterator">Iterator</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="persista.record.Record
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">values</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">32</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="collections.abc.Iterator">Iterator</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="persista.record.Record
 
 
   
@@ -8029,6 +8398,29 @@ always yielded one at a time.</p>
             <td>
               <div class="doc-md-description">
                 <p>same order as :meth:<code>iter_batches</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code>DecodeError</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a stored payload cannot be decoded.</p>
               </div>
             </td>
           </tr>

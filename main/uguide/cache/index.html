@@ -689,6 +689,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#unreadable-entries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreadable Entries
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#values-and-stores" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1284,6 +1295,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#unreadable-entries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreadable Entries
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#values-and-stores" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1504,6 +1526,11 @@ is a miss, as if it had never been set.</p>
 <td>(decorates both)</td>
 <td>cache the results of a function</td>
 </tr>
+<tr>
+<td><code>purge()</code></td>
+<td><code>apurge</code></td>
+<td>delete the expired and unreadable entries, and count them</td>
+</tr>
 </tbody>
 </table>
 <p>Like a store, a cache must be opened (<code>open</code>/<code>aopen</code>, or <code>with</code>/<code>async with</code>) before it is used:
@@ -1523,18 +1550,33 @@ input.</p>
 <tbody>
 <tr>
 <td>Hit or miss</td>
-<td>A hit returns the stored value, as the codec of the store reads it back; an expired or absent key is a miss. A cached <code>None</code> can be told apart from a miss.</td>
-<td>The expiry uses the wall clock of the machine. A read that finds an expired entry deletes its key, so it can remove a value that another writer stores between the read and the deletion.</td>
+<td>A hit returns the stored value, as the codec of the store reads it back; an expired, absent or unreadable key is a miss. A cached <code>None</code> can be told apart from a miss.</td>
+<td>The expiry uses the wall clock of the machine. An expired entry stays in the store until it is purged or written again.</td>
+</tr>
+<tr>
+<td>Self-healing</td>
+<td>A bad entry affects its own key only, and a recomputation or a <code>purge</code> removes it.</td>
+<td>A miss is logged as a warning on each read until then. The errors of the backend are not misses.</td>
 </tr>
 <tr>
 <td>No false hit</td>
-<td>Two memoized calls share a key only if their functions have the same module and qualified name, and their arguments are equal and of the same types.</td>
-<td><strong>A function is identified by its name only</strong>: closures, lambdas, wrappers made with <code>functools.wraps</code> and methods with <code>ignore=("self",)</code> can <a href="#limits">share results</a>. A custom <code>key=</code> is used as it is.</td>
+<td>Two memoized calls share a key only if their functions have the same module and qualified name, and their arguments are equal and of the same types. A lambda, a closure and a generator function are refused (the first two without <code>key=</code>).</td>
+<td><strong>A function is identified by its name only</strong>: wrappers made with <code>functools.wraps</code>, functions that capture nothing but have the same qualified name, and methods with <code>ignore=("self",)</code> can <a href="#limits">share results</a>. A custom <code>key=</code> is used as it is.</td>
 </tr>
 <tr>
 <td>Explicit keys</td>
 <td>An argument that cannot be encoded raises <code>TypeError</code>. It is left out of the key only if its parameter is named in <code>ignore</code>, or if <code>key=</code> computes the key.</td>
 <td>None.</td>
+</tr>
+<tr>
+<td>Reads only</td>
+<td><code>get</code>, <code>get_many</code> and <code>contains</code> never modify the store, so they also work on a read-only store.</td>
+<td>None.</td>
+</tr>
+<tr>
+<td>Read only</td>
+<td>On a read-only cache every method that writes, <code>purge</code> included, raises <code>PermissionError</code>.</td>
+<td><code>get_or_compute</code> computes the value without writing it.</td>
 </tr>
 <tr>
 <td>One TTL rule</td>
@@ -1546,12 +1588,23 @@ input.</p>
 <td><code>clear</code> clears the whole store.</td>
 <td>Do not give a cache a store that holds other data: nothing checks it.</td>
 </tr>
+<tr>
+<td>Reclaimable</td>
+<td><code>purge</code> removes the expired and unreadable entries and keeps the others.</td>
+<td>It reads the whole store (the keys, then the values), and can delete an entry that another writer replaces meanwhile. It is automatic only with <code>auto_purge=True</code>, as in the default cache.</td>
+</tr>
+<tr>
+<td>Housekeeping</td>
+<td>An error of an automatic purge never makes a write that succeeded raise: it is logged as a warning.</td>
+<td>An explicit <code>purge</code> raises.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="not-guaranteed">Not Guaranteed<a class="headerlink" href="#not-guaranteed" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Concurrent misses on the same key can compute the value several times.</li>
-<li>There is no size limit, and an expired entry stays in the store until its key is read again.</li>
+<li>There is no size limit on the entries that have not expired. Without <code>auto_purge</code>, an expired
+  entry stays in the store until it is overwritten or <code>purge</code> deletes it.</li>
 <li>A miss of a memoized call returns the computed value, a hit its codec round trip: a tuple stored
   with the <code>json</code> codec comes back as a list.</li>
 <li>The limits of the <a href="../store/#limits-of-the-backends">backing store</a> apply.</li>
@@ -1639,12 +1692,39 @@ to <code>None</code>. The same rule applies to <code>default_ttl</code> and to e
 <span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"greeting"</span><span class="p">,</span> <span class="s2">"salut"</span><span class="p">,</span> <span class="n">ttl</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
 <span class="gt">Traceback (most recent call last):</span>
 <span class="c">...</span>
-<span class="gr">ValueError</span>: <span class="n">ttl must be None, 0 or positive, got -1</span>
+<span class="gr">ValueError</span>: <span class="n">ttl must be greater than or equal to 0, got -1</span>
 </code></pre></div>
 <p>The expiry is a Unix timestamp, so it also applies to the processes that share a persistent store.
-It is checked when an entry is read. <strong>An expired entry stays in the store until its key is read
-again</strong> (or deleted, overwritten, or the cache cleared): there is no background eviction. A cache
-that writes many keys that are never read again therefore grows until it is cleared.</p>
+It is checked when an entry is read. A read never modifies the store: <strong>an expired entry stays in the
+store until it is deleted, overwritten, purged, or the cache cleared</strong>. There is no background
+eviction, so a cache that writes many keys grows until it is purged or cleared.</p>
+<p>With <code>auto_purge=True</code>, the writes purge the cache themselves: a write calls <code>purge</code> once the number
+of entries written since the last purge exceeds the number of entries that survived it, and at least
+1,024. The cost per write is constant on average, and the store holds at most about twice the entries
+that have not expired (or 1,024 more). The write that triggers the purge waits for it. The default
+cache of <code>get_cache</code>, which <code>cached</code> uses, has <code>auto_purge=True</code>; <code>Cache()</code> does not by default.</p>
+<p>An error of an automatic purge does not make the write raise: it is logged as a warning, with its
+traceback. An explicit <code>purge</code> or <code>apurge</code> raises it.</p>
+<p><code>purge</code> (or <code>apurge</code>) deletes every expired or unreadable entry and returns how many. It reads the whole store,
+one batch at a time, so call it from time to time if many keys are written. An
+entry that another writer replaces while its batch is checked can be deleted.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">Cache</span><span class="p">()</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">ttl</span><span class="o">=</span><span class="mf">0.001</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.01</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">purge</span><span class="p">()</span>
+<span class="go">1</span>
+</code></pre></div>
+<h2 id="unreadable-entries">Unreadable Entries<a class="headerlink" href="#unreadable-entries" title="Permanent link">&para;</a></h2>
+<p>An entry that the codec of the store cannot decode, for example a pickle of a class that was renamed
+or removed by an upgrade, is a miss. A read logs a warning and does not modify the store,
+<code>get_or_compute</code> computes the value and overwrites the entry, and <code>purge</code> deletes it. A read-only
+cache keeps it.</p>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <code>purge</code> also deletes the entries that another program could read, for example when several
+versions of your code, or several codecs, share a store. A store used directly, without a cache,
+<a href="../store/#unreadable-values">raises <code>DecodeError</code></a> instead.</p>
 <h2 id="values-and-stores">Values and Stores<a class="headerlink" href="#values-and-stores" title="Permanent link">&para;</a></h2>
 <p>By default, <code>Cache</code> stores entries in an <code>InMemoryStore</code> with the
 <a href="../store/#values-and-codecs"><code>PickleCodec</code></a>: any value that can be pickled is cached, a hit returns
@@ -1658,8 +1738,9 @@ a generator, a lock, or an instance of a class defined inside a function, raises
 </code></pre></div>
 <p>The codec of the backing store decides which values can be cached. For example, a cache over
 <code>InMemoryStore()</code>, which uses <code>JsonCodec</code>, returns a tuple as a list and rejects a set.
-<code>NullStore</code>, which disables caching, also uses <code>JsonCodec</code>: it rejects the values that JSON cannot
-represent, although it does not keep them.</p>
+<code>NullStore</code>, which disables caching, also uses <code>JsonCodec</code> by default: it rejects the values that
+JSON cannot represent, although it does not keep them. To disable the default cache, which pickles
+its values, use <code>Cache(NullStore(codec=PickleCodec()))</code>.</p>
 <p>Pass any other <code>BaseStore</code> to persist cached values, e.g. to share a cache across processes with
 <code>RedisStore</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
@@ -1668,11 +1749,6 @@ represent, although it does not keep them.</p>
 <span class="n">cache</span> <span class="o">=</span> <span class="n">Cache</span><span class="p">(</span><span class="n">RedisStore</span><span class="p">(</span><span class="s2">"redis://localhost:6379/0"</span><span class="p">,</span> <span class="n">namespace</span><span class="o">=</span><span class="s2">"cache"</span><span class="p">),</span> <span class="n">default_ttl</span><span class="o">=</span><span class="mi">300</span><span class="p">)</span>
 </code></pre></div>
 <p><code>clear</code> clears the whole store, so give a cache a namespace of its own.</p>
-<p>After async calls on a cache over a <code>RedisStore</code>, close it with <code>await cache.aclose()</code> (or
-<code>async with</code>): <code>close</code> raises <code>RuntimeError</code> while the async client of the store is open, that is,
-until the event loop that used it is closed by <code>aclose</code> or shuts down, as it does at the end of
-<code>asyncio.run</code>. The same holds for a cache given to <code>AsyncHttpClient</code>. See
-<a href="../store/#event-loops-and-closing">event loops and closing</a>.</p>
 <h2 id="distinguishing-a-cache-miss-from-a-cached-none">Distinguishing a Cache Miss from a Cached <code>None</code><a class="headerlink" href="#distinguishing-a-cache-miss-from-a-cached-none" title="Permanent link">&para;</a></h2>
 <p><code>get</code>/<code>aget</code> return <code>None</code> both when a key is missing and when the cached value is itself <code>None</code>,
 so <code>cache.get("key") is None</code> alone can't tell the two apart. Pass a <code>default</code> (like
@@ -1854,10 +1930,11 @@ not depend on the instance. Otherwise, build the key from what identifies the in
 an object, such as <code>some_dict.get</code>, cannot be identified and need <code>key</code>.</p>
 <h3 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h3>
 <ul>
-<li>A function is identified by its name only. Two functions with the same module and qualified name,
-  such as two closures returned by the same function or two lambdas of the same scope, <strong>share their
-  results</strong>; so do all the scripts run as <code>__main__</code> that share a persistent store. Give such
-  functions a <code>key</code>.</li>
+<li>A function is identified by its name only, so a lambda or a closure (a function that uses a
+  variable of an enclosing function) raises <code>TypeError</code> without <code>key</code>: another one can have the same
+  name and return other results. Two other functions with the same module and qualified name still
+  <strong>share their results</strong>, as do all the scripts run as <code>__main__</code> that share a persistent store.</li>
+<li>A generator function, sync or async, raises <code>TypeError</code>: a generator cannot be cached.</li>
 <li>A wrapper made with <code>functools.wraps</code> has the name of the function that it wraps: memoizing both,
   or two such wrappers of one function, shares their results.</li>
 <li>A bound method, such as <code>loader.path</code>, is a method too: the object is an argument. It raises
@@ -1869,7 +1946,8 @@ an object, such as <code>some_dict.get</code>, cannot be identified and need <co
 <li>A miss returns the computed result, and a hit what the codec of the store reads back: with the
   <code>json</code> codec, a tuple is computed as a tuple and read back as a list.</li>
 <li>Concurrent misses on the same call can run the function several times.</li>
-<li>There is no size limit, and an expired entry stays in the store until its key is read again.</li>
+<li>There is no size limit, and an expired entry stays in the store until it is overwritten or
+  <a href="#time-to-live"><code>purge</code></a> deletes it.</li>
 </ul>
 <h2 id="shared-default-cache-cached">Shared Default Cache: <code>cached</code><a class="headerlink" href="#shared-default-cache-cached" title="Permanent link">&para;</a></h2>
 <p>For simple cases, <code>cached</code> avoids creating and threading a <code>Cache</code> instance through your code. It is
@@ -1901,6 +1979,9 @@ calls <code>get_cache</code> on every call, so this also affects the functions t
 <span class="go">60</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">set_cache</span><span class="p">(</span><span class="n">previous</span><span class="p">)</span>  <span class="c1"># restore the previous default cache</span>
 </code></pre></div>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> The default cache is shared by the whole process: do not close it. In particular, do not
+use <code>with get_cache(): ...</code>, which closes it on exit. Every function decorated with <code>cached</code> then
+raises <code>RuntimeError</code>, until the cache is opened again or replaced with <code>set_cache</code>.</p>
 <h2 id="building-a-cache-from-a-configuration">Building a Cache from a Configuration<a class="headerlink" href="#building-a-cache-from-a-configuration" title="Permanent link">&para;</a></h2>
 <p><code>persista</code> has no factory classes. To describe a cache in a configuration, use <code>resolve_object</code> from
 <a href="https://github.com/durandtibo/coola"><code>coola.factory</code></a>: the <code>_target_</code> key is the fully qualified

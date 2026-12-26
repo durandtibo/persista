@@ -766,6 +766,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#optional-libraries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional Libraries
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#argument-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Argument Checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#stores" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -837,6 +859,17 @@
     <span class="md-ellipsis">
       
         Backends
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#async-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Async Methods
       
     </span>
   </a>
@@ -1225,6 +1258,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#optional-libraries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional Libraries
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#argument-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Argument Checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#stores" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1296,6 +1351,17 @@
     <span class="md-ellipsis">
       
         Backends
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#async-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Async Methods
       
     </span>
   </a>
@@ -1416,8 +1482,8 @@ between, or use two environments. Make a copy of your data first.</p>
 <td>read as it is</td>
 </tr>
 <tr>
-<td><code>PostgresStore</code></td>
-<td>read as it is; see the two exceptions below</td>
+<td><code>PostgresStore</code> (JSON)</td>
+<td>read after you change the type of the column (see below)</td>
 </tr>
 <tr>
 <td><code>PickleSQLiteStore</code>, <code>PickleLmdbStore</code></td>
@@ -1463,16 +1529,21 @@ between, or use two environments. Make a copy of your data first.</p>
 </table>
 <ul>
 <li><strong>PostgreSQL.</strong> An existing table must have exactly the columns <code>key TEXT PRIMARY KEY</code> and
-  <code>value</code> (<code>JSONB</code>, or <code>BYTEA</code> with a <code>PickleCodec</code>): a table with other columns, which was accepted
-  before, is rejected. A key of more than 2692 UTF-8 bytes is listed by <code>keys</code> and by the iterations
-  and removed by <code>clear</code>, but the methods that take a key reject it.</li>
+  <code>value</code> (<code>JSON</code>, or <code>BYTEA</code> with a <code>PickleCodec</code>): a table with other columns, which was accepted
+  before, is rejected. A JSON table of the old version has a <code>JSONB</code> column. Change it once, with the
+  name of your table:
+  <code>ALTER TABLE store ALTER COLUMN value TYPE json USING value::text::json</code>. An integer filter now
+  uses a B-tree index on <code>((value-&gt;&gt;'&lt;field&gt;'))</code>, as a string filter does: drop a GIN index on
+  <code>value</code> before the <code>ALTER TABLE</code>, which fails with it. A key of more than 2692 UTF-8 bytes is
+  listed by <code>keys</code> and by the iterations and removed by <code>clear</code>, but the methods that take a key
+  reject it.</li>
 <li><strong>NaN and infinity.</strong> A JSON value that the old version stored with <code>NaN</code> or an infinity is
   read, but writing it back, also through <code>on_conflict="merge"</code>, raises <code>ValueError</code>.</li>
-<li><strong>File stores on a case-insensitive file system</strong> (the default of macOS and Windows). An old file
-  such as <code>User.json</code> occupies the name of the key <code>user</code>: this key reads as missing, and writing it
-  raises <code>ValueError</code> until the file is renamed or removed.</li>
+<li><strong>File stores on a case-insensitive file system</strong> (the default of macOS). An old file
+  such as <code>User.json</code> is not listed, but the file system gives it to the key <code>user</code>, which reads it
+  and overwrites it. Rename or remove these files before you use the directory.</li>
 <li><strong>Mixed versions.</strong> Do not let the two versions write the same data at the same time. In
-  PostgreSQL, their advisory locks differ, so they do not exclude each other.</li>
+  PostgreSQL, the old version takes advisory locks that the new one ignores.</li>
 </ul>
 <h2 id="packaging-and-utilities">Packaging and Utilities<a class="headerlink" href="#packaging-and-utilities" title="Permanent link">&para;</a></h2>
 <table>
@@ -1497,25 +1568,83 @@ between, or use two environments. Make a copy of your data first.</p>
 </tr>
 <tr>
 <td>the modules <code>persista.utils.imports.&lt;name&gt;</code></td>
-<td><code>persista.utils.imports</code>, now one module</td>
+<td><code>persista.utils.imports</code></td>
 </tr>
 <tr>
 <td><code>persista.utils.asyncio</code> (<code>EmptyAsyncIterator</code>)</td>
 <td>an async generator of your own</td>
+</tr>
+<tr>
+<td><code>persista.utils.path.prepare_store_path</code></td>
+<td><code>coola.utils.path.sanitize_path</code>, then <code>Path.mkdir</code></td>
 </tr>
 </tbody>
 </table>
 <p><code>rich</code> got the functions <code>is_rich_available</code> and <code>check_rich</code>, and <code>persista.testing.fixtures</code> the
 marks <code>rich_available</code> and <code>rich_not_available</code>. The markers of the other libraries did not change:
 <code>persista.testing.fixtures.lmdb_available</code> is still a <code>pytest</code> mark. Only the decorators of the same
-name in <code>persista.utils.imports</code> are gone.</p>
+name in <code>persista.utils.imports</code> are gone. The marks <code>requests_available</code> and
+<code>requests_not_available</code> are removed with the HTTP client that used <code>requests</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.utils.imports</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_duckdb</span><span class="p">,</span> <span class="n">is_duckdb_available</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">if</span> <span class="n">is_duckdb_available</span><span class="p">():</span>  <span class="c1"># replaces the @duckdb_available decorator</span>
 <span class="gp">... </span>    <span class="k">pass</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">check_duckdb</span><span class="p">()</span>  <span class="c1"># raises RuntimeError if duckdb is missing</span>
 </code></pre></div>
-<p>Importing a subpackage of <code>persista</code> (except <code>persista.testing</code>) imports no optional library: a
-driver is imported when it is first used.</p>
+<p>Importing a subpackage of <code>persista</code> (except <code>persista.testing</code>) imports no optional library. The
+<a href="../uguide/package/#properties">properties of the package</a> say when a driver is imported.</p>
+<h2 id="optional-libraries">Optional Libraries<a class="headerlink" href="#optional-libraries" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A store, an HTTP client or <code>print_metadata_stats_report</code> now imports its library when it is
+  imported from its package, not when it is first used.</li>
+<li><code>is_&lt;name&gt;_available</code> imports the library, so a broken installation counts as missing, and
+  importing <code>persista.testing.fixtures</code> imports every installed one.</li>
+<li><code>persista.utils.lazy</code> (<code>LazyModule</code>, <code>lazy_import</code>) is removed.</li>
+</ul>
+<h2 id="argument-checks">Argument Checks<a class="headerlink" href="#argument-checks" title="Permanent link">&para;</a></h2>
+<ul>
+<li>The checks of integers, ranges and <code>on_conflict</code> use <code>coola.validation</code>: the exception types are
+  the same (<code>TypeError</code>, <code>ValueError</code>), but the messages changed.</li>
+<li>A <code>bool</code>, a float or another type is refused for every integer setting (<code>batch_size</code>,
+  <code>max_retries</code>, <code>top_k</code>, <code>num_hashes</code>, ...), and a <code>bool</code> for <code>ttl</code>.</li>
+<li><code>persista.store.validation.validate_batch_size</code> is removed.</li>
+<li><code>on_conflict</code> is exactly <code>"raise"</code>, <code>"skip"</code>, <code>"overwrite"</code> or <code>"merge"</code>: the case and the
+  surrounding spaces are no longer ignored, and <code>persista.store.validation.normalize_on_conflict</code> is
+  removed.</li>
+<li>A <code>Record</code> whose <code>id</code> is not a <code>str</code> raises <code>TypeError</code> when it is built.</li>
+<li>A closed store, cache or record store raises <code>RuntimeError</code> before its arguments are checked.</li>
+<li>The functions that validate an argument or a state are named <code>validate_*</code>, not <code>check_*</code>:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Old</th>
+<th>New</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>persista.store.validation.check_is_open</code></td>
+<td><code>persista.store.validation.validate_is_open</code></td>
+</tr>
+<tr>
+<td><code>persista.cache.memoize.check_memoize_options</code></td>
+<td><code>persista.cache.memoize.validate_memoize_options</code></td>
+</tr>
+<tr>
+<td><code>persista.store.codec.check_is_dict</code></td>
+<td><code>persista.store.codec.validate_is_dict</code></td>
+</tr>
+<tr>
+<td><code>persista.store.codec.check_json_content</code></td>
+<td><code>persista.store.codec.validate_json_content</code></td>
+</tr>
+<tr>
+<td><code>persista.store.sql.check_table_layout</code></td>
+<td><code>persista.store.sql.validate_table_layout</code></td>
+</tr>
+</tbody>
+</table>
+<p>The <code>check_&lt;library&gt;</code> functions of <code>persista.utils.imports</code> keep their names.</p>
 <h2 id="stores">Stores<a class="headerlink" href="#stores" title="Permanent link">&para;</a></h2>
 <h3 id="removed-classes-functions-and-modules">Removed Classes, Functions and Modules<a class="headerlink" href="#removed-classes-functions-and-modules" title="Permanent link">&para;</a></h3>
 <table>
@@ -1605,7 +1734,7 @@ driver is imported when it is first used.</p>
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span><span class="p">,</span> <span class="n">PickleCodec</span><span class="p">,</span> <span class="n">SQLiteStore</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_batch_size</span>  <span class="c1"># not from persista.store</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store.validation</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_key</span>  <span class="c1"># not from persista.store</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">SQLiteStore</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">,</span> <span class="n">codec</span><span class="o">=</span><span class="n">PickleCodec</span><span class="p">())</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>  <span class="c1"># PickleSQLiteStore</span>
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"tags"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"python"</span><span class="p">}})</span>
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span>
@@ -1622,6 +1751,7 @@ driver is imported when it is first used.</p>
 <h3 id="calls-that-changed">Calls That Changed<a class="headerlink" href="#calls-that-changed" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>on_conflict</code> is keyword-only in <code>set</code>, <code>set_many</code>, <code>set_batches</code> and their async twins.</li>
+<li><code>batch_size</code> is keyword-only in <code>values</code>, <code>iter_batches</code>, <code>set_batches</code> and their async twins.</li>
 <li><code>filter</code> and <code>afilter</code> return a <code>dict</code> that maps each key to its value, not a list of values. Use
   <code>list(store.filter(...).values())</code> for the old result.</li>
 <li>The options added to the constructors (<code>codec</code>, <code>read_only</code>, <code>namespace</code>) are keyword-only, as are
@@ -1648,6 +1778,22 @@ driver is imported when it is first used.</p>
   not a <code>dict</code> raises <code>TypeError</code>. <code>NaN</code>, infinity, a lone surrogate and a value that contains
   itself raise <code>ValueError</code>. A write checks every value before it writes anything.</li>
 <li>A store never returns or keeps your object: mutating it does not change the stored value.</li>
+<li>A read, an iteration or a <code>merge</code> of a payload that cannot be turned into a value raises
+  <code>DecodeError</code>, a <code>ValueError</code> with the unreadable <code>keys</code>, instead of the error of the codec, which
+  is its <code>__cause__</code>. Catch <code>DecodeError</code> where you caught the error of <code>pickle</code> or <code>json</code>.</li>
+<li>
+<p><code>JsonCodec.decode</code> and <code>PickleCodec.decode</code> refuse a payload that is not a <code>dict</code>, such as <code>[1]</code>
+  written by another program, which was returned as a value before. A custom codec must do the same.</p>
+</li>
+<li>
+<p>A codec needs a <code>binary</code> attribute (<code>True</code> if <code>encode</code> returns <code>bytes</code>) in addition to <code>name</code>,
+  <code>encode</code> and <code>decode</code>, and a <code>name</code> of lower-case letters, digits, <code>+</code>, <code>-</code> and <code>.</code>. A store
+  raises <code>TypeError</code> or <code>ValueError</code> otherwise. Any such codec now works with every store: see
+  <a href="../uguide/store/#values-and-codecs">values and codecs</a>. Tables and files of the built-in codecs
+  keep their layout.</p>
+</li>
+<li><code>persista.store.sql.check_sql_codec</code> is removed, and <code>validate_table_layout</code> takes <code>value_type</code>
+  instead of <code>column_types</code>.</li>
 </ul>
 <h3 id="errors-and-lifecycle">Errors and Lifecycle<a class="headerlink" href="#errors-and-lifecycle" title="Permanent link">&para;</a></h3>
 <ul>
@@ -1660,47 +1806,90 @@ driver is imported when it is first used.</p>
   run one at a time, in a worker thread of the store.</li>
 <li><code>repr</code> and <code>str</code> show no number of values, run no query, hide the credentials and leave out the
   arguments of the drivers.</li>
+<li>Closing <code>avalues</code> of a store, or <code>akeys</code>, <code>aiter_batches</code> or <code>avalues</code> of a <code>RecordStore</code>, with
+  <code>aclose</code> now closes the iterator of the backend at once, and these methods are annotated as
+  <code>AsyncGenerator</code>.</li>
+<li>
+<p><code>set_batches</code> applies <code>on_conflict</code> to two pairs with the same key in one batch, where the last one
+  won before: they merge, the first one is kept (<code>skip</code>) or <code>KeyError</code> is raised (<code>raise</code>).</p>
+</li>
+<li>
+<p>The representations of the stores are built in one place: <code>InMemoryStore</code> and <code>NullStore</code> now
+  show a <code>codec</code> that is not the JSON codec, as the other stores did.</p>
+</li>
+<li>
+<p><code>LmdbStore</code> reads one page of keys at a time instead of all the keys. As with the SQL stores, a key
+  written during an iteration after its position is now yielded, so a loop that writes new, greater
+  keys into the store that it iterates may not end.</p>
+</li>
 </ul>
 <h3 id="filtering">Filtering<a class="headerlink" href="#filtering" title="Permanent link">&para;</a></h3>
 <p><code>filter</code> now gives the same result on every backend, with the types of JSON: <code>True</code> no longer
 matches <code>1</code>, and <code>"1"</code> no longer matches <code>1</code>. <code>None</code> matches a null or absent field. Lists, tuples
 and dicts are compared item by item, <code>NaN</code> matches nothing, and any name can be a field name. The
 SQL stores only apply the conditions on a string or an integer in the database: used alone, the
-other conditions read the whole table. A PostgreSQL index on <code>value-&gt;&gt;'field'</code> is no longer used by
-an integer filter: create a <a href="../uguide/store/#indexing-a-filtered-field">GIN index</a>.</p>
+other conditions read the whole table. In PostgreSQL, an integer filter and a string filter use the
+same <a href="../uguide/store/#indexing-a-filtered-field">B-tree index</a> on <code>((value-&gt;&gt;'field'))</code>; a GIN index
+on <code>value</code> is not used.</p>
 <h3 id="backends">Backends<a class="headerlink" href="#backends" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>SQLite.</strong> One connection serves the sync and the async methods. <code>":memory:"</code> is a private
   database, also through its URI. <code>isolation_level</code> and <code>autocommit</code> are rejected. A writer waits
   for the others up to <code>timeout</code> (5 seconds by default), then raises <code>sqlite3.OperationalError</code>.</li>
+<li><strong>SQL stores.</strong> <code>SQLiteStore</code> and <code>DuckDBStore</code> take a keyword-only <code>table</code> option, as
+  <code>PostgresStore</code> does. <code>PostgresStore</code> is a subclass of <code>SQLStore</code>.</li>
 <li><strong>SQLite and DuckDB.</strong> <code>read_only=True</code> never creates a file or a directory, raises if there is no
-  <code>store</code> table, and is rejected for an in-memory database. The parent directories are created by
+  table, and is rejected for an in-memory database. The parent directories are created by
   <code>open</code>, not by the constructor. An existing table with another layout raises <code>ValueError</code>. DuckDB
   raises <code>ValueError</code> for a key with a lone surrogate.</li>
 <li><strong>File.</strong> Upper-case ASCII letters are escaped in the file names. A file name has at most 255
-  characters. The extra keyword arguments, <code>extension</code> and <code>scheme</code> are gone.</li>
+  characters. The extra keyword arguments, <code>extension</code> and <code>scheme</code> are gone. A codec name with a
+  dot, such as <code>tar.gz</code>, raises <code>ValueError</code>, because a store of a codec named <code>gz</code> listed and
+  deleted its files. Rename the codec, then rename its files (<code>k.tar.gz</code> to <code>k.targz</code>): the old
+  files are not listed.</li>
 <li><strong>LMDB.</strong> <code>readonly</code> and <code>create</code> are rejected (use <code>read_only</code>), the path is made absolute, and
   opening a read-only store raises <code>FileNotFoundError</code> if a file of the environment is missing.</li>
 <li><strong>Redis.</strong> A store owns a <code>namespace</code> (<code>"persista"</code> by default), and the key <code>__keys__</code> is no
   longer reserved. <code>decode_responses</code> is rejected, and the native <code>client</code> returns <code>bytes</code>. <code>open</code>
-  connects (<code>PING</code>). <code>close</code> raises <code>RuntimeError</code> while an async client is open: call <code>aclose</code>.
+  connects (<code>PING</code>).
   <code>clear</code> removes the keys that exist when it starts.</li>
 <li><strong>PostgreSQL.</strong> A table name has at most 63 characters. A malformed connection string raises
-  <code>ValueError</code>. <code>close</code> raises <code>RuntimeError</code> while an async connection is open, also when leaving a
-  sync <code>with</code> block after async calls: use <code>aclose</code>. Writes and deletes take advisory locks, so a
-  write can wait; a write of more than 64 keys and <code>clear</code> block the other writes of the table.</li>
+  <code>ValueError</code>. <code>raise</code>, <code>skip</code> and <code>merge</code> are atomic against
+  every writer of the table, and run again when another transaction changes one of their keys.</li>
+</ul>
+<h3 id="async-methods">Async Methods<a class="headerlink" href="#async-methods" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Every async method runs the sync method in a thread. <code>RedisStore</code> and <code>PostgresStore</code> no longer
+  use <code>redis.asyncio</code> and <code>psycopg.AsyncConnection</code>, so <code>close</code> no longer raises <code>RuntimeError</code> after
+  async calls, and cancelling an async call no longer stops its command.</li>
+<li>The async methods of <code>RedisStore</code> run at most as many commands at once as the default executor of
+  the event loop has threads, instead of one per connection of the client.</li>
+<li><code>persista.store.loop_clients</code> (<code>LoopClients</code>) is removed.</li>
+<li>A custom store no longer has async primitives: <code>_aget_many</code>, <code>_aput_many</code>, <code>_aupdate</code>,
+  <code>_adelete_many</code>, <code>_aclear</code>, <code>_acount</code>, <code>_acontains_many</code>, <code>_aiter_batches</code>,
+  <code>_aiter_key_batches</code>, <code>_afilter</code>, <code>_aclose</code>, <code>_check_close</code> and <code>_close_in_event_loop</code> are
+  removed. Implement the sync primitives.</li>
 </ul>
 <h3 id="uris">URIs<a class="headerlink" href="#uris" title="Permanent link">&para;</a></h3>
-<ul>
-<li>The schemes <code>sqlite+typed</code> and <code>duckdb+typed</code> are gone; <code>duckdb+pickle</code> and <code>unix</code> are new.</li>
-<li><code>from_uri</code> accepts keyword arguments for the constructor, such as <code>namespace</code> or <code>codec</code>.
-  <code>store_from_uri</code> still uses the default options.</li>
-<li>The scheme given to <code>register_scheme</code> ignores its case, and the errors no longer quote the URI.</li>
-</ul>
+<p>Stores have no URI any more. <code>to_uri</code>, <code>from_uri</code>, <code>store_from_uri</code>, <code>register_scheme</code>,
+<code>persista.store.uri</code>, <code>persista.store.registry</code>, <code>encode_sql_uri</code> and <code>decode_sql_uri</code> are removed.
+Configure a store with <code>resolve_object</code> of <code>coola.factory</code>, or with its constructor:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">coola.factory</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_object</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseStore</span>
+
+<span class="n">config</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"_target_"</span><span class="p">:</span> <span class="s2">"persista.store.RedisStore"</span><span class="p">,</span> <span class="s2">"url"</span><span class="p">:</span> <span class="n">url</span><span class="p">,</span> <span class="s2">"namespace"</span><span class="p">:</span> <span class="s2">"documents"</span><span class="p">}</span>
+<span class="n">store</span> <span class="o">=</span> <span class="n">resolve_object</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="bp">cls</span><span class="o">=</span><span class="n">BaseStore</span><span class="p">)</span>
+</code></pre></div>
+<p><code>read_only</code> is an option of every store, and a write to a read-only store raises
+<code>PermissionError</code>, not <code>sqlite3.OperationalError</code>, <code>duckdb.InvalidInputException</code> or
+<code>lmdb.ReadonlyError</code>. A custom store passes <code>read_only</code> to <code>BaseStore.__init__</code>.</p>
 <h3 id="custom-stores">Custom Stores<a class="headerlink" href="#custom-stores" title="Permanent link">&para;</a></h3>
 <p>A subclass of <code>BaseStore</code> no longer implements the public methods. It calls <code>super().__init__()</code>,
-implements <code>to_uri</code>, <code>from_uri(uri, *, read_only=False, **kwargs)</code> and the primitives, which receive
-checked keys and encoded payloads. See <a href="../uguide/store/#writing-a-custom-store">writing a custom
+implements the primitives, which receive
+checked keys and encoded payloads. A faster <code>filter</code> is written in <code>_iter_candidates(fields)</code>, which
+replaces <code>_filter_candidates</code> and <code>_filter(fields, select)</code>: it yields batches of payloads, and
+<code>filter</code> applies the predicate. On a backend that is not thread-safe, <code>filter</code> now holds the lock
+for the whole scan, not for one batch at a time. See <a href="../uguide/store/#writing-a-custom-store">writing a custom
 store</a>.</p>
 <h2 id="factories">Factories<a class="headerlink" href="#factories" title="Permanent link">&para;</a></h2>
 <p>All the factory classes (<code>persista.store.factory</code>, <code>persista.cache.factory</code>,
@@ -1799,9 +1988,23 @@ built: build the store first.</p>
   its parameter is in <code>ignore</code>, or <code>key</code> is given. A method, bound or not, needs one of the two. An
   argument is never dropped silently.</li>
 <li>A key contains the module of the function. <code>f(1)</code> and <code>f(a=1)</code> share a result; a list and a tuple
-  do not. Two closures or lambdas with the same qualified name still share their results.</li>
+  do not. A lambda or a closure needs <code>key</code> (it raised nothing before and could return the result of
+  another function), and a generator function raises <code>TypeError</code>.</li>
+<li><code>get</code>, <code>get_many</code> and <code>contains</code> no longer delete the expired entries that they read: they never
+  write to the store.</li>
+<li><code>Cache.purge</code> and <code>apurge</code> delete the expired entries.</li>
+<li>An entry that cannot be decoded is a miss of <code>get</code>, <code>get_many</code>, <code>contains</code> and <code>get_or_compute</code>,
+  with a warning: it raised before. <code>purge</code> and <code>apurge</code> delete it, and count it.</li>
+<li><code>purge</code> and <code>apurge</code> of a read-only cache always raise <code>PermissionError</code>, also when there is
+  nothing to delete.</li>
 <li>The default cache, of <code>Cache()</code> and of <code>get_cache()</code>, pickles its values instead of copying them,
   so a value that cannot be pickled raises. It is created by the first call of <code>get_cache()</code>.</li>
+<li>The default cache of <code>get_cache()</code> purges its expired entries from time to time: a write sometimes
+  reads the whole cache. <code>Cache(auto_purge=True)</code> does the same, and is off by default.</li>
+<li>An error of an automatic purge no longer makes the write that triggered it raise: it is logged as
+  a warning. <code>purge</code> and <code>apurge</code> still raise.</li>
+<li><code>get_or_compute</code> and <code>aget_or_compute</code> on a read-only store return the computed value without
+  writing it. They raised <code>PermissionError</code> after calling the function.</li>
 <li>A <code>NaN</code> TTL raises <code>ValueError</code>, an infinite one means that the entry never expires, and the bulk
   methods raise on a closed cache also with an empty input.</li>
 </ul>
@@ -1831,8 +2034,12 @@ built: build the store first.</p>
 <td><code>RecordStore</code></td>
 </tr>
 <tr>
-<td><code>persista.record.store.check_is_open</code>, <code>check_is_closed</code></td>
-<td><code>persista.store.validation</code></td>
+<td><code>persista.record.store.check_is_open</code></td>
+<td><code>persista.store.validation.validate_is_open</code></td>
+</tr>
+<tr>
+<td><code>check_is_closed</code></td>
+<td><code>not store.closed</code></td>
 </tr>
 <tr>
 <td><code>resolve_record_store</code>, <code>persista.record.store.factory</code></td>
@@ -1860,24 +2067,42 @@ built: build the store first.</p>
 <p>Behaviour changes:</p>
 <ul>
 <li><code>Record.from_metadata</code> derives the id from the canonical encoding, so <strong>the same metadata gets a
-  new id</strong>. It tells <code>1</code>, <code>"1"</code> and <code>True</code> apart, and a list from a tuple; <code>1</code> and <code>1.0</code> are one
-  value.</li>
+  new id</strong>. It tells <code>1</code>, <code>"1"</code> and <code>True</code> apart; <code>1</code> and <code>1.0</code> are one value, and so are a list
+  and a tuple, or a set and a frozenset.</li>
+<li><code>Record.__eq__</code> compares the metadata in the same way: <code>True</code> no longer equals <code>1</code>, and two
+  records that hold <code>NaN</code> are not equal (a record is still equal to itself).</li>
 <li><code>from_metadata</code> and the analyses that compare values raise <code>TypeError</code> for a <code>datetime</code>, a
   <code>Decimal</code>, a subclass of a built-in type or another object, and <code>ValueError</code> for <code>NaN</code>. Invalid
   parameters of an analysis raise <code>ValueError</code>.</li>
 <li><code>filter_by_metadata(records, key, None)</code> also keeps the records without the key, and <code>True</code> no
-  longer matches <code>1</code>. A <code>str</code> given as the accepted values of <code>filter_by_metadata_values</code> is read as
-  its characters.</li>
+  longer matches <code>1</code>. A <code>str</code> or <code>bytes</code> given as the accepted values of
+  <code>filter_by_metadata_values</code> raises <code>TypeError</code>, instead of being read as its characters: give
+  <code>["abc"]</code> to accept one value.</li>
 <li>A <code>Record</code> can be hashed, pickled and copied.</li>
+<li><code>RecordStore</code> has a <code>read_only</code> property, as a store does.</li>
 <li><code>RecordStore.set_many</code> resolves the records of one list that share an <code>id</code> with <code>on_conflict</code>.
   <code>filter</code> has the <a href="#filtering">semantics of the stores</a>.</li>
+<li>These arguments are keyword-only: <code>lower</code> and <code>upper</code> of <code>filter_by_metadata_range</code>, <code>seed</code> of
+  <code>generate_fake_records</code>, <code>n_sample_values</code> of <code>compute_metadata_stats</code>, and <code>batch_size</code> of
+  <code>RecordStore</code>.</li>
 <li><code>persista.record.analysis</code> can be imported without <code>rich</code>, which only
   <code>print_metadata_stats_report</code> needs.</li>
+<li><code>None</code> is an absent value for <code>sort_by_metadata</code>, which places these records with the ones without
+  the key (or removes them with <code>keep_missing=False</code>), and for <code>filter_by_metadata_range</code>, which
+  excludes them: both raised <code>TypeError</code> before, except for a range without bounds, which kept them.</li>
+<li><code>NaN</code> is not ordered: <code>filter_by_metadata_range</code> excludes it (it was kept in every range), and
+  <code>sort_by_metadata</code> places it with the missing values.</li>
+<li><code>print_metadata_stats_report</code> shows the title, the keys and the type names as they are: rich markup
+  in them is no longer interpreted.</li>
 </ul>
 <h2 id="http">HTTP<a class="headerlink" href="#http" title="Permanent link">&para;</a></h2>
-<p>The module functions of <code>persista.http.httpx</code> (<code>send_request</code>, <code>get_response</code>, <code>post_response</code>,
-<code>put_response</code>, <code>patch_response</code>, <code>delete_response</code> and their <code>_async</code> versions) are removed. Use
-<code>HttpClient</code> and <code>AsyncHttpClient</code>:</p>
+<p><code>HttpClient</code>, <code>AsyncHttpClient</code> and the module functions of <code>persista.http.httpx</code> (<code>send_request</code>,
+<code>get_response</code>, <code>post_response</code>, <code>put_response</code>, <code>patch_response</code>, <code>delete_response</code> and their
+<code>_async</code> versions) are removed. <code>persista.http.requests</code> is removed too, with <code>fetch_response</code>, the
+<code>requests</code> extra and <code>check_requests</code>/<code>is_requests_available</code>, and so are <code>create_session</code>, the
+<code>backoff_factor</code> argument and the <code>urllib3</code> extra, with <code>check_urllib3</code>, <code>is_urllib3_available</code> and
+the <code>urllib3</code> marks. Use a plain <code>httpx</code> client with the
+<a href="../uguide/http/">transports</a>:</p>
 <table>
 <thead>
 <tr>
@@ -1887,51 +2112,69 @@ built: build the store first.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>get_response(url)</code></td>
-<td><code>HttpClient().get(url)</code>, in a <code>with</code> block</td>
+<td><code>HttpClient()</code></td>
+<td><code>httpx.Client(transport=RetryTransport(httpx.HTTPTransport()))</code></td>
 </tr>
 <tr>
-<td><code>send_request(method, url, client=client)</code></td>
-<td><code>HttpClient(client).request(method, url)</code></td>
+<td><code>HttpClient(cache=cache)</code></td>
+<td><code>CacheTransport(RetryTransport(httpx.HTTPTransport()), cache=cache)</code></td>
 </tr>
 <tr>
-<td><code>await get_response_async(url)</code></td>
-<td><code>await AsyncHttpClient().get(url)</code>, in an <code>async with</code> block</td>
+<td><code>HttpClient(httpx.Client(base_url=..., ...))</code></td>
+<td><code>httpx.Client(base_url=..., transport=...)</code></td>
 </tr>
 <tr>
-<td><code>HttpClient(client, timeout=10)</code></td>
-<td><code>HttpClient(httpx.Client(timeout=10))</code>, or <code>timeout=</code> per call</td>
+<td><code>AsyncHttpClient()</code></td>
+<td><code>httpx.AsyncClient(transport=AsyncRetryTransport(httpx.AsyncHTTPTransport()))</code></td>
+</tr>
+<tr>
+<td><code>HttpClient(max_retries=5, max_delay=10)</code></td>
+<td><code>RetryTransport(..., policy=RetryPolicy(max_retries=5, max_delay=10))</code></td>
+</tr>
+<tr>
+<td><code>client.get(url, max_retries=0)</code></td>
+<td><code>client.get(url, extensions={"persista_retry": RetryPolicy(max_retries=0)})</code></td>
+</tr>
+<tr>
+<td><code>HttpClient(cacheable_methods={"GET", "HEAD"})</code></td>
+<td><code>CacheTransport(..., cacheable_methods=("GET", "HEAD"))</code></td>
 </tr>
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">httpx</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">HttpClient</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">transport</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">MockTransport</span><span class="p">(</span><span class="k">lambda</span> <span class="n">request</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">(</span><span class="mi">200</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}))</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span><span class="n">transport</span><span class="o">=</span><span class="n">transport</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="c1"># send_request("GET", url, client=client, timeout=10)</span>
-<span class="gp">... </span>    <span class="n">HttpClient</span><span class="p">(</span><span class="n">client</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://example.com"</span><span class="p">)</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
-<span class="gp">... </span>    <span class="n">HttpClient</span><span class="p">(</span><span class="n">client</span><span class="p">)</span><span class="o">.</span><span class="n">request</span><span class="p">(</span><span class="s2">"GET"</span><span class="p">,</span> <span class="s2">"https://example.com"</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span><span class="o">.</span><span class="n">status_code</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.http.httpx</span><span class="w"> </span><span class="kn">import</span> <span class="n">RetryTransport</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">server</span> <span class="o">=</span> <span class="n">httpx</span><span class="o">.</span><span class="n">MockTransport</span><span class="p">(</span><span class="k">lambda</span> <span class="n">request</span><span class="p">:</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Response</span><span class="p">(</span><span class="mi">200</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">httpx</span><span class="o">.</span><span class="n">Client</span><span class="p">(</span><span class="n">transport</span><span class="o">=</span><span class="n">RetryTransport</span><span class="p">(</span><span class="n">server</span><span class="p">),</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"https://example.com"</span><span class="p">)</span>  <span class="c1"># HttpClient(...).get(url)</span>
+<span class="gp">... </span>    <span class="n">response</span><span class="o">.</span><span class="n">raise_for_status</span><span class="p">()</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
 <span class="go">{'ok': True}</span>
-<span class="go">200</span>
 </code></pre></div>
 <p>Behaviour changes:</p>
 <ul>
-<li>The client is optional. The one that the wrapper creates has the default timeout of <code>httpx</code> (5
-  seconds, previously 30). A <code>timeout</code> of a call is passed to <code>httpx</code>, also when a client is given,
-  and <code>timeout=None</code> disables it.</li>
+<li>A 4xx or 5xx response no longer raises: call <code>raise_for_status</code>, as with <code>httpx</code>.</li>
+<li><code>httpx</code> ignores the proxy environment variables when a transport is given. Proxies, <code>verify</code> and
+  <code>http2</code> are options of the inner transport.</li>
+<li>A request with <code>auth</code> or credentials in its URL is now cached, under a key that contains its
+  <code>Authorization</code> header. So are the requests of a client with event hooks, and the calls with
+  <code>extensions</code>.</li>
+<li>The cached statuses are 2xx, 301 and 308 (only 2xx before). A response with <code>Set-Cookie</code> is not
+  cached. A temporary redirect is sent again on every call, and only its target is cached.</li>
+<li>A response from the cache has the URL, the <code>history</code>, the repeated headers and the raw body of
+  the original. The entries written by the old clients are never hit again.</li>
+<li>On a miss that can be cached, the whole body is read, also inside <code>client.stream</code>.</li>
+<li><code>CacheTransport</code>, <code>AsyncCacheTransport</code> and <code>build_cache_key</code> take a new keyword-only
+  <code>ignore_headers</code>: see <a href="../uguide/http/#ignored-headers">ignored headers</a>.</li>
+<li><code>persista.http.retry.validate_max_retries</code> and <code>validate_max_delay</code> are removed (use
+  <code>coola.validation</code>), and <code>normalize_status_codes</code> is private: give the values to <code>RetryPolicy</code>.</li>
+<li><code>RetryPolicy.replace</code> is removed: build a <code>RetryPolicy</code> with the values that you want.</li>
+<li>A request is not retried when <code>Retry-After</code> exceeds <code>max_delay</code> (the response is returned): it was
+  retried after <code>max_delay</code>. The exponential delay is now random, between one half and the whole of
+  <code>2 ** (n - 1)</code> seconds, and <code>RetryPolicy.get_delay</code> returns <code>None</code> for a request that must not be
+  retried.</li>
+<li>An error raised while the body of a response is read is not retried.</li>
 <li>Only the idempotent methods are retried by default, also after a connection error: a <code>POST</code> or a
   <code>PATCH</code> request is sent once. Add them with <code>retry_methods</code>.</li>
-<li>A 3xx response that is not followed is returned instead of raising. A request on a closed client
-  raises, also when its response is cached. Invalid retry arguments raise.</li>
-<li><code>Retry-After</code> accepts a date; a negative number or a past date gives no delay, a value that cannot
-  be read gives the exponential delay, and every delay is at most <code>max_delay</code> (60 seconds).</li>
-<li>The cache key covers the method, the final URL, all the headers, the body and the redirect
-  setting. A request with <code>auth</code>, credentials in its URL, a streamed body, request event hooks or
-  <code>extensions</code> is not cached. A cached response has no <code>content-encoding</code>, <code>content-length</code> of the
-  original or <code>transfer-encoding</code> header.</li>
-<li><code>persista.http.requests</code>: only <code>GET</code> requests are retried, and a status is only retried if it is
-  in <code>retry_status_codes</code>, also when the response has a <code>Retry-After</code> header (413, and unlisted 429
-  or 503, were retried before). <code>create_session</code> and <code>fetch_response</code> have a <code>max_delay</code>.</li>
+<li><code>Retry-After</code> accepts a date; a negative number or a past date gives no delay.</li>
 </ul>
 
 

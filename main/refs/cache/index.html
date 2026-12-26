@@ -879,6 +879,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#persista.cache.Cache.read_only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_only
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#persista.cache.Cache.aclear" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -971,6 +982,17 @@
     <span class="md-ellipsis">
       
         aopen
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persista.cache.Cache.apurge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apurge
       
     </span>
   </a>
@@ -1103,6 +1125,17 @@
     <span class="md-ellipsis">
       
         open
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persista.cache.Cache.purge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        purge
       
     </span>
   </a>
@@ -1439,6 +1472,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#persista.cache.Cache.read_only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        read_only
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#persista.cache.Cache.aclear" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1531,6 +1575,17 @@
     <span class="md-ellipsis">
       
         aopen
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persista.cache.Cache.apurge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apurge
       
     </span>
   </a>
@@ -1663,6 +1718,17 @@
     <span class="md-ellipsis">
       
         open
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#persista.cache.Cache.purge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        purge
       
     </span>
   </a>
@@ -1863,13 +1929,24 @@ value raises <code>ValueError</code>.</p>
 <p><code>expires_at</code> is a Unix timestamp (<code>time.time()</code>), not a
 monotonic clock reading, because entries may be read back by a
 different process or after a restart of this one. Expiry is checked
-when an entry is read: an expired entry is a miss, and it <strong>stays in
-the store until its key is read again</strong> (or deleted, overwritten, or
-the cache cleared). There is no background eviction and no size
-limit, so a cache that writes many keys that are never read again
-grows until :meth:<code>clear</code>. The read that deletes an expired entry can
-remove a value that another writer stores between the read and the
-deletion.</p>
+when an entry is read: an expired entry is a miss. A read never
+modifies the store, so an expired entry <strong>stays in the store until it
+is deleted, overwritten, purged, or the cache cleared</strong>. There is no
+background eviction and no size limit, so a cache that writes many keys
+grows until :meth:<code>purge</code> or :meth:<code>clear</code>, unless <code>auto_purge</code> is
+<code>True</code>.</p>
+<p>With <code>auto_purge</code>, a write calls :meth:<code>purge</code> once the number of
+entries written since the last purge exceeds the number of entries
+that survived it, and at least 1,024. The cost per write is constant
+on average, and the store holds at most about twice the entries that
+have not expired (or 1,024 more). The write that triggers the purge
+waits for it, after its own entries are written. An error of an
+automatic purge does not make this write raise: it is logged as a
+warning.</p>
+<p>An entry that the codec of the store cannot decode, for example a
+pickle of a class that no longer exists, is a miss: a warning is
+logged, :meth:<code>get_or_compute</code> computes and overwrites it, and
+:meth:<code>purge</code> deletes it. The errors of the backend are not misses.</p>
 <p>Concurrent misses on the same key can compute the value several
 times.</p>
 <p>The cache owns its store: :meth:<code>clear</code> clears the whole store, so do
@@ -1930,6 +2007,23 @@ they never expire.</p>
             </td>
             <td>
                   <code>None</code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>auto_purge</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If <code>True</code>, the writes delete the expired entries
+from time to time (see above). <code>False</code> by default.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
             </td>
           </tr>
       </tbody>
@@ -2064,6 +2158,30 @@ they never expire.</p>
 
         <p>The time-to-live, in seconds, of the entries written without
 an explicit <code>ttl</code>.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h4 id="persista.cache.Cache.read_only" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">persista.cache.Cache.read_only</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#persista.cache.Cache.read_only" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">read_only</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Indicate whether the cache's backing store is read-only.</p>
 
     </div>
 
@@ -2316,6 +2434,30 @@ with its async methods.</p>
 <div class="doc doc-object doc-function">
 
 
+<h4 id="persista.cache.Cache.apurge" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.cache.Cache.apurge</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-async"><code>async</code></small>
+  </span>
+
+<a href="#persista.cache.Cache.apurge" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">apurge</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="int">int</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Async equivalent of :meth:<code>purge</code>.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h4 id="persista.cache.Cache.aset" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">persista.cache.Cache.aset</span>
 
@@ -2440,31 +2582,6 @@ resources.</p>
 :meth:<code>BaseStore.close</code> is idempotent.</p>
 
 
-<p><span class="doc-section-title">Raises:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="RuntimeError">RuntimeError</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>If the store cannot be closed from sync code,
-such as a :class:<code>~persista.store.RedisStore</code> whose async
-client is open: use :meth:<code>aclose</code>.</p>
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-
     </div>
 
 </div>
@@ -2531,7 +2648,7 @@ client is open: use :meth:<code>aclose</code>.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>True</code> if <code>key</code> has an entry that has not expired,</p>
+                <p><code>True</code> if <code>key</code> has an entry that can be decoded and has not</p>
               </div>
             </td>
           </tr>
@@ -2541,17 +2658,7 @@ client is open: use :meth:<code>aclose</code>.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>otherwise <code>False</code>. An expired entry is deleted from the</p>
-              </div>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="bool">bool</span></code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>backing store.</p>
+                <p>expired, otherwise <code>False</code>.</p>
               </div>
             </td>
           </tr>
@@ -2816,8 +2923,8 @@ store, if present.</p>
     <div class="doc doc-contents ">
 
         <p>Retrieve a value by its key.</p>
-<p>If the entry has expired, it is deleted from the backing store
-before <code>default</code> is returned.</p>
+<p>An expired entry, or an entry that cannot be decoded, is a miss. It
+is not deleted: see :meth:<code>purge</code>.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -2856,8 +2963,8 @@ before <code>default</code> is returned.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>The value to return if the key is missing or its
-entry has expired. Pass the
+                <p>The value to return if the key is missing, or its
+entry has expired or cannot be decoded. Pass the
 :data:<code>~persista.cache.cache.MISSING</code> sentinel here
 to distinguish a cache miss from a cached <code>None</code>.</p>
               </div>
@@ -3021,7 +3128,7 @@ store.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>A missing or expired key is not in the result, so a cached</p>
+                <p>A missing, expired or unreadable key is not in the result, so a</p>
               </div>
             </td>
           </tr>
@@ -3031,17 +3138,7 @@ store.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p><code>None</code> is distinguished from a miss with <code>in</code>. The expired</p>
-              </div>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="typing.Any">Any</span>]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>entries are deleted from the backing store.</p>
+                <p>cached <code>None</code> is distinguished from a miss with <code>in</code>.</p>
               </div>
             </td>
           </tr>
@@ -3118,6 +3215,8 @@ store.</p>
         <p>Return the cached value for <code>key</code>, computing and storing it
 on a cache miss.</p>
 <p>Concurrent misses on the same key can call <code>fn</code> several times.</p>
+<p>On a read-only store, a miss returns the computed value without
+writing it.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -3335,11 +3434,12 @@ the default values:</p>
 (<code>self</code> or <code>cls</code>) cannot be encoded. With <code>ignore=("self",)</code>, all
 the instances share the results, so use it only if the result does
 not depend on the instance.</p>
-<p>Functions are told apart by their names only: two functions with
-the same module and qualified name, such as two closures returned
-by the same function, two lambdas defined in the same scope, or a
-function and a wrapper of it made with <code>functools.wraps</code>,
-share their results. Give them a <code>key</code> if they differ.</p>
+<p>Functions are told apart by their names only, so a lambda or a
+closure (a function that uses a variable of an enclosing function)
+needs <code>key</code>. Two other functions with the same module and
+qualified name, such as a function and a wrapper of it made with
+<code>functools.wraps</code>, share their results.</p>
+<p>A generator function, sync or async, cannot be memoized.</p>
 <p>A hit returns the result as the codec of the store reads it back
 (see the class docstring). Concurrent misses on the same call can
 run the function several times.</p>
@@ -3453,8 +3553,9 @@ used together with <code>ignore</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p>If <code>ignore</code> is a <code>str</code>. The decorator raises it for
-a callable without a <code>__qualname__</code> or a built-in method
-bound to an object, unless <code>key</code> is given. A call raises
+a generator function, and, unless <code>key</code> is given, for a
+callable without a <code>__qualname__</code>, a built-in method bound
+to an object, a lambda or a closure. A call raises
 it if its arguments do not match the signature, or cannot
 be encoded.</p>
               </div>
@@ -3527,6 +3628,102 @@ raises it if an argument contains itself.</p>
 <p>Repeated calls are safe (idempotent), since the underlying
 :meth:<code>BaseStore.open</code> is idempotent.</p>
 
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h4 id="persista.cache.Cache.purge" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">persista.cache.Cache.purge</span>
+
+
+<a href="#persista.cache.Cache.purge" class="headerlink" title="Permanent link">&para;</a></h4>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">purge</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="int">int</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Delete every expired or unreadable entry from the backing
+store.</p>
+<p>It reads the whole store, one batch of keys at a time. An entry
+that another writer replaces while its batch is checked can be
+deleted. So can an entry that another program could read, for
+example with a newer version of a class or with another codec.</p>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The number of entries that were found and deleted.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="PermissionError">PermissionError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the cache is read-only, also when there is
+nothing to delete.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="RuntimeError">RuntimeError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If the cache is closed.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+<details class="example" open>
+  <summary>Example</summary>
+  <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.cache</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cache</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">Cache</span><span class="p">()</span> <span class="k">as</span> <span class="n">cache</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">ttl</span><span class="o">=</span><span class="mf">0.001</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.01</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">cache</span><span class="o">.</span><span class="n">purge</span><span class="p">()</span>
+<span class="gp">...</span>
+<span class="go">1</span>
+</code></pre></div>
+</details>
 
     </div>
 
@@ -4014,7 +4211,12 @@ the decorator.</p>
 <p>Unless it was replaced with :func:<code>set_cache</code>, the default cache is
 created and opened by the first call. It keeps its entries in memory
 for 300 seconds, with the :class:<code>~persista.store.PickleCodec</code>, so it
-caches any value that can be pickled, with its type.</p>
+caches any value that can be pickled, with its type. Its writes delete
+the expired entries from time to time (<code>auto_purge</code>, see
+:class:<code>~persista.cache.cache.Cache</code>), so it does not only grow.</p>
+<p>The default cache is shared, so it must not be closed, for example
+by <code>with get_cache():</code>, which closes it on exit. Every function
+decorated with :func:<code>cached</code> would then raise <code>RuntimeError</code>.</p>
 
 
     <p><span class="doc-section-title">Returns:</span></p>

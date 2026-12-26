@@ -767,6 +767,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#unreadable-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreadable Values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-only-stores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read-Only Stores
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#key-limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -884,10 +906,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#postgresql-async-connections" class="md-nav__link">
+  <a href="#postgresql-connection" class="md-nav__link">
     <span class="md-ellipsis">
       
-        PostgreSQL Async Connections
+        PostgreSQL Connection
       
     </span>
   </a>
@@ -1012,17 +1034,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#event-loops-and-closing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Event Loops and Closing
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#changes-from-earlier-versions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1084,45 +1095,6 @@
       
     </span>
   </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#store-uris" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Store URIs
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Store URIs">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#limitations-of-the-uris" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Limitations of the URIs
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#opening-a-store-from-any-uri" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Opening a Store from Any URI
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1762,6 +1734,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#unreadable-values" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unreadable Values
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-only-stores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read-Only Stores
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#key-limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1879,10 +1873,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#postgresql-async-connections" class="md-nav__link">
+  <a href="#postgresql-connection" class="md-nav__link">
     <span class="md-ellipsis">
       
-        PostgreSQL Async Connections
+        PostgreSQL Connection
       
     </span>
   </a>
@@ -2007,17 +2001,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#event-loops-and-closing" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Event Loops and Closing
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#changes-from-earlier-versions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2079,45 +2062,6 @@
       
     </span>
   </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#store-uris" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Store URIs
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Store URIs">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#limitations-of-the-uris" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Limitations of the URIs
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#opening-a-store-from-any-uri" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Opening a Store from Any URI
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -2234,9 +2178,14 @@ each backend), and can freely mix sync and async calls on the same store instanc
 <td><code>PostgresStore</code> with a <code>JsonCodec</code> rejects a NUL character in a string. The libraries limit the size of a value.</td>
 </tr>
 <tr>
+<td>Unreadable is named</td>
+<td>A payload that cannot be turned into a value raises <code>DecodeError</code>, which gives its keys, on every backend.</td>
+<td>A SQL store does not read a row that the query of a <code>filter</code> excludes, so it raises no error for it.</td>
+</tr>
+<tr>
 <td>Round trip</td>
 <td><code>get(key)</code> returns <code>codec.decode(codec.encode(value))</code>, the same on every backend that uses the same codec. A value that would lose data raises.</td>
-<td><code>JsonCodec</code> reads a tuple back as a list, and a subclass of a built-in type as that type. <code>PostgresStore</code> with a <code>JsonCodec</code> reads <code>-0.0</code> back as <code>0.0</code> and does not keep the order of the keys of a <code>dict</code>.</td>
+<td><code>JsonCodec</code> reads a tuple back as a list, and a subclass of a built-in type as that type.</td>
 </tr>
 <tr>
 <td>Isolation</td>
@@ -2246,7 +2195,12 @@ each backend), and can freely mix sync and async calls on the same store instanc
 <tr>
 <td>Atomic conflicts</td>
 <td><code>raise</code>, <code>skip</code> and <code>merge</code> are atomic against the other writers of the same data: threads, tasks, instances and processes. With <code>raise</code>, a conflict writes nothing.</td>
-<td><code>FileStore</code>: one instance only. SQL stores and <code>PostgresStore</code>: not against all the writes made without a store (see <a href="#concurrent-writes">concurrent writes</a>). <code>set_batches</code> is atomic per batch.</td>
+<td><code>FileStore</code>: the lock is <a href="#file-store">advisory</a>. SQLite and DuckDB: not against all the writes made without a store (see <a href="#concurrent-writes">concurrent writes</a>). <code>set_batches</code> is atomic per batch.</td>
+</tr>
+<tr>
+<td>One conflict rule</td>
+<td>Two writes of one key in one call or batch follow <code>on_conflict</code>, like two calls.</td>
+<td>None.</td>
 </tr>
 <tr>
 <td>One filter semantics</td>
@@ -2254,8 +2208,13 @@ each backend), and can freely mix sync and async calls on the same store instanc
 <td>A list and a tuple are equal. A PostgreSQL integer filter does not select a number that <a href="#indexing-a-filtered-field">another program wrote</a> with more digits than a float keeps.</td>
 </tr>
 <tr>
+<td>Bounded reads</td>
+<td>An iteration holds at most <code>batch_size</code> values, and a <code>filter</code> its matches and one batch.</td>
+<td>Some backends keep <a href="#iterating-over-a-store">all the keys</a> in memory.</td>
+</tr>
+<tr>
 <td>Stable iteration</td>
-<td>A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted. An iteration holds at most <code>batch_size</code> values.</td>
+<td>A key present during a whole iteration is yielded exactly once, even if other keys are written or deleted.</td>
 <td>Some backends keep <a href="#iterating-over-a-store">all the keys</a> in memory. <code>filter</code> is not an iteration: it returns all the matches. <code>FileStore</code>: if another instance or process writes while the directory is listed, the file system decides what is listed.</td>
 </tr>
 <tr>
@@ -2264,13 +2223,18 @@ each backend), and can freely mix sync and async calls on the same store instanc
 <td><code>InMemoryStore</code> and <code>NullStore</code> are not persistent. A Redis server can evict or lose keys, depending on its configuration. <code>FileStore</code> does not flush its files to the disk (<code>fsync</code>), so a power failure can lose recent writes.</td>
 </tr>
 <tr>
+<td>Read only</td>
+<td>With <code>read_only=True</code>, every write raises <code>PermissionError</code> on every backend, and nothing is changed or created.</td>
+<td>It applies to the store object: other programs can still write the data.</td>
+</tr>
+<tr>
 <td>Owned data</td>
 <td>A store only reads, counts and clears the data under its own path, table or namespace.</td>
-<td>Two stores with the same location share their data. A SQL database file always uses the table <code>store</code>.</td>
+<td>Two stores with the same location share their data. The location of a SQL store is its database and its <code>table</code>.</td>
 </tr>
 <tr>
 <td>Small extension</td>
-<td>A new backend implements the primitives (about ten methods) and its two URI methods, and inherits validation, codec, conflicts, filtering and the async twins.</td>
+<td>A new backend implements the primitives (about ten methods) and inherits validation, codec, conflicts, filtering and the async twins. A new <a href="#values-and-codecs">codec</a> implements four members and works with every backend.</td>
 <td>A backend that is shared between instances must make <code>_update</code> atomic itself (see <a href="#writing-a-custom-store">writing a custom store</a>).</td>
 </tr>
 </tbody>
@@ -2287,7 +2251,7 @@ each backend), and can freely mix sync and async calls on the same store instanc
 <tbody>
 <tr>
 <td><code>FileStore</code></td>
-<td><a href="#key-limits">key length</a>; writes of several keys are atomic per file only; <code>raise</code>, <code>skip</code> and <code>merge</code> are atomic within one instance only</td>
+<td><a href="#key-limits">key length</a>; writes of several keys are atomic per file only; <code>raise</code>, <code>skip</code> and <code>merge</code> rely on an <a href="#file-store">advisory lock</a></td>
 </tr>
 <tr>
 <td><code>SQLiteStore</code></td>
@@ -2307,7 +2271,7 @@ each backend), and can freely mix sync and async calls on the same store instanc
 </tr>
 <tr>
 <td><code>PostgresStore</code></td>
-<td>no NUL character and at most 2692 UTF-8 bytes in a key; with a <code>JsonCodec</code>, no NUL character in a string, <code>-0.0</code> read back as <code>0.0</code> and no key order; <a href="#postgresql-concurrent-writes">only its own writes</a> are locked</td>
+<td>no NUL character and at most 2692 UTF-8 bytes in a key; with a <code>JsonCodec</code>, no NUL character in a string; a heavily contended key makes writes <a href="#postgresql-concurrent-writes">run again</a></td>
 </tr>
 <tr>
 <td><code>NullStore</code></td>
@@ -2320,7 +2284,6 @@ each backend), and can freely mix sync and async calls on the same store instanc
 <li><strong>Transactions</strong> across several calls.</li>
 <li><strong>Cancellation</strong>: cancelling an async call that runs in a thread does not stop the operation.</li>
 <li><strong>Iteration order</strong>, and whether a key written during an iteration is yielded.</li>
-<li><strong>URIs</strong> do not describe a whole store (see <a href="#limitations-of-the-uris">limitations of the URIs</a>).</li>
 <li><strong>Library errors</strong> are not rewritten.</li>
 <li><strong><code>pickle</code></strong>: decoding a payload can execute arbitrary code. Only use <code>PickleCodec</code> with trusted
   data.</li>
@@ -2344,17 +2307,15 @@ the context manager protocol, which calls <code>open()</code> on entry and <code
 prefer it over calling <code>open()</code>/<code>close()</code> manually so the underlying resources are always released.</p>
 <h2 id="imports-representation-and-secrets">Imports, Representation and Secrets<a class="headerlink" href="#imports-representation-and-secrets" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Importing <code>persista.store</code> imports no optional library. The driver of a store (<code>duckdb</code>, <code>lmdb</code>,
-  <code>redis</code>, <code>psycopg</code>) is imported when a store is first opened (the representation and the URI of a
-  <code>PostgresStore</code> also use <code>psycopg</code> to read the connection string). The constructor of a store whose
-  library is not installed raises <code>RuntimeError</code>.</li>
+<li>Importing <code>persista.store</code> imports no optional library. The
+  <a href="../package/#properties">properties of the package</a> say when the driver of a store (<code>duckdb</code>,
+  <code>lmdb</code>, <code>redis</code>, <code>psycopg</code>) is imported.</li>
 <li>The representation of a store (<code>repr</code> and <code>str</code>) shows where its data is and whether it is closed.
   It runs no query, so it does not show the number of values (use <code>count()</code>), and it does not show
   the arguments of the driver.</li>
 <li>A password never appears in a representation, a log message or an error of <code>persista</code>: the URL of
-  a server and the parameters of a SQLite <code>file:</code> URI that could be secrets are removed. <code>to_uri</code> is
-  the exception, because it returns what is needed to reconnect. Errors raised by a driver are not
-  rewritten.</li>
+  a server and the parameters of a SQLite <code>file:</code> URI that could be secrets are removed. Errors
+  raised by a driver are not rewritten.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLiteStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">SQLiteStore</span><span class="p">(</span><span class="s2">"file:data.db?mode=ro&amp;key=secret"</span><span class="p">,</span> <span class="n">uri</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -2439,10 +2400,69 @@ written:</p>
 </code></pre></div>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> Decoding a <code>pickle</code> payload can execute arbitrary code. Only use <code>PickleCodec</code> with data
 from trusted sources.</p>
-<p>All the stores take a codec (<code>NullStore</code> always uses <code>JsonCodec</code>, to check the values it discards).
-<code>PostgresStore</code> with a <code>JsonCodec</code> also rejects a string with a NUL character, which <code>JSONB</code> cannot
-keep. <code>JSONB</code> also reads <code>-0.0</code> back as <code>0.0</code> and does not keep the order of the keys of a <code>dict</code>
-(see <a href="#postgresql">PostgreSQL</a>).</p>
+<p>You can also write a codec, for example to compress the values or to use another format. It is an
+object with four members, and it works with every store:</p>
+<ul>
+<li><code>name</code>: lower-case letters, digits, <code>+</code>, <code>-</code> and <code>.</code>, such as <code>"json+gzip"</code>;</li>
+<li><code>binary</code>: <code>True</code> if <code>encode</code> returns <code>bytes</code>, <code>False</code> if it returns <code>str</code>;</li>
+<li><code>encode(value)</code> and <code>decode(payload)</code>. A codec that is not binary receives a <code>str</code>. <code>decode</code>
+  returns a <code>dict</code>, and raises for any other payload, for example with
+  <code>persista.store.codec.validate_is_dict</code>.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">gzip</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">JsonCodec</span><span class="p">,</span> <span class="n">SQLiteStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">class</span><span class="w"> </span><span class="nc">GzipJsonCodec</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">name</span> <span class="o">=</span> <span class="s2">"json+gzip"</span>
+<span class="gp">... </span>    <span class="n">binary</span> <span class="o">=</span> <span class="kc">True</span>
+<span class="gp">...</span>
+<span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="nf">encode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+<span class="gp">... </span>        <span class="k">return</span> <span class="n">gzip</span><span class="o">.</span><span class="n">compress</span><span class="p">(</span><span class="n">JsonCodec</span><span class="p">()</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span>
+<span class="gp">...</span>
+<span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="nf">decode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">payload</span><span class="p">):</span>
+<span class="gp">... </span>        <span class="k">return</span> <span class="n">JsonCodec</span><span class="p">()</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">gzip</span><span class="o">.</span><span class="n">decompress</span><span class="p">(</span><span class="n">payload</span><span class="p">))</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">SQLiteStore</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">,</span> <span class="n">codec</span><span class="o">=</span><span class="n">GzipJsonCodec</span><span class="p">())</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"Alice"</span><span class="p">})</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">))</span>
+<span class="go">{'name': 'Alice'}</span>
+</code></pre></div>
+<p>The name decides how a store keeps the payloads:</p>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Codec named <code>"json"</code></th>
+<th>Other binary codec</th>
+<th>Other text codec</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQLite and DuckDB <code>value</code> column</td>
+<td><code>JSON</code></td>
+<td><code>BLOB</code></td>
+<td>text</td>
+</tr>
+<tr>
+<td>PostgreSQL <code>value</code> column</td>
+<td><code>JSON</code></td>
+<td><code>BYTEA</code></td>
+<td><code>TEXT</code></td>
+</tr>
+<tr>
+<td><code>FileStore</code> extension</td>
+<td><code>.json</code></td>
+<td><code>.&lt;name&gt;</code></td>
+<td><code>.&lt;name&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p>The files of the <code>pickle</code> codec keep the extension <code>.pkl</code>. <code>FileStore</code> refuses a name that
+contains a dot (such as <code>tar.gz</code>), and the names <code>lock</code>, <code>pkl</code> and <code>tmp</code>, whose extensions are
+taken.
+A filter is applied by a database only with <code>JsonCodec</code> itself (see <a href="#filtering">filtering</a>).</p>
+<p>All the stores take a codec. <code>NullStore</code> uses its codec to check the values that it discards.
+<code>PostgresStore</code> with a <code>JsonCodec</code> also rejects a string with a NUL character, whose field PostgreSQL
+cannot read (see <a href="#postgresql">PostgreSQL</a>).</p>
 <h3 id="setting-multiple-values">Setting Multiple Values<a class="headerlink" href="#setting-multiple-values" title="Permanent link">&para;</a></h3>
 <p><code>set_many</code> writes several values in a single call. <code>filter</code> retrieves the pairs whose value
 matches the given keyword arguments, as a <code>dict</code> that maps each key to its value:</p>
@@ -2537,11 +2557,12 @@ are decoded, with the types of JSON.</p>
 </code></pre></div>
 <p>The same predicate is available as <code>persista.store.predicate.matches_filter(value, fields)</code>.</p>
 <h4 id="performance">Performance<a class="headerlink" href="#performance" title="Permanent link">&para;</a></h4>
-<p><code>filter</code> returns all the matches in one <code>dict</code>, so they must fit in memory. It reads and decodes
-every value, in batches, except for the SQL stores (<code>SQLiteStore</code>, <code>DuckDBStore</code>,
-<code>PostgresStore</code>) with the <code>JsonCodec</code>. Their database first selects the rows that may match, with one
-query whose rows are all loaded, and the predicate is then applied to these rows, so this never
-changes the result. A condition is applied by the database if:</p>
+<p><code>filter</code> returns all the matches in one <code>dict</code>, so they must fit in memory, but it holds only the
+matches and one batch of the other values. It reads and decodes every value, except for the SQL
+stores (<code>SQLiteStore</code>, <code>DuckDBStore</code>, <code>PostgresStore</code>) with the <code>JsonCodec</code>. Their database first
+selects the rows that may match, and the predicate is then applied to these rows, so this never
+changes the result. A SQL store reads the rows of one query in batches, and keeps its lock until the
+last one: another call on the same instance waits. A condition is applied by the database if:</p>
 <ul>
 <li>the field name is an identifier (ASCII letters, digits and underscores, not starting with a
   digit); and</li>
@@ -2561,6 +2582,8 @@ key already exists:</p>
 <li><code>"skip"</code>: leave the existing value unchanged</li>
 <li><code>"merge"</code>: shallow-merge the new value into the existing one; new fields win</li>
 </ul>
+<p>The value must be exactly one of these four strings: another case or surrounding spaces raise
+<code>ValueError</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">InMemoryStore</span><span class="p">()</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Intro to Python"</span><span class="p">,</span> <span class="s2">"views"</span><span class="p">:</span> <span class="mi">10</span><span class="p">})</span>
@@ -2572,14 +2595,15 @@ key already exists:</p>
 <span class="go">{'title': 'Intro to Python', 'views': 11}</span>
 </code></pre></div>
 <p><code>set_batches</code> applies <code>on_conflict</code> to one batch at a time, against the content of the store: with
-<code>"raise"</code>, the batches written before a conflict are kept. Each batch is first collected in a
-<code>dict</code>, so if two pairs of <strong>one batch</strong> have the same key, the last one wins whatever
-<code>on_conflict</code> is, and <code>"raise"</code> does not raise. Pass pairs with distinct keys.</p>
+<code>"raise"</code>, the batches written before a conflict are kept. Two pairs with the same key follow
+<code>on_conflict</code> like two calls, in one batch or in two, so the result does not depend on
+<code>batch_size</code>: <code>"overwrite"</code> keeps the last one, <code>"skip"</code> the first one, <code>"merge"</code> merges them, and
+<code>"raise"</code> raises a <code>KeyError</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">InMemoryStore</span><span class="p">()</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_batches</span><span class="p">([(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"v"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}),</span> <span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"v"</span><span class="p">:</span> <span class="mi">2</span><span class="p">})],</span> <span class="n">on_conflict</span><span class="o">=</span><span class="s2">"raise"</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_batches</span><span class="p">([(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}),</span> <span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"b"</span><span class="p">:</span> <span class="mi">2</span><span class="p">})],</span> <span class="n">on_conflict</span><span class="o">=</span><span class="s2">"merge"</span><span class="p">)</span>
 <span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">))</span>
-<span class="go">{'v': 2}</span>
+<span class="go">{'a': 1, 'b': 2}</span>
 </code></pre></div>
 <h3 id="deleting-and-clearing">Deleting and Clearing<a class="headerlink" href="#deleting-and-clearing" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
@@ -2593,7 +2617,7 @@ key already exists:</p>
 <span class="go">0</span>
 </code></pre></div>
 <h3 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h3>
-<p>Every store, including the <a href="#writing-a-custom-store">custom stores</a>, checks its state and the
+<p>Every store, including the <a href="#writing-a-custom-store">custom stores</a>, checks its state, then the
 arguments before doing anything, also when there is nothing to do (for example <code>get_many([])</code>):</p>
 <table>
 <thead>
@@ -2606,6 +2630,10 @@ arguments before doing anything, also when there is nothing to do (for example <
 <tr>
 <td>any operation on a closed store</td>
 <td><code>RuntimeError</code></td>
+</tr>
+<tr>
+<td>a write to a read-only store</td>
+<td><code>PermissionError</code></td>
 </tr>
 <tr>
 <td>a key that is not a <code>str</code></td>
@@ -2623,6 +2651,10 @@ arguments before doing anything, also when there is nothing to do (for example <
 <td>a key that the backend cannot keep (see <a href="#key-limits">key limits</a>)</td>
 <td><code>ValueError</code></td>
 </tr>
+<tr>
+<td>a stored payload that cannot be decoded</td>
+<td><code>DecodeError</code></td>
+</tr>
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
@@ -2631,6 +2663,38 @@ arguments before doing anything, also when there is nothing to do (for example <
 <span class="gt">Traceback (most recent call last):</span>
 <span class="w">    </span><span class="o">...</span>
 <span class="gr">RuntimeError</span>: <span class="n">InMemoryStore is not open; call open()/aopen() or use it as a context manager.</span>
+</code></pre></div>
+<h3 id="unreadable-values">Unreadable Values<a class="headerlink" href="#unreadable-values" title="Permanent link">&para;</a></h3>
+<p>A payload that the codec cannot turn into a value raises <code>DecodeError</code>, a <code>ValueError</code>: for example
+a payload that another program wrote, or a <code>pickle</code> payload of a class that was removed. <code>get</code>,
+<code>get_many</code>, <code>filter</code>, the iterations and a write with <code>on_conflict="merge"</code> raise it, chained to the
+error of the codec. Its <code>keys</code> are every unreadable key of the batch that was being decoded, so that
+you can delete or overwrite them. Errors of a backend are not rewritten.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">DecodeError</span><span class="p">,</span> <span class="n">SQLiteStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">SQLiteStore</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_many</span><span class="p">({</span><span class="s2">"1"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"Alice"</span><span class="p">},</span> <span class="s2">"2"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"Bob"</span><span class="p">}})</span>
+<span class="gp">... </span>    <span class="n">_</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"UPDATE store SET value = '[1]' WHERE key = '2'"</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="k">try</span><span class="p">:</span>
+<span class="gp">... </span>        <span class="n">store</span><span class="o">.</span><span class="n">get_many</span><span class="p">([</span><span class="s2">"1"</span><span class="p">,</span> <span class="s2">"2"</span><span class="p">])</span>
+<span class="gp">... </span>    <span class="k">except</span> <span class="n">DecodeError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+<span class="gp">... </span>        <span class="n">store</span><span class="o">.</span><span class="n">delete_many</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">keys</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">get_many</span><span class="p">([</span><span class="s2">"1"</span><span class="p">,</span> <span class="s2">"2"</span><span class="p">])</span>
+<span class="gp">...</span>
+<span class="go">[{'name': 'Alice'}, None]</span>
+</code></pre></div>
+<h3 id="read-only-stores">Read-Only Stores<a class="headerlink" href="#read-only-stores" title="Permanent link">&para;</a></h3>
+<p>Every store has the keyword-only option <code>read_only</code>. With <code>read_only=True</code>, <code>set</code>, <code>set_many</code>,
+<code>set_batches</code>, <code>delete</code>, <code>delete_many</code>, <code>clear</code> and their async twins raise <code>PermissionError</code>,
+before they look at their arguments. The <code>read_only</code> property tells whether a store is read-only.</p>
+<p>Opening a read-only store creates nothing: it raises if the database, directory, environment or
+table does not exist. <code>SQLiteStore</code>, <code>DuckDBStore</code> and <code>LmdbStore</code> also open their driver
+read-only.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">InMemoryStore</span><span class="p">(</span><span class="n">read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
+<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{})</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="w">    </span><span class="o">...</span>
+<span class="gr">PermissionError</span>: <span class="n">InMemoryStore is read-only</span>
 </code></pre></div>
 <h3 id="key-limits">Key Limits<a class="headerlink" href="#key-limits" title="Permanent link">&para;</a></h3>
 <p>A key is a <code>str</code>, compared exactly: <code>"a"</code> and <code>"A"</code> are two keys (an instance of a subclass of
@@ -2687,36 +2751,42 @@ default <code>JsonCodec</code>, the files are JSON files (<code>.json</code>) th
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"user:1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"Bob"</span><span class="p">})</span>
 <span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">store</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()))</span>
 <span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"User:1"</span><span class="p">))</span>
-<span class="go">['%55ser%3A1.json', 'user%3A1.json']</span>
+<span class="go">['%55ser%3A1.json', '.persista.lock', 'user%3A1.json']</span>
 <span class="go">{'name': 'Alice'}</span>
 </code></pre></div>
 <ul>
 <li><strong>File names.</strong> The name of a file is the percent-encoded key, so a key such as <code>../a</code> cannot
   leave the directory. Upper-case ASCII letters are encoded too, so that two keys never differ only
-  by the case of their file names, which some file systems (the default ones of macOS and Windows)
+  by the case of their file names, which some file systems (the default one of macOS)
   ignore.</li>
 <li><strong>Key length.</strong> A file name has at most 255 characters. With <code>JsonCodec</code>, this allows 250
   characters among <code>a-z</code>, <code>0-9</code> and <code>_.-~</code>; an encoded byte takes 3 characters, so only 83
   upper-case letters or 41 <code>é</code>. A file system with a lower limit raises <code>OSError</code>.</li>
 <li><strong>Writes.</strong> A file is written to a temporary file and then renamed, so a reader never sees a
   partial value. A write of several keys is atomic per file only.</li>
-<li><strong>Concurrency.</strong> <code>on_conflict="raise"</code>, <code>"skip"</code> and <code>"merge"</code> are atomic against the other
-  calls on the same instance only, not against another instance or process that writes the same
-  directory. Use <code>SQLiteStore</code> or <code>LmdbStore</code> if several processes write the same data.</li>
+<li><strong>Concurrency.</strong> Every write holds an exclusive lock (<code>fcntl.flock</code>) on the file
+  <code>.persista.lock</code> of the directory, so <code>on_conflict="raise"</code>, <code>"skip"</code> and <code>"merge"</code> are atomic
+  against the other instances and processes that write the directory with a <code>FileStore</code>. Reads take
+  no lock. The lock is advisory, so it does not stop other programs. It is not reliable on every
+  network file system.</li>
 <li><strong>Other files.</strong> The store only lists, counts and deletes the files whose name is the encoding of
-  a key. The two codecs have different extensions, so their stores ignore each other's files.</li>
+  a key. The extension of a file is what follows its last dot, and <code>FileStore</code> refuses a codec name
+  with a dot, so the stores of codecs of different names ignore each other's files.</li>
 </ul>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> Earlier versions had <code>JsonFileStore</code> and <code>PickleFileStore</code>, replaced by <code>FileStore(path)</code>
 and <code>FileStore(path, codec=PickleCodec())</code>. Their files are read if the key has no upper-case ASCII
-letter; the other files are not found. On a file system that ignores case, such a file (for example
-<code>User.json</code>) occupies the name of the key <code>user</code>: this key reads as missing, and writing it raises
-<code>ValueError</code> until the file is removed. There is no migration code: to keep the data, read it with
+letter; the other files are not listed. A file system that ignores case does not distinguish such a
+file (for example <code>User.json</code>) from the file of the key <code>user</code>: rename or remove it before you use
+the directory. There is no migration code: to keep the data, read it with
 the earlier version and write it with the new one, into a new directory.</p>
 <h2 id="sql-backed-stores">SQL-Backed Stores<a class="headerlink" href="#sql-backed-stores" title="Permanent link">&para;</a></h2>
 <h3 id="sqlite">SQLite<a class="headerlink" href="#sqlite" title="Permanent link">&para;</a></h3>
-<p><code>SQLiteStore</code> persists values in a SQLite database, in the table <code>store</code> with a <code>key</code> column and a
-<code>value</code> column, which holds JSON by default. It works both with a file path and with <code>":memory:"</code>
-(a private database that is new and empty each time the store is opened):</p>
+<p><code>SQLiteStore</code> persists values in a SQLite database, in a table (<code>store</code> by default) with a <code>key</code>
+column and a <code>value</code> column, which holds JSON by default. It works both with a file path and with <code>":memory:"</code>
+(a private database that is new and empty each time the store is opened).</p>
+<p>Like <code>PostgresStore</code>, <code>SQLiteStore</code> and <code>DuckDBStore</code> take a keyword-only <code>table</code> option, so that one
+database holds several stores: letters, digits and underscores, not starting with a digit. SQLite and
+DuckDB compare table names ignoring case, unlike PostgreSQL.</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLiteStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">SQLiteStore</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
 <span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set_many</span><span class="p">(</span>
@@ -2775,9 +2845,9 @@ are created when the store is opened:</p>
 <h3 id="pickle-values-and-read-only-stores">Pickle Values and Read-Only Stores<a class="headerlink" href="#pickle-values-and-read-only-stores" title="Permanent link">&para;</a></h3>
 <p>Pass <code>codec=PickleCodec()</code> to store Python types in either SQL store. The <code>value</code> column then holds
 bytes, so the database cannot read inside the values: <code>filter</code> reads and decodes every value.</p>
-<p><code>read_only=True</code> opens an existing database without writing to it, and never creates a file or a
-directory. It raises if the database has no <code>store</code> table, and it cannot be used with an in-memory
-database.</p>
+<p>A <a href="#read-only-stores">read-only</a> SQL store opens an existing database without writing to it, and
+never creates a file or a directory. It raises if the database has no table of the store, and
+<code>read_only</code> cannot be used with an in-memory database.</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">PickleCodec</span><span class="p">,</span> <span class="n">SQLiteStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">TemporaryDirectory</span><span class="p">()</span> <span class="k">as</span> <span class="n">tmpdir</span><span class="p">:</span>
@@ -2789,9 +2859,8 @@ database.</p>
 </code></pre></div>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> Decoding a <code>pickle</code> payload can execute arbitrary code. Only use <code>PickleCodec</code> with a
 trusted database.</p>
-<p>A database is tied to its codec: opening a store raises <code>ValueError</code> if the existing <code>store</code> table
-does not have the columns of the codec (<code>value</code> is <code>JSON</code> for <code>JsonCodec</code> and <code>BLOB</code> for
-<code>PickleCodec</code>).</p>
+<p>A database is tied to its codec: opening a store raises <code>ValueError</code> if its existing table
+does not have the columns of the codec (see <a href="#values-and-codecs">values and codecs</a>).</p>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> The typed stores of earlier versions (which <code>SQLiteRecordStore</code> and <code>DuckDBRecordStore</code>
 also used) wrote another table layout, so opening such a table raises <code>ValueError</code>. To keep the data,
 read it with the earlier version and write it to a new database.</p>
@@ -2824,55 +2893,56 @@ values in a configurable <code>table</code> (requires the <code>psycopg</code> e
     <span class="nb">len</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">author</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">))</span>  <span class="c1"># 2</span>
 </code></pre></div>
 <ul>
-<li>The codec selects the type of the <code>value</code> column: <code>JSONB</code> for <code>JsonCodec</code> (default), which any
-  PostgreSQL client can query, and <code>BYTEA</code> for <code>PickleCodec</code>, which keeps Python types.</li>
+<li>The codec selects the type of the <code>value</code> column: <code>JSON</code> for <code>JsonCodec</code> (default), which any
+  PostgreSQL client can query, and <code>BYTEA</code> for <code>PickleCodec</code>, which keeps Python types (see
+  <a href="#values-and-codecs">values and codecs</a> for other codecs, whose text cannot contain a NUL
+  character).</li>
 <li>Opening the store creates the table (<code>key TEXT PRIMARY KEY</code>, <code>value</code>) in the first schema of the
   search path if it does not exist, and raises <code>ValueError</code> if an existing table does not have exactly
   these two columns, with the type of the codec.</li>
 <li>The table name has at most 63 letters, digits and underscores, does not start with a digit, and
   its case is significant. The other keyword arguments, such as <code>connect_timeout</code>, are passed to
-  <code>psycopg.connect</code> and to its async equivalent.</li>
+  <code>psycopg.connect</code>.</li>
 <li>A key cannot contain a NUL character and has at most 2692 UTF-8 bytes (see
   <a href="#key-limits">key limits</a>).</li>
 <li>With the <code>JsonCodec</code>, a string of a value cannot contain a NUL character: the write raises
-  <code>ValueError</code> and writes nothing. <code>JSONB</code> keeps the numbers as decimals, so <code>-0.0</code> is read back as
-  <code>0.0</code>, and it does not keep the order of the keys of a <code>dict</code>.</li>
+  <code>ValueError</code> and writes nothing. PostgreSQL cannot read a field of such a document, so one row
+  written by another program would make every <code>filter</code> fail. <code>JSON</code> keeps the text of the payload, so
+  a value is read back as it was written, including <code>-0.0</code>, large floats and the order of the keys.</li>
 <li><code>repr</code> shows the host, the port and the database without the credentials, and runs no query.
   Percent-encode the special characters of a username or a password in a URI, and quote the values
   that contain spaces in a keyword/value string: <code>open</code> raises <code>ValueError</code> for a string it cannot
-  read, without quoting it. <code>to_uri</code> returns the password: treat the URI as a secret.</li>
+  read, without quoting it.</li>
 </ul>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> Decoding a <code>pickle</code> payload can execute arbitrary code. Only use <code>PickleCodec</code> with a
 trusted database.</p>
 <h4 id="postgresql-concurrent-writes">PostgreSQL Concurrent Writes<a class="headerlink" href="#postgresql-concurrent-writes" title="Permanent link">&para;</a></h4>
 <ul>
-<li>Each write or delete is one transaction, so a write of several keys is atomic.</li>
-<li>A transaction first takes advisory locks: a shared lock of the table and an exclusive lock of each
-  key. A write or a delete of more than 64 keys, and <code>clear</code>, take an exclusive lock of the table
-  instead, so that the server never runs out of locks: the other writes of this table wait for it.</li>
-<li>So <code>on_conflict="raise"</code>, <code>"skip"</code> and <code>"merge"</code> are atomic against every other write and delete
-  made by a <code>PostgresStore</code>, including the ones of other processes. A program that writes to the
-  table without these locks is not covered.</li>
+<li>Each write or delete is one statement or one transaction, so a write of several keys is atomic.</li>
+<li><code>on_conflict="raise"</code>, <code>"skip"</code> and <code>"merge"</code> read and write in one <code>REPEATABLE READ</code>
+  transaction. If another transaction changes, adds or removes one of its keys in between, the
+  server rejects it and the store runs it again, after a short random pause. So they are atomic
+  against every writer of the table, including other programs.</li>
+<li>No advisory lock is taken: writers of different keys do not wait for each other. Many writers of
+  the same keys repeat their work instead of waiting, which costs time on a heavily contended key.</li>
 <li>Reads take no lock and do not wait for the writes.</li>
-<li>A write waits without time limit for the locks it needs. Set a limit with the options of the server,
-  for example <code>PostgresStore(url, options="-c lock_timeout=5000")</code>.</li>
+<li>A write waits without time limit for a row that another transaction is writing. Set a limit with
+  the options of the server, for example <code>PostgresStore(url, options="-c lock_timeout=5000")</code>.</li>
 </ul>
 <h4 id="postgresql-iteration">PostgreSQL Iteration<a class="headerlink" href="#postgresql-iteration" title="Permanent link">&para;</a></h4>
 <p>An iteration reads the pairs in the order of the keys, one query per batch (keyset pagination), and
 keeps no transaction open between two batches.</p>
-<h4 id="postgresql-async-connections">PostgreSQL Async Connections<a class="headerlink" href="#postgresql-async-connections" title="Permanent link">&para;</a></h4>
-<p>The sync methods use one connection, protected by the lock of the instance. The async methods use a
-<code>psycopg.AsyncConnection</code> per event loop, without threads. It runs one operation at a time, so the
-transactions of concurrent calls cannot nest. It follows the same rules as the async client of
-<code>RedisStore</code> (see <a href="#event-loops-and-closing">event loops and closing</a>): another event loop gets its
-own connection, <code>aclose</code> closes it, and <code>close</code> raises <code>RuntimeError</code> while it is open. A connection
-that the network or the server closed fails the current call, and the next call opens a new one. The
-sync connection is not reopened by itself: close the store and open it again, which connects it
-anew.</p>
+<h4 id="postgresql-connection">PostgreSQL Connection<a class="headerlink" href="#postgresql-connection" title="Permanent link">&para;</a></h4>
+<p>The store uses one connection, protected by the lock of the instance, for the sync and the async
+methods. A connection that is found closed, for example after a network error, is replaced by the
+next call. The async methods run in the worker thread of the store. Cancelling an async call does not
+stop its statement: set a <code>statement_timeout</code> to limit it, for example
+<code>PostgresStore(url, options="-c statement_timeout=5000")</code>.</p>
 <h4 id="postgresql-changes-from-earlier-versions">PostgreSQL Changes from Earlier Versions<a class="headerlink" href="#postgresql-changes-from-earlier-versions" title="Permanent link">&para;</a></h4>
-<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <code>BasePostgresStore</code> was removed. The table of an earlier <code>PostgresStore</code> is read as is.
-<code>codec</code> and <code>table</code> are keyword-only arguments. A table with other columns, which was accepted
-before, is now rejected when the store is opened.</p>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <code>BasePostgresStore</code> was removed. The column of an earlier table is <code>JSONB</code>: change it with
+the statement of the <a href="../../migration/#stored-data">migration guide</a>. <code>codec</code> and <code>table</code> are
+keyword-only arguments. A table with other columns, which was accepted before, is now rejected when
+the store is opened.</p>
 <h2 id="indexing-a-filtered-field">Indexing a Filtered Field<a class="headerlink" href="#indexing-a-filtered-field" title="Permanent link">&para;</a></h2>
 <p><code>SQLiteStore</code> and <code>PostgresStore</code> keep each value in a single JSON column, so there is no column
 to declare for a field. To make <code>filter</code> fast on a field of a large store, create an index on the
@@ -2908,56 +2978,30 @@ integer. An index on exactly this expression is used by <code>filter</code> and 
   values.</li>
 </ul>
 <h3 id="postgresql_1">PostgreSQL<a class="headerlink" href="#postgresql_1" title="Permanent link">&para;</a></h3>
-<p>With a <code>JsonCodec</code>, <code>PostgresStore.filter</code> uses a different expression for the two types of values,
-so the index depends on the type of the values that you filter on:</p>
-<table>
-<thead>
-<tr>
-<th>Filter value</th>
-<th>Expression of the query</th>
-<th>Index</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>a string</td>
-<td><code>value-&gt;&gt;'&lt;field&gt;' = '...'</code> (the field as text)</td>
-<td>one per field: <code>((value-&gt;&gt;'&lt;field&gt;'))</code></td>
-</tr>
-<tr>
-<td>an integer</td>
-<td><code>value @&gt; '{"&lt;field&gt;": ...}'</code> (containment)</td>
-<td>one for all the fields: <code>USING gin (value jsonb_path_ops)</code></td>
-</tr>
-</tbody>
-</table>
-<p>The containment operator compares the numbers by their value, so every way of writing an integer
-(<code>7</code>, <code>7.0</code>, <code>7.00</code>) is selected. <img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> It does not select a number that another program wrote
-with more digits than a float keeps, such as <code>6.99999999999999999999</code> (which <code>get</code> reads as
-<code>7.0</code>). <code>PostgresStore</code> never writes such a number.</p>
-<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> An entry of the first kind of index (a B-tree) is limited in size: once it exists,
-PostgreSQL rejects the write of a value whose field is a long string (a few thousand bytes that do
-not compress) with <code>psycopg.errors.ProgramLimitExceeded</code>. Index only a field with short strings.</p>
-<p>Note the double parentheses of the first index, and replace <code>store</code> with the name of your table:</p>
+<p>With a <code>JsonCodec</code>, <code>PostgresStore.filter</code> reads a field as text, for a string and for an integer:
+<code>value-&gt;&gt;'&lt;field&gt;' = ANY(...)</code>, with the ways to write the value (<code>'7'</code> and <code>'7.0'</code> for <code>7</code>). One
+index on <code>((value-&gt;&gt;'&lt;field&gt;'))</code> per field serves both.</p>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> A number that another program wrote in another form, such as <code>7.00</code>, is not selected
+(<code>get</code> reads it as <code>7.0</code>). <code>PostgresStore</code> never writes such a number.</p>
+<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> An entry of a B-tree index is limited in size: once it exists, PostgreSQL rejects the write
+of a value whose field is a long string (a few thousand bytes that do not compress) with
+<code>psycopg.errors.ProgramLimitExceeded</code>. Index only a field with short strings.</p>
+<p>Note the double parentheses of the index, and replace <code>store</code> with the name of your table:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">PostgresStore</span>
 
 <span class="k">with</span> <span class="n">PostgresStore</span><span class="p">(</span><span class="s2">"postgresql://user:pass@localhost/dbname"</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
     <span class="n">store</span><span class="o">.</span><span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
         <span class="s2">"CREATE INDEX IF NOT EXISTS store_author ON store ((value-&gt;&gt;'author'))"</span>
     <span class="p">)</span>
-    <span class="n">store</span><span class="o">.</span><span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
-        <span class="s2">"CREATE INDEX IF NOT EXISTS store_numbers ON store USING gin (value jsonb_path_ops)"</span>
-    <span class="p">)</span>
+    <span class="n">store</span><span class="o">.</span><span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s2">"CREATE INDEX IF NOT EXISTS store_year ON store ((value-&gt;&gt;'year'))"</span><span class="p">)</span>
     <span class="n">store</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">author</span><span class="o">=</span><span class="s2">"Alice"</span><span class="p">)</span>  <span class="c1"># uses store_author</span>
-    <span class="n">store</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">year</span><span class="o">=</span><span class="mi">2024</span><span class="p">)</span>  <span class="c1"># uses store_numbers</span>
+    <span class="n">store</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">year</span><span class="o">=</span><span class="mi">2024</span><span class="p">)</span>  <span class="c1"># uses store_year</span>
 </code></pre></div>
-<p>The tests of <code>persista</code> check with <code>EXPLAIN</code> that PostgreSQL 16 uses these indexes for the queries of
+<p>The tests of <code>persista</code> check with <code>EXPLAIN</code> that PostgreSQL 16 uses such an index for the queries of
 <code>filter</code>. The planner chooses a plan from the statistics of the table (it often reads a small table
 sequentially), so run <code>ANALYZE</code> after a large load, and check the plan on your data, for example
 with <code>EXPLAIN SELECT * FROM store WHERE value-&gt;&gt;'author' = 'Alice'</code>. A store with a <code>PickleCodec</code>
 cannot be indexed this way.</p>
-<p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> Earlier versions compared an integer filter with <code>value-&gt;&gt;'&lt;field&gt;'</code>: an index on this
-expression is no longer used by an integer filter. Create the GIN index instead.</p>
 <h2 id="embedded-and-server-backed-stores">Embedded and Server-Backed Stores<a class="headerlink" href="#embedded-and-server-backed-stores" title="Permanent link">&para;</a></h2>
 <h3 id="lmdb">LMDB<a class="headerlink" href="#lmdb" title="Permanent link">&para;</a></h3>
 <p><code>LmdbStore</code> persists values to a memory-mapped <a href="https://lmdb.readthedocs.io/">LMDB</a> database on
@@ -3005,7 +3049,7 @@ trusted environment.</p>
 also readable. <code>map_size</code> is now a keyword-only argument.</p>
 <h3 id="redis">Redis<a class="headerlink" href="#redis" title="Permanent link">&para;</a></h3>
 <p><code>RedisStore</code> stores values in <a href="https://redis.io/">Redis</a>, through the <code>redis</code> extra, with the sync
-and the async clients of <code>redis-py</code>:</p>
+client of <code>redis-py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">RedisStore</span>
 
 <span class="k">with</span> <span class="n">RedisStore</span><span class="p">(</span><span class="s2">"redis://localhost:6379/0"</span><span class="p">,</span> <span class="n">namespace</span><span class="o">=</span><span class="s2">"documents"</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
@@ -3032,11 +3076,10 @@ and the async clients of <code>redis-py</code>:</p>
   Pass <code>codec=PickleCodec()</code> to keep Python types. A namespace does not record its codec: reading it
   with the other codec raises a decoding error.</li>
 <li>The other keyword arguments, such as <code>socket_timeout</code> or <code>max_connections</code>, are passed to
-  <code>redis.Redis.from_url</code> and to its async equivalent. <code>decode_responses</code> is not accepted.</li>
+  <code>redis.Redis.from_url</code>. <code>decode_responses</code> is not accepted.</li>
 <li>A key can be any string without a lone surrogate (see <a href="#key-limits">key limits</a>).</li>
 <li><code>repr</code> shows the URL without its credentials and runs no command, and the logs do not contain the
-  password. Percent-encode the special characters of a username or a password. <code>to_uri</code> returns the
-  URL as given, password included.</li>
+  password. Percent-encode the special characters of a username or a password.</li>
 </ul>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> Decoding a <code>pickle</code> payload can execute arbitrary code. Only use <code>PickleCodec</code> with a
 trusted server.</p>
@@ -3074,22 +3117,16 @@ Do not modify these keys with other programs, and do not use a server that evict
 <li>A write of several keys runs in one transaction.</li>
 <li><code>on_conflict="raise"</code>, <code>"skip"</code> and <code>"merge"</code> are atomic against every other writer, including
   other processes: the store watches the keys (<code>WATCH</code>/<code>MULTI</code>) and starts again if one of them
-  changes before the write. Many writers of the same key therefore slow each other down.</li>
+  changes before the write. It first waits a short random time, at most 0.1 second, so that the
+  writers do not conflict again. Many writers of the same key still slow each other down.</li>
 <li><code>clear</code> is not atomic against concurrent writes. It reads the keys of the namespace, then
   removes them in one transaction: a key that another client creates in between is kept, and a value
   that another client writes in between to one of the keys read is removed.</li>
 <li>A client has a limited number of connections (100 by default with <code>redis-py</code> 8). A call that needs
-  one more raises <code>redis.exceptions.MaxConnectionsError</code>, for example with several hundred <code>aset</code>
-  calls in one <code>asyncio.gather</code>: pass a larger <code>max_connections</code>, or limit the concurrency.</li>
+  one more raises <code>redis.exceptions.MaxConnectionsError</code>, for example with more than 100 threads
+  that share a store: pass a larger <code>max_connections</code>, or limit the concurrency. The async methods
+  stay below this limit (see <a href="#async-usage">async usage</a>).</li>
 </ul>
-<h4 id="event-loops-and-closing">Event Loops and Closing<a class="headerlink" href="#event-loops-and-closing" title="Permanent link">&para;</a></h4>
-<p>The async methods use an async client that belongs to the event loop that created it: another event
-loop gets its own client, so a store can be used in several calls of <code>asyncio.run</code>. A client is
-closed by <code>aclose</code> (or <code>async with</code>) in its loop, or when its loop shuts down, which <code>asyncio.run</code>
-does before it returns. <code>close</code> raises <code>RuntimeError</code> while an async client is open, for example in
-a coroutine that called an async method: call <code>await store.aclose()</code> instead. <code>aclose</code> waits for the
-async calls of the loop that are in progress. A loop that you manage yourself must call
-<code>aclose</code>, or <code>loop.shutdown_asyncgens()</code>, before it is closed.</p>
 <h4 id="changes-from-earlier-versions">Changes from Earlier Versions<a class="headerlink" href="#changes-from-earlier-versions" title="Permanent link">&para;</a></h4>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <code>PickleRedisStore</code> and <code>BaseRedisStore</code> were removed: use
 <code>RedisStore(url, codec=PickleCodec())</code>. The layout of the Redis keys changed (the values were stored
@@ -3100,12 +3137,22 @@ The key <code>__keys__</code> is no longer reserved.</p>
 <p>Every store also exposes <code>a</code>-prefixed asynchronous methods (<code>aget</code>, <code>aset</code>, <code>acount</code>, ...) that are
 coroutines (or async iterators), so they must be <code>await</code>ed and used from an <code>async</code> function. The
 same store instance can be used from both sync and async code -- there is no separate async class.
-Async methods are available on every store. Those of <code>RedisStore</code> and <code>PostgresStore</code> use the async
-driver of their library (see <a href="#event-loops-and-closing">event loops and closing</a> for <code>RedisStore</code>
-and <a href="#postgresql-async-connections">async connections</a> for <code>PostgresStore</code>). The async methods of
-<code>InMemoryStore</code>, <code>FileStore</code>, <code>SQLiteStore</code>, <code>DuckDBStore</code> and <code>LmdbStore</code> run in a worker thread of
-the store, one call at a time, so calls that wait for the store do not fill the default executor of
-your application. Cancelling an async call that already runs in a thread does not stop it. Iterating
+Async methods are available on every store, and there is one implementation of them: each one runs
+the sync method in a thread. The arguments are checked, and the values of a write are encoded, in the
+event loop before the thread starts, so a value that another task changes during the call is not
+stored.</p>
+<ul>
+<li><code>RedisStore</code> is thread-safe and uses the default executor of the event loop. At most as many of
+  its commands are in flight as the executor has threads (<code>min(32, cpu + 4)</code> by default): call
+  <code>loop.set_default_executor</code> for more, or use <code>aget_many</code>.</li>
+<li>The other stores have one worker thread each, which runs one call at a time, so calls that wait
+  for the store do not fill the default executor of your application.</li>
+<li>Cancelling an async call that already runs does not stop it: the timeouts of the backend are the
+  limit (<code>socket_timeout</code> for Redis, <code>statement_timeout</code> for PostgreSQL).</li>
+<li><code>close</code> can always be called, and <code>aclose</code> runs it in a thread. On a thread-safe store, it does
+  not wait for the calls that are running.</li>
+</ul>
+<p>Iterating
 asynchronously takes one thread hop per batch, so a larger <code>batch_size</code> is faster.</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">InMemoryStore</span>
@@ -3198,8 +3245,9 @@ in mini-batches, which is useful when the source data does not fit comfortably i
 </code></pre></div>
 <p>With every store, a key that is present during a whole iteration is yielded exactly once, even if you
 write or delete keys during the iteration (for example, you can delete each batch after processing
-it). The SQL stores and <code>PostgresStore</code> read the keys in order and start each batch after the last key
-of the previous one (keyset pagination). <code>InMemoryStore</code>, <code>FileStore</code>, <code>LmdbStore</code> and <code>RedisStore</code>
+it). The SQL stores, <code>PostgresStore</code> and <code>LmdbStore</code> read the keys in order and start each batch after
+the last key of the previous one (keyset pagination), so they can also yield a key written during the
+iteration. <code>InMemoryStore</code>, <code>FileStore</code> and <code>RedisStore</code>
 take a snapshot of all the keys when the iteration starts, which they keep in memory, so a batch can
 be smaller than <code>batch_size</code> (<code>keys</code> of <code>RedisStore</code> can also yield a key deleted during the
 iteration). <code>keys</code> and <code>akeys</code> do not
@@ -3208,8 +3256,9 @@ guarantee in <code>_iter_batches</code>. Closing a store during an iteration rai
 <h2 id="writing-a-custom-store">Writing a Custom Store<a class="headerlink" href="#writing-a-custom-store" title="Permanent link">&para;</a></h2>
 <p><code>BaseStore</code> implements the public methods once: it checks that the store is open, validates the
 arguments, applies the codec, resolves the conflicts, filters, and derives the async methods. A new
-backend implements <code>to_uri</code>, <code>from_uri</code>, and the <em>primitives</em>, which are called with the store open,
-with validated and non-empty arguments, and with encoded payloads (<code>str</code> or <code>bytes</code>). It does not
+backend implements the <em>primitives</em>, which are called with the store open,
+with validated and non-empty arguments, and with encoded payloads (<code>str</code> or <code>bytes</code>). The writing
+primitives are never called on a read-only store: pass <code>read_only</code> to <code>super().__init__</code>. It does not
 override the other public methods, which are the contract that every store shares. The primitives
 are:</p>
 <table>
@@ -3250,25 +3299,19 @@ are:</p>
 </tr>
 </tbody>
 </table>
-<p><code>_contains_many</code>, <code>_filter_candidates</code> and <code>_iter_key_batches</code> have a default that you can replace by
+<p><code>_contains_many</code>, <code>_iter_candidates</code> and <code>_iter_key_batches</code> have a default that you can replace by
 a faster one. <code>_iter_key_batches(batch_size)</code> yields lists of keys, for <code>keys</code>: by default it reads
-the values with <code>_iter_batches</code>. <code>_filter_candidates</code> may yield more pairs than the ones that match,
-never fewer: the base applies the filter to the decoded values (see <a href="#filtering">filtering</a>). Its
-argument is the mapping of the expected values given to <code>filter</code>.</p>
-<p><code>from_uri</code> is a class method with the signature <code>from_uri(uri, *, read_only=False, **kwargs)</code>: pass
-<code>kwargs</code> to the constructor, so that a caller can give the options that the URI does not describe.</p>
+the values with <code>_iter_batches</code>.</p>
+<p><code>_iter_candidates(fields)</code> yields batches of payloads for <a href="#filtering"><code>filter</code></a>, which decodes them
+and keeps the matches, so a backend cannot change what <code>filter</code> matches: the batches must hold at
+least every match. <code>fields</code> is the mapping of the expected values, to select fewer pairs. By default,
+it yields every pair with <code>_iter_batches</code>. The lock of a backend that is not thread-safe is held for
+the whole scan.</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseStore</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="k">class</span><span class="w"> </span><span class="nc">DictStore</span><span class="p">(</span><span class="n">BaseStore</span><span class="p">):</span>
-<span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">codec</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="gp">... </span>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">codec</span><span class="o">=</span><span class="n">codec</span><span class="p">)</span>
+<span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">codec</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+<span class="gp">... </span>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">codec</span><span class="o">=</span><span class="n">codec</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="n">read_only</span><span class="p">)</span>
 <span class="gp">... </span>        <span class="bp">self</span><span class="o">.</span><span class="n">_data</span> <span class="o">=</span> <span class="p">{}</span>
-<span class="gp">...</span>
-<span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="nf">to_uri</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-<span class="gp">... </span>        <span class="k">return</span> <span class="s2">"dict://"</span>
-<span class="gp">...</span>
-<span class="gp">... </span>    <span class="nd">@classmethod</span>
-<span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="nf">from_uri</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">uri</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<span class="gp">... </span>        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 <span class="gp">...</span>
 <span class="gp">... </span>    <span class="k">def</span><span class="w"> </span><span class="nf">_open</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="gp">... </span>        <span class="k">pass</span>
@@ -3313,130 +3356,8 @@ argument is the mapping of the expected values given to <code>filter</code>.</p>
   Data shared with other instances or processes needs a transaction of the backend in <code>_update</code>. A
   thread-safe backend sets the class attribute <code>_thread_safe = True</code>: no lock is taken, and the async
   calls use the default executor.</li>
-<li>Each data primitive has an async twin (<code>_aget_many</code>, <code>_aput_many</code>, <code>_aupdate</code>,
-  <code>_aiter_key_batches</code>, ...) which runs the sync one in a thread. A backend with a native async
-  driver replaces the twins, and releases the resources that only they use in <code>_aclose()</code>. If <code>close</code>
-  cannot release them, <code>_check_close()</code> raises while they are open, and the class attribute
-  <code>_close_in_event_loop = True</code> makes <code>aclose</code> call <code>close</code> in the event loop instead of a thread.
-  <code>persista.store.loop_clients.LoopClients</code> keeps one async client per event loop, as <code>RedisStore</code> and
-  <code>PostgresStore</code> do.</li>
+<li>A backend implements the sync primitives only: the async methods run the sync path in a thread.</li>
 </ul>
-<h2 id="store-uris">Store URIs<a class="headerlink" href="#store-uris" title="Permanent link">&para;</a></h2>
-<p>Every store implements <code>to_uri()</code>, which returns a URI identifying where its data lives, and the
-matching <code>from_uri(uri, *, read_only=False, **kwargs)</code> class method, which reconstructs a store of
-the same class from that URI. The new store is not open.</p>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLiteStore</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">SQLiteStore</span><span class="p">(</span><span class="s2">"tmp/data.sqlite"</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="n">uri</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">to_uri</span><span class="p">()</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">SQLiteStore</span><span class="o">.</span><span class="n">from_uri</span><span class="p">(</span><span class="n">uri</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span> <span class="k">as</span> <span class="n">reloaded</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="k">pass</span>
-</code></pre></div>
-<h3 id="limitations-of-the-uris">Limitations of the URIs<a class="headerlink" href="#limitations-of-the-uris" title="Permanent link">&para;</a></h3>
-<p>A URI says <strong>where the data is</strong>, not how the store was configured.</p>
-<table>
-<thead>
-<tr>
-<th>Limitation</th>
-<th>Detail</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Constructor options are lost</td>
-<td><code>table</code>, <code>namespace</code>, <code>map_size</code> and the arguments of the drivers are not in the URI. <code>Class.from_uri(uri, **kwargs)</code> passes them again.</td>
-</tr>
-<tr>
-<td>Codec of the server stores</td>
-<td>The scheme carries the codec of the local stores. <code>redis://</code> and <code>postgresql://</code> URIs do not: pass <code>codec=</code>.</td>
-</tr>
-<tr>
-<td>Dispatch builds the default</td>
-<td><code>store_from_uri</code> uses the class registered for the scheme with its default options. For other options, call <code>Class.from_uri</code>.</td>
-</tr>
-<tr>
-<td>In-memory data</td>
-<td><code>memory://</code>, <code>null://</code> and the <code>:memory:</code> databases give a new, empty store. <code>InMemoryStore</code> is built with the <code>JsonCodec</code>, and a <code>:memory:</code> database cannot be read-only.</td>
-</tr>
-<tr>
-<td><code>read_only</code></td>
-<td>Honored by SQLite, DuckDB and LMDB; ignored by the others.</td>
-</tr>
-<tr>
-<td>Credentials</td>
-<td>The URI of a server store contains the password. Treat it as a secret.</td>
-</tr>
-<tr>
-<td>Machine-specific paths</td>
-<td>A local path is made absolute, so the URI is valid on a machine with the same files. A SQLite <code>file:</code> URI is kept as it was given, so a relative one depends on the directory.</td>
-</tr>
-</tbody>
-</table>
-<p>The scheme carries the codec of the local stores:</p>
-<table>
-<thead>
-<tr>
-<th>Store</th>
-<th><code>JsonCodec</code></th>
-<th><code>PickleCodec</code></th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>FileStore</code></td>
-<td><code>file+json</code></td>
-<td><code>file+pickle</code></td>
-</tr>
-<tr>
-<td><code>SQLiteStore</code></td>
-<td><code>sqlite</code></td>
-<td><code>sqlite+pickle</code></td>
-</tr>
-<tr>
-<td><code>DuckDBStore</code></td>
-<td><code>duckdb</code></td>
-<td><code>duckdb+pickle</code></td>
-</tr>
-<tr>
-<td><code>LmdbStore</code></td>
-<td><code>lmdb</code></td>
-<td><code>lmdb+pickle</code></td>
-</tr>
-</tbody>
-</table>
-<p>The other schemes are <code>memory</code>, <code>null</code>, <code>postgresql</code>, <code>postgres</code>, <code>redis</code>, <code>rediss</code> and <code>unix</code> (a
-Redis server on a Unix socket).</p>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">PickleCodec</span><span class="p">,</span> <span class="n">SQLiteStore</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">uri</span> <span class="o">=</span> <span class="n">SQLiteStore</span><span class="p">(</span><span class="s2">":memory:"</span><span class="p">,</span> <span class="n">codec</span><span class="o">=</span><span class="n">PickleCodec</span><span class="p">())</span><span class="o">.</span><span class="n">to_uri</span><span class="p">()</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">uri</span>
-<span class="go">'sqlite+pickle:%3Amemory%3A'</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">SQLiteStore</span><span class="o">.</span><span class="n">from_uri</span><span class="p">(</span><span class="n">uri</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">closed</span>
-<span class="go">True</span>
-</code></pre></div>
-<h3 id="opening-a-store-from-any-uri">Opening a Store from Any URI<a class="headerlink" href="#opening-a-store-from-any-uri" title="Permanent link">&para;</a></h3>
-<p>If you don't know the concrete store class ahead of time, <code>store_from_uri</code> dispatches on the
-URI's scheme to the right class, and returns an <strong>open</strong> store:</p>
-<div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">FileStore</span><span class="p">,</span> <span class="n">store_from_uri</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">FileStore</span><span class="p">(</span><span class="s2">"data"</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="n">store</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="s2">"1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"title"</span><span class="p">:</span> <span class="s2">"Intro to Python"</span><span class="p">})</span>
-<span class="gp">... </span>    <span class="n">uri</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">to_uri</span><span class="p">()</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">store_from_uri</span><span class="p">(</span><span class="n">uri</span><span class="p">)</span> <span class="k">as</span> <span class="n">reloaded</span><span class="p">:</span>
-<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">reloaded</span><span class="p">,</span> <span class="n">FileStore</span><span class="p">))</span>
-<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">reloaded</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"1"</span><span class="p">))</span>
-<span class="go">True</span>
-<span class="go">{'title': 'Intro to Python'}</span>
-</code></pre></div>
-<p><code>store_from_uri</code> builds a store with its default options: for a <code>redis://</code> URL, a <code>RedisStore</code> with
-the <code>JsonCodec</code> and the <code>persista</code> namespace. For other options, call the <code>from_uri</code> method of the
-class, for example <code>RedisStore.from_uri(uri, codec=PickleCodec(), namespace="documents")</code>.</p>
-<p>Use <code>register_scheme</code> to register a custom store class (or override a built-in one) under a
-given scheme (its case is ignored):</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">persista.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">register_scheme</span><span class="p">,</span> <span class="n">store_from_uri</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">my_project.stores</span><span class="w"> </span><span class="kn">import</span> <span class="n">MyCustomStore</span>
-
-<span class="n">register_scheme</span><span class="p">(</span><span class="s2">"mycustom"</span><span class="p">,</span> <span class="n">MyCustomStore</span><span class="p">)</span>
-<span class="k">with</span> <span class="n">store_from_uri</span><span class="p">(</span><span class="s2">"mycustom://..."</span><span class="p">)</span> <span class="k">as</span> <span class="n">store</span><span class="p">:</span>
-    <span class="o">...</span>
-</code></pre></div>
 <h2 id="building-a-store-from-a-configuration">Building a Store from a Configuration<a class="headerlink" href="#building-a-store-from-a-configuration" title="Permanent link">&para;</a></h2>
 <p><code>persista</code> has no factory classes. To choose a store in a configuration file, describe it with a
 <code>dict</code> and build it with <code>resolve_object</code> from
@@ -3458,10 +3379,14 @@ its constructor:</p>
   returned as it is, so a function can accept either a store or its configuration.</li>
 <li><code>resolve_object</code> raises <code>TypeError</code> if the <code>dict</code> has no <code>_target_</code> key, or if the result is not an
   instance of <code>cls</code>. Like the constructor, it does not open the store.</li>
+<li>A store is reopened on the same data with the same configuration, which holds every option, such
+  as <code>namespace</code>, <code>table</code> or <code>read_only</code>. A configuration can hold a password: treat it as a secret.</li>
 <li>Only the outer <code>dict</code> is built: a configuration nested in one of its values is passed to the
   constructor as a plain <code>dict</code>. Build the inner object first, as shown for
   <a href="../cache/#building-a-cache-from-a-configuration">a cache</a> and
-  <a href="../record/#building-a-record-store-from-a-configuration">a record store</a>.</li>
+  <a href="../record/#building-a-record-store-from-a-configuration">a record store</a>. In particular, build
+  a <code>codec</code> first:
+  <code>{"_target_": "persista.store.SQLiteStore", "database": path, "codec": PickleCodec()}</code>.</li>
 </ul>
 <p><img alt="⚠" class="twemoji" src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/26a0.svg" title=":warning:" /> <code>resolve_object</code> imports and calls whatever <code>_target_</code> names, so a configuration can run
 arbitrary code. Only use it with a configuration from a trusted source.</p>

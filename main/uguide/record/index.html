@@ -1521,17 +1521,17 @@ top of <code>persista.store</code>, and a <code>persista.record.analysis</code> 
 <tr>
 <td>Plain value</td>
 <td>A <code>Record</code> is an id and a read-only metadata mapping. It can be compared, hashed, pickled and copied.</td>
-<td>The copy of the metadata is shallow, pickling needs metadata that can be pickled, <code>==</code> compares like two <code>dict</code> (<code>1</code> equals <code>True</code>), and <code>dataclasses.asdict</code> is not supported.</td>
+<td>The copy of the metadata is shallow, pickling needs metadata that can be pickled, a record that holds <code>NaN</code> is equal to itself only, and <code>dataclasses.asdict</code> is not supported.</td>
 </tr>
 <tr>
 <td>Thin layer</td>
 <td><code>RecordStore</code> converts records and delegates to a <code>BaseStore</code>: same method names, conflict strategies, filter semantics and errors.</td>
-<td><code>filter</code> returns a list, there is no <code>to_uri</code>/<code>from_uri</code>, <code>get_many</code> needs a list of ids, and records of one list or batch that share an id are resolved by <code>on_conflict</code>.</td>
+<td><code>filter</code> returns a list, <code>get_many</code> needs a list of ids, and records of one list or batch that share an id are resolved by <code>on_conflict</code>.</td>
 </tr>
 <tr>
 <td>One equality</td>
-<td>Filters, id derivation and duplicate analyses agree that <code>1</code>, <code>"1"</code> and <code>True</code> differ, and that <code>1</code> and <code>1.0</code> are equal.</td>
-<td>They <a href="#when-are-two-values-equal">differ</a> for a list and a tuple, <code>NaN</code> and other types. <code>filter_by_metadata_range</code>, <code>sort_by_metadata</code> and <code>find_orphan_references</code> use the comparisons of Python.</td>
+<td><code>==</code>, filters, id derivation and duplicate analyses agree: <code>1</code>, <code>"1"</code> and <code>True</code> differ, <code>1</code> and <code>1.0</code> are equal, and so are a list and a tuple.</td>
+<td>They <a href="#when-are-two-values-equal">differ</a> for <code>NaN</code> and other types. <code>filter_by_metadata_range</code>, <code>sort_by_metadata</code> and <code>find_orphan_references</code> use the comparisons of Python. The first two leave out <code>None</code> and <code>NaN</code>.</td>
 </tr>
 <tr>
 <td>Honest analyses</td>
@@ -1547,9 +1547,10 @@ top of <code>persista.store</code>, and a <code>persista.record.analysis</code> 
 </table>
 <p>The limits of the <a href="../store/#limits-of-the-backends">backing store</a> apply to a <code>RecordStore</code>.</p>
 <h2 id="the-record-container">The <code>Record</code> Container<a class="headerlink" href="#the-record-container" title="Permanent link">&para;</a></h2>
-<p>A <code>Record</code> pairs an <code>id</code> with a <code>metadata</code> mapping. Use <code>Record.from_metadata</code> to derive a stable
-UUID <code>id</code> from the metadata itself, so two records with <a href="#when-are-two-values-equal">equal metadata</a>
-get the same <code>id</code> regardless of key insertion order:</p>
+<p>A <code>Record</code> pairs an <code>id</code>, which must be a <code>str</code> (<code>TypeError</code> otherwise), with a <code>metadata</code> mapping.
+Use <code>Record.from_metadata</code> to derive a stable UUID <code>id</code> from the metadata itself, so two records
+with <a href="#when-are-two-values-equal">equal metadata</a> get the same <code>id</code> regardless of key insertion
+order:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">record</span> <span class="o">=</span> <span class="n">Record</span><span class="o">.</span><span class="n">from_metadata</span><span class="p">({</span><span class="s2">"source"</span><span class="p">:</span> <span class="s2">"cats.txt"</span><span class="p">,</span> <span class="s2">"page"</span><span class="p">:</span> <span class="mi">1</span><span class="p">})</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">record</span><span class="o">.</span><span class="n">metadata</span>
@@ -1582,8 +1583,8 @@ get the same <code>id</code> regardless of key insertion order:</p>
   caller and is not read-only. Do not modify it.</li>
 <li>Use <code>dict(record.metadata)</code> to get a modifiable copy, or an object that <code>json.dumps</code> accepts.</li>
 <li><code>dataclasses.asdict</code> and <code>dataclasses.astuple</code> are not supported: they raise <code>TypeError</code>.</li>
-<li><code>==</code> compares the metadata like two <code>dict</code>, so <code>{"x": 1}</code> equals <code>{"x": True}</code>. The ids and the
-  analyses use the stricter equality below.</li>
+<li><code>==</code> compares the metadata with the equality below, so <code>{"x": 1}</code> equals <code>{"x": 1.0}</code> but not
+  <code>{"x": True}</code>.</li>
 </ul>
 <h3 id="when-are-two-values-equal">When Are Two Values Equal<a class="headerlink" href="#when-are-two-values-equal" title="Permanent link">&para;</a></h3>
 <p><code>Record.from_metadata</code>, the analyses of <code>persista.record.analysis</code> and the filters agree that <code>1</code>,
@@ -1617,7 +1618,7 @@ get the same <code>id</code> regardless of key insertion order:</p>
 </tr>
 <tr>
 <td>a list and a tuple, a set and a frozenset</td>
-<td>different</td>
+<td>equal</td>
 <td>equal (JSON arrays)</td>
 </tr>
 <tr>
@@ -1632,9 +1633,10 @@ get the same <code>id</code> regardless of key insertion order:</p>
 </tr>
 </tbody>
 </table>
-<p>A JSON store reads a tuple back as a list. The record keeps its <code>id</code>, but the metadata that it
-returns differ from the ones that were written: <code>Record.from_metadata</code> derives another <code>id</code> from
-them, and <code>diff_records</code> reports a change. Use lists, or a <code>PickleCodec</code>, to avoid this.</p>
+<p><code>Record.__eq__</code> compares the metadata in the same way, except that a record that holds <code>NaN</code> is
+equal to itself. So a record with a tuple that goes through a JSON store, which reads it back as a
+list, stays equal to the one that was written, keeps the <code>id</code> that <code>from_metadata</code> derives, and
+<code>diff_records</code> reports no change.</p>
 <p>An id or an analysis only accepts <code>None</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>str</code>, <code>bytes</code>, <code>list</code>, <code>tuple</code>,
 <code>dict</code>, <code>set</code> and <code>frozenset</code>, nested at any depth. Convert another value first (for example a
 <code>datetime</code> with <code>isoformat()</code>), or give the <code>id</code> to the constructor. For the comparisons of the
@@ -1654,8 +1656,10 @@ filters, see <a href="../store/#filtering">filtering</a>.</p>
 </code></pre></div>
 <p><code>filter_by_metadata_range</code> keeps records whose metadata field falls within an inclusive
 <code>[lower, upper]</code> range (either bound can be omitted), and <code>filter_by_metadata_values</code> keeps
-records whose metadata field is equal to one of the given values (in any iterable), with the same
-equality as <code>filter_by_metadata</code>:</p>
+records whose metadata field is equal to one of the given values, with the same equality as
+<code>filter_by_metadata</code>. The values can be in any iterable except a <code>str</code> or <code>bytes</code>, which raises
+<code>TypeError</code>. The range filter leaves out a record whose value is <code>None</code> (an absent value) or <code>NaN</code>
+(not ordered), also when no bound is given:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span><span class="p">,</span> <span class="n">filter_by_metadata_range</span><span class="p">,</span> <span class="n">filter_by_metadata_values</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
 <span class="gp">... </span>    <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"a"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"page"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"category"</span><span class="p">:</span> <span class="s2">"Science"</span><span class="p">}),</span>
@@ -1667,8 +1671,8 @@ equality as <code>filter_by_metadata</code>:</p>
 <span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">id</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">filter_by_metadata_values</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="s2">"category"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"Science"</span><span class="p">,</span> <span class="s2">"History"</span><span class="p">})]</span>
 <span class="go">['a', 'c']</span>
 </code></pre></div>
-<p><code>sort_by_metadata</code> sorts records by a metadata key, placing records missing that key at the end
-by default:</p>
+<p><code>sort_by_metadata</code> sorts records by a metadata key, placing records missing that key, or with a
+<code>None</code> or <code>NaN</code> value, at the end by default:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span><span class="p">,</span> <span class="n">sort_by_metadata</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
 <span class="gp">... </span>    <span class="n">Record</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="s2">"b"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"source"</span><span class="p">:</span> <span class="s2">"b.txt"</span><span class="p">}),</span>
@@ -1709,14 +1713,12 @@ each method has an <code>a</code>-prefixed asynchronous twin (<code>aget</code>,
 <li><code>filter</code>: retrieve the records matching metadata fields</li>
 <li><code>delete</code>, <code>delete_many</code>, <code>clear</code>: remove records</li>
 <li><code>keys</code>, <code>values</code>, <code>iter_batches</code>, <code>count</code>: iterate over the records and count them</li>
-<li><code>open</code>, <code>close</code>, <code>closed</code>: manage the underlying store</li>
+<li><code>open</code>, <code>close</code>, <code>closed</code>, <code>read_only</code>: manage the underlying store and tell its state</li>
 </ul>
 <p>The metadata of a record is stored as a value of the underlying store, so the
 <a href="../store/#values-and-codecs">codec of the store</a> decides which metadata it accepts. For example,
 <code>RecordStore(InMemoryStore())</code> only accepts metadata that JSON can represent, and returns a tuple
 as a list; use <code>RecordStore(InMemoryStore(codec=PickleCodec()))</code> to keep Python types.</p>
-<p>A <a href="../store/#store-uris">store URI</a> belongs to the underlying store: use
-<code>record_store.store.to_uri()</code>, and <code>RecordStore(store_from_uri(uri))</code> to reconnect.</p>
 <h3 id="handling-conflicts">Handling Conflicts<a class="headerlink" href="#handling-conflicts" title="Permanent link">&para;</a></h3>
 <p><code>set</code>, <code>set_many</code> and <code>set_batches</code> accept the keyword-only argument <code>on_conflict</code>, with the
 <a href="../store/#handling-conflicts">strategies of the stores</a>: <code>"overwrite"</code> (default), <code>"raise"</code>,
@@ -1733,7 +1735,8 @@ as a list; use <code>RecordStore(InMemoryStore(codec=PickleCodec()))</code> to k
 <p>When a list given to <code>set_many</code> contains several records with the same <code>id</code>, they are resolved
 with the same strategy, in the order of the list: <code>"overwrite"</code> keeps the last one, <code>"skip"</code> the
 first one, <code>"merge"</code> merges them, and <code>"raise"</code> raises a <code>KeyError</code> and writes nothing.
-<code>set_batches</code> writes one batch at a time, so with <code>"raise"</code> the batches written before the
+<code>set_batches</code> also resolves the records with the same <code>id</code> with <code>on_conflict</code>, in one batch or in
+two. It writes one batch at a time, so with <code>"raise"</code> the batches written before the
 conflict are kept.</p>
 <h3 id="filtering-records">Filtering Records<a class="headerlink" href="#filtering-records" title="Permanent link">&para;</a></h3>
 <p><code>filter</code> retrieves the records matching all the given metadata keyword arguments, combined with
@@ -1855,8 +1858,8 @@ or whose metadata changed — useful for auditing what an ingestion or transform
 <h3 id="orphan-references">Orphan References<a class="headerlink" href="#orphan-references" title="Permanent link">&para;</a></h3>
 <p><code>find_orphan_references</code> finds records whose metadata references another record's id (e.g. a
 <code>"parent_id"</code> for a chunk pointing back at the document it came from) that does not exist in the
-corpus. It keeps all the records in memory, since it needs every id before it checks the
-references:</p>
+corpus. It reads the records once and keeps only their ids and references, since it needs every id
+before it checks the references:</p>
 <div class="highlight"><pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">Record</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">persista.record.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_orphan_references</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">records</span> <span class="o">=</span> <span class="p">[</span>
