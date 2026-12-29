@@ -657,6 +657,7 @@ class BaseStore(ABC):
 
     async def avalues(self, *, batch_size: int = 32) -> AsyncGenerator[dict[str, Any]]:
         """Async equivalent of :meth:`values`."""
+
         async with contextlib.aclosing(self.aiter_batches(batch_size=batch_size)) as batches:
             async for batch in batches:
                 for value in batch.values():

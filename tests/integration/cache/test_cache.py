@@ -223,8 +223,8 @@ def test_cache_unreadable_entry(store_factory: Callable[[Codec], BaseStore]) -> 
 async def test_cache_unreadable_entry_async(
     store_factory: Callable[[Codec], BaseStore],
 ) -> None:
-    r"""Test that the async methods treat an entry that cannot be decoded
-    as a miss, and that ``apurge`` deletes it."""
+    r"""Test that the async methods treat an entry that cannot be
+    decoded as a miss, and that ``apurge`` deletes it."""
     store = store_factory(PickleCodec())
     async with Cache(store) as cache:
         await cache.aset("good", 1)
@@ -270,8 +270,8 @@ def test_cache_auto_purge_failure_keeps_the_write(caplog: pytest.LogCaptureFixtu
 async def test_cache_auto_purge_failure_keeps_the_async_write(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    r"""Test that an async write whose automatic purge fails in the backend
-    stores its values and logs one warning."""
+    r"""Test that an async write whose automatic purge fails in the
+    backend stores its values and logs one warning."""
     store = SQLiteStore(":memory:")
     async with Cache(store, auto_purge=True) as cache:
         forbid_deletes(store)

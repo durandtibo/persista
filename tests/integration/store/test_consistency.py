@@ -1334,8 +1334,8 @@ def write_raw_payload(store: BaseStore, key: str, payload: str | bytes) -> None:
     params=[param for param in _store_factories() if not param.id.endswith("in_memory")],
 )
 def corrupt_store(request: pytest.FixtureRequest) -> Generator[BaseStore, None, None]:
-    r"""Yield a persistent store whose key ``"2"`` holds a list, written by
-    another program."""
+    r"""Yield a persistent store whose key ``"2"`` holds a list, written
+    by another program."""
     with request.param() as s:
         s.set_many({"1": {"a": 1}, "2": {"a": 2}})
         if s._codec.name == "pickle":

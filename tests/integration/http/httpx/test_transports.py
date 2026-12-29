@@ -1,5 +1,5 @@
-r"""Tests of the ``httpx`` transports against a local server and a remote
-one, without patching."""
+r"""Tests of the ``httpx`` transports against a local server and a
+remote one, without patching."""
 
 from __future__ import annotations
 
@@ -103,6 +103,7 @@ def test_get_of_remote_server(cache: Cache) -> None:
 @httpx_available
 async def test_get_of_remote_server_async(cache: Cache) -> None:
     r"""Test the same with the async transports."""
+
     async with make_async_client(cache) as client:
         first = await client.get(REMOTE_URL)
         second = await client.get(REMOTE_URL)
@@ -116,8 +117,8 @@ async def test_get_of_remote_server_async(cache: Cache) -> None:
 
 @httpx_available
 def test_cached_redirect_and_repeated_headers(cache: Cache) -> None:
-    r"""Test that a hit has the URL, the history and the repeated headers
-    of the response of the server."""
+    r"""Test that a hit has the URL, the history and the repeated
+    headers of the response of the server."""
     with run_server(REDIRECT, FINAL) as server, make_client(cache, follow_redirects=True) as client:
         first = describe(client.get(f"{server.url}/start"))
         second = describe(client.get(f"{server.url}/start"))
