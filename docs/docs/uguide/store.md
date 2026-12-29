@@ -413,7 +413,6 @@ you can delete or overwrite them. Errors of a backend are not rewritten.
 ...     except DecodeError as error:
 ...         store.delete_many(error.keys)
 ...     store.get_many(["1", "2"])
-...
 [{'name': 'Alice'}, None]
 
 ```

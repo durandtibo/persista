@@ -401,6 +401,7 @@ class RecordStore(MultilineDisplayMixin):
 
     async def akeys(self) -> AsyncGenerator[str]:
         r"""Async equivalent of :meth:`keys`."""
+
         async with contextlib.aclosing(self._store.akeys()) as keys:
             async for key in keys:
                 yield key
@@ -427,6 +428,7 @@ class RecordStore(MultilineDisplayMixin):
 
     async def avalues(self, *, batch_size: int = 32) -> AsyncGenerator[Record]:
         r"""Async equivalent of :meth:`values`."""
+
         async with contextlib.aclosing(self.aiter_batches(batch_size=batch_size)) as batches:
             async for batch in batches:
                 for record in batch:
@@ -453,6 +455,7 @@ class RecordStore(MultilineDisplayMixin):
 
     async def aiter_batches(self, *, batch_size: int = 32) -> AsyncGenerator[list[Record]]:
         r"""Async equivalent of :meth:`iter_batches`."""
+
         async with contextlib.aclosing(self._store.aiter_batches(batch_size=batch_size)) as batches:
             async for batch in batches:
                 yield [self._from_value(record_id, value) for record_id, value in batch.items()]

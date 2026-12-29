@@ -192,7 +192,6 @@ library adds, gives each request its own key, so it never hits. Name such header
 >>> def handler(request):
 ...     calls.append(request.headers["x-request-id"])
 ...     return httpx.Response(200, text="ok")
-...
 >>> with Cache() as cache:
 ...     transport = CacheTransport(
 ...         httpx.MockTransport(handler), cache=cache, ignore_headers=("x-request-id",)
@@ -200,7 +199,6 @@ library adds, gives each request its own key, so it never hits. Name such header
 ...     with httpx.Client(transport=transport) as client:
 ...         for request_id in ["1", "2"]:
 ...             _ = client.get("https://example.com", headers={"x-request-id": request_id})
-...
 >>> calls
 ['1']
 

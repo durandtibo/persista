@@ -2,9 +2,9 @@ r"""Concurrency tests of the SQL stores and of ``FileStore``: several
 writers of the same data (threads, tasks, instances and processes).
 
 Each test uses two stores on the same data, so no lock of an instance
-protects the writes: only the database, the lock of the directory, or the lock
-that the stores share, does. The processes of ``FileStore`` are tested
-in ``test_file_store.py``.
+protects the writes: only the database, the lock of the directory, or
+the lock that the stores share, does. The processes of ``FileStore`` are
+tested in ``test_file_store.py``.
 """
 
 from __future__ import annotations
